@@ -237,6 +237,7 @@ standing between a refactor and a silently broken stage. Check any touched JS wi
 
 | | |
 |---|---|
+| [`docs/architecture_contracts.md`](docs/architecture_contracts.md) | layers, dependency law, per-stage inputs/outputs, exact `.npz`/`.h5` schemas, in-memory DTOs, provenance |
 | [`docs/bugs.md`](docs/bugs.md) | historical traps; verify their current status before debugging the rig |
 | [`docs/math.md`](docs/math.md) | the full mathematical description of the pipeline |
 | [`docs/2026-11-20-architecture-and-3dgs-audit.md`](docs/2026-11-20-architecture-and-3dgs-audit.md) | current architecture and proposed reconstruction/synthesis stages |

@@ -175,8 +175,17 @@ class BatchOptions:
     convergence_rad: float = 1e-3
     qp_solver: str = "osqp"
     collision_enabled: bool = True
+    qp_tolerance: float | None = None
+    collision_buffer_m: float = 0.
+    floor_buffer_m: float = 0.
 
     def validate(self) -> None:
+        if self.qp_tolerance is not None and (not np.isfinite(self.qp_tolerance) or self.qp_tolerance<=0 or self.qp_solver!="osqp"):
+            raise ValueError("qp_tolerance requires a positive finite OSQP tolerance")
+        if not np.isfinite(self.collision_buffer_m) or self.collision_buffer_m<0:
+            raise ValueError("collision_buffer_m must be non-negative")
+        if not np.isfinite(self.floor_buffer_m) or self.floor_buffer_m<0:
+            raise ValueError("floor_buffer_m must be non-negative")
         if self.huber_delta <= 0.0:
             raise ValueError("huber_delta must be positive")
         if not 0.0 <= self.confidence_floor <= 1.0:
@@ -204,6 +213,7 @@ class BatchResult:
     min_collision_margin: float
     min_floor_margin: float
     velocity_repair_max_rad: float = 0.0
+    termination_reason: str = ""
 
 
 @dataclass(frozen=True)
@@ -326,6 +336,9 @@ def _trajectory_min_collision_margin(
     trajectory: np.ndarray,
     frame_indices: np.ndarray | None = None,
 ) -> float:
+    parallel=getattr(kinematics,"minimum_trajectory_collision_margin",None)
+    if parallel is not None:
+        return parallel(trajectory,frame_indices)
     minimum = np.inf
     for frame, configuration in enumerate(trajectory):
         passive_frame = frame if frame_indices is None else int(frame_indices[frame])
@@ -555,6 +568,7 @@ def _solve_qp(
     lower: np.ndarray,
     upper: np.ndarray,
     solver: str,
+    tolerance: float | None = None,
 ) -> np.ndarray:
     try:
         from qpsolvers import available_solvers, solve_qp
@@ -564,6 +578,7 @@ def _solve_qp(
         raise RuntimeError(
             f"QP solver {solver!r} is unavailable; installed backends: {available_solvers}"
         )
+    settings={"eps_abs":tolerance,"eps_rel":tolerance,"max_iter":100000,"polishing":True} if tolerance is not None else {}
     answer = solve_qp(
         hessian,
         gradient,
@@ -573,6 +588,7 @@ def _solve_qp(
         ub=upper,
         solver=solver,
         verbose=False,
+        **settings,
     )
     if answer is None or not np.isfinite(answer).all():
         raise RuntimeError("whole-trajectory retarget QP is infeasible or failed")
@@ -640,6 +656,8 @@ def solve_trajectory(
     options: BatchOptions,
     *,
     initial_q: np.ndarray | None = None,
+    reference_trajectory: np.ndarray | None = None,
+    checkpoint_callback: Callable | None = None,
     report: Callable[..., None] | None = None,
 ) -> BatchResult:
     """Optimise all robot configurations jointly with robust SE(3) tracking."""
@@ -671,7 +689,13 @@ def solve_trajectory(
     d1 = joint_difference_matrix(n_frames, nq, 1, dt)
     d2 = joint_difference_matrix(n_frames, nq, 2, dt)
     identity = sparse.eye(n_frames * nq, format="csr")
-    q_ref = np.tile(np.asarray(kinematics.q_reference, dtype=np.float64), n_frames)
+    if reference_trajectory is None:
+        q_ref = np.tile(np.asarray(kinematics.q_reference, dtype=np.float64), n_frames)
+    else:
+        reference=np.asarray(reference_trajectory,dtype=np.float64)
+        if reference.shape!=(n_frames,nq) or not np.isfinite(reference).all():
+            raise ValueError("reference_trajectory must be finite with shape (T,nq)")
+        q_ref=reference.reshape(-1).copy()
     q_min = np.tile(np.asarray(kinematics.q_min, dtype=np.float64), n_frames)
     q_max = np.tile(np.asarray(kinematics.q_max, dtype=np.float64), n_frames)
     velocity_limit = np.tile(
@@ -688,6 +712,7 @@ def solve_trajectory(
     )
 
     converged = False
+    termination_reason = "max_iterations"
     objective = np.inf
     min_collision = np.inf
     min_floor = _trajectory_min_floor_margin(kinematics, q)
@@ -735,15 +760,18 @@ def solve_trajectory(
         matrices = [data_jac]
         rhs = [data_rhs]
         if weights.velocity > 0.0 and d1.shape[0]:
-            scale = np.sqrt(weights.velocity)
+            scale = np.sqrt(2.0 * weights.velocity)
             matrices.append(scale * d1)
             rhs.append(scale * np.asarray(d1 @ q_flat).reshape(-1))
         if weights.acceleration > 0.0 and d2.shape[0]:
-            scale = np.sqrt(weights.acceleration)
+            scale = np.sqrt(2.0 * weights.acceleration)
             matrices.append(scale * d2)
             rhs.append(scale * np.asarray(d2 @ q_flat).reshape(-1))
         if weights.posture > 0.0:
-            scale = np.sqrt(weights.posture)
+            # Huber's quadratic branch is .5*||e||², whereas the reported
+            # regularizers are lambda*||Dq||². A QP uses .5*x'Hx: omitting
+            # sqrt(2) here solves a different objective than the line search.
+            scale = np.sqrt(2.0 * weights.posture)
             matrices.append(scale * identity)
             rhs.append(scale * (q_flat - q_ref))
         matrices.append(np.sqrt(options.lm_damping) * identity)
@@ -767,9 +795,11 @@ def solve_trajectory(
         if options.collision_enabled:
             rows: list[sparse.spmatrix] = []
             bounds: list[np.ndarray] = []
+            parallel=getattr(kinematics,"trajectory_collision_linearization",None)
+            precomputed=parallel(q) if parallel is not None else None
             for t in range(n_frames):
                 _set_frame(kinematics, t)
-                margin, jac = _collision_linearization(kinematics, q[t])
+                margin, jac = precomputed[t] if precomputed is not None else _collision_linearization(kinematics, q[t])
                 if jac.shape != (len(margin), nq):
                     raise RuntimeError("collision barrier returned an invalid Jacobian")
                 if len(margin):
@@ -777,7 +807,7 @@ def solve_trajectory(
                     left = sparse.csr_matrix((len(margin), t * nq))
                     right = sparse.csr_matrix((len(margin), (n_frames - t - 1) * nq))
                     rows.append(sparse.hstack((left, -sparse.csr_matrix(jac), right)))
-                    bounds.append(margin)
+                    bounds.append(margin-options.collision_buffer_m)
             if rows:
                 collision_rows_present = True
                 g_parts.append(sparse.vstack(rows, format="csr"))
@@ -798,7 +828,7 @@ def solve_trajectory(
                 floor_rows.append(
                     sparse.hstack((left, -sparse.csr_matrix(jac), right))
                 )
-                floor_bounds.append(margin)
+                floor_bounds.append(margin-options.floor_buffer_m)
         if floor_rows:
             # margin(q + dq) ~= margin(q) + J dq >= 0
             g_parts.append(sparse.vstack(floor_rows, format="csr"))
@@ -814,7 +844,10 @@ def solve_trajectory(
             lower=lower,
             upper=upper,
             solver=options.qp_solver,
+            **({"tolerance":options.qp_tolerance} if options.qp_tolerance is not None else {}),
         ).reshape(n_frames, nq)
+        proposed_max_step = float(np.max(np.abs(delta)))
+        scale = 1.0
 
         # The pose and both barriers are non-linear. Shorten the global step
         # until the exact robust objective does not increase and already
@@ -830,10 +863,20 @@ def solve_trajectory(
         current_floor = min_floor if floor_rows else np.inf
         current_collision = min_collision if collision_rows_present else np.inf
         preserve_floor = bool(floor_rows) and current_floor >= -1e-9
+        # The QP aims at the full interior buffer. Preserve half of it in
+        # nonlinear backtracking: demanding the full buffer at an active
+        # curved boundary rejects every tangent step (the Maratos effect).
+        # Physical nonpenetration is always retained, including restoration.
+        floor_reserve = .5 * options.floor_buffer_m
+        floor_required = floor_reserve if current_floor >= floor_reserve - 1e-9 else 0.0
         preserve_collision = collision_rows_present and current_collision >= -1e-9
+        collision_required = (
+            .5 * options.collision_buffer_m
+            if current_collision >= .5 * options.collision_buffer_m - 1e-9 else 0.0
+        )
         preserve_objective = (
-            (not floor_rows or current_floor >= -1e-9)
-            and (not collision_rows_present or current_collision >= -1e-9)
+            (not floor_rows or current_floor >= options.floor_buffer_m - 1e-9)
+            and (not collision_rows_present or current_collision >= options.collision_buffer_m - 1e-9)
         )
         accepted_terms: dict[str, float] | None = None
         if preserve_floor or preserve_collision or preserve_objective:
@@ -868,11 +911,11 @@ def solve_trajectory(
                     continue
                 floor_ok = (
                     not preserve_floor
-                    or _trajectory_min_floor_margin(kinematics, candidate) >= -1e-9
+                    or _trajectory_min_floor_margin(kinematics, candidate) >= floor_required - 1e-9
                 )
                 collision_ok = (
                     not preserve_collision
-                    or _trajectory_min_collision_margin(kinematics, candidate) >= -1e-9
+                    or _trajectory_min_collision_margin(kinematics, candidate) >= collision_required - 1e-9
                 )
                 if floor_ok and collision_ok and objective_ok:
                     feasible_step_found = True
@@ -891,13 +934,20 @@ def solve_trajectory(
         )
         objective = objective_terms["total"]
         objective_history.append(objective_terms.copy())
+        if checkpoint_callback is not None:
+            checkpoint_callback(q.copy(),iteration+1,objective)
         if report is not None:
             report(
                 stage="retarget_solve", frame=iteration + 1,
                 total=options.max_iterations, max_step=max_step, objective=objective,
+                proposed_max_step=proposed_max_step, step_scale=scale,
             )
-        if max_step < options.convergence_rad:
+        if proposed_max_step < options.convergence_rad:
             converged = True
+            termination_reason = "converged"
+            break
+        if scale == 0.0:
+            termination_reason = "stalled"
             break
 
     q, velocity_repair_max_rad = _repair_velocity_roundoff(
@@ -948,6 +998,7 @@ def solve_trajectory(
         min_collision_margin=min_collision,
         min_floor_margin=min_floor,
         velocity_repair_max_rad=velocity_repair_max_rad,
+        termination_reason=termination_reason,
     )
 
 

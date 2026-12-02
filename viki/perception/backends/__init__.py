@@ -44,4 +44,26 @@ def load_backend(model: str = "mediapipe", **kwargs) -> HandPoseBackend:
 
     module_name, cls_name = spec.split(":")
     cls = getattr(importlib.import_module(module_name), cls_name)
-    return cls(model_entry=entry, **kwargs)
+    backend = cls(model_entry=entry, **kwargs)
+    from viki.runs import current_run
+    run = current_run()
+    if run is not None:
+        from pathlib import Path
+        import inspect
+        from viki.runs import json_value
+        settings = inspect.signature(cls).bind_partial(model_entry=entry, **kwargs)
+        settings.apply_defaults()
+        resolved = json_value(dict(settings.arguments))
+        resolved["device"] = getattr(backend, "_device", "cpu" if entry["impl"] == "mediapipe" else resolved.get("device"))
+        run.value.setdefault("models", {})[model] = resolved
+        if entry["impl"] == "mediapipe":
+            paths = [Path(kwargs.get("model_path") or Path(kwargs.get("models_dir", "models")) / "hand_landmarker.task")]
+        else:
+            paths = [p for p in registry._rtmlib_cache_dir().rglob("*.onnx")
+                     if p.name in {registry._rtm_onnx_name(entry.get("pose_url", "")),
+                                   registry._rtm_onnx_name(registry.RTM_DET_URL)}]
+            if entry.get("filename"):
+                paths.append(registry._models_dir() / entry["filename"])
+        run.add_inputs(paths)
+        run.save()
+    return backend

@@ -20,6 +20,8 @@ from viki.contracts import Episode, cln_pose_keys
 from viki.episode import mark_stage
 from viki.perception import OBJECT_MODEL_SCHEMA
 from viki.prepare import object_relative
+from viki.retarget import plan_episode
+from viki.runs import tracked
 
 
 SCHEMA = "viki_object_relative_v1"
@@ -36,7 +38,11 @@ def _pose_matrices(positions: np.ndarray, rotations: np.ndarray) -> np.ndarray:
     return poses
 
 
-def build_object_relative_episode(ep: Episode) -> Path:
+@tracked("object_relative", lambda a: {
+    "config": {}, "inputs": [a["ep"].plan_h5, a["ep"].cln_npz, a["ep"].object_models_npz,
+                               a["ep"].raw_dir / "world_anchor.json"],
+    "outputs": [a["ep"].object_relative_npz], "dependencies": ["retarget", "object_model", "prepare"]})
+def _build_object_relative_episode(ep: Episode) -> Path:
     """Write per-object ``inv(T_rig_object) @ T_rig_hand/T_rig_TCP`` tracks."""
     if not ep.object_models_npz.is_file():
         raise FileNotFoundError(f"missing object models: {ep.object_models_npz}")
@@ -68,6 +74,9 @@ def build_object_relative_episode(ep: Episode) -> Path:
         raise ValueError("object poses must be finite")
 
     with h5py.File(ep.plan_h5) as plan:
+        plan_frame = plan["coordinate_frame"][()] if "coordinate_frame" in plan else None
+        if isinstance(plan_frame, bytes):
+            plan_frame = plan_frame.decode()
         plan_timestamps = np.asarray(plan["timestamps"])
         target_pose = _pose_matrices(
             plan["target_position_calibration"], plan["target_rotation_calibration"]
@@ -81,7 +90,7 @@ def build_object_relative_episode(ep: Episode) -> Path:
 
     with np.load(ep.cln_npz, allow_pickle=False) as hand:
         coordinate_frame = str(hand["coordinate_frame"])
-        if coordinate_frame not in {"rig", "robot_base"}:
+        if coordinate_frame not in {"rig", "robot_base", "hocap_tag_1"}:
             raise ValueError(f"expected rig-frame hand pose, got {coordinate_frame!r}")
         hand_timestamps = np.asarray(hand["timestamps"])
         position_key, rotation_key = cln_pose_keys(hand.files, source_pose)
@@ -99,10 +108,15 @@ def build_object_relative_episode(ep: Episode) -> Path:
             or gripper_opening.shape != (frame_count,)):
         raise ValueError("hand, object, and robot trajectories must share one frame clock")
 
-    anchor_path = ep.raw_dir / "world_anchor.json"
-    calibration_from_rig = np.asarray(
-        json.loads(anchor_path.read_text())["T_world_display"], dtype=np.float64
-    )
+    if coordinate_frame == "hocap_tag_1":
+        if plan_frame != coordinate_frame:
+            raise ValueError("HO-Cap hand/object and plan coordinate frames must match")
+        calibration_from_rig = np.eye(4)
+    else:
+        anchor_path = ep.raw_dir / "world_anchor.json"
+        calibration_from_rig = np.asarray(
+            json.loads(anchor_path.read_text())["T_world_display"], dtype=np.float64
+        )
     if calibration_from_rig.shape != (4, 4) or not np.isfinite(calibration_from_rig).all():
         raise ValueError("invalid rig-to-calibration anchor")
 
@@ -144,6 +158,8 @@ def build_object_relative_episode(ep: Episode) -> Path:
             T_object_target_tcp=relative_target.astype(np.float32),
             T_object_achieved_tcp=relative_achieved.astype(np.float32),
             T_rig_object=object_rig.astype(np.float32),
+            T_world_object=object_rig.astype(np.float32),
+            world_coordinate_frame=np.asarray(coordinate_frame),
             relative_valid=relative_valid,
             object_track_confidence=confidence,
             object_rotation_information=rotation_information,
@@ -167,3 +183,17 @@ def build_object_relative_episode(ep: Episode) -> Path:
         note="Estimated object frames; not used by IK or certified as cube orientation ground truth",
     )
     return output
+
+
+def build_object_relative_episode(ep: Episode, *, plan_id: str | None = None) -> Path:
+    return _build_object_relative_episode(plan_episode(ep, plan_id, require_current=True))
+
+
+def _relative_is_current(ep: Episode, *, plan_id: str | None = None):
+    try:
+        return _build_object_relative_episode.is_current(plan_episode(ep, plan_id, require_current=True))
+    except (ValueError, OSError):
+        return False
+
+
+build_object_relative_episode.is_current = _relative_is_current

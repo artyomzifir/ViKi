@@ -18,7 +18,8 @@ import numpy as np
 from viki.contracts import Episode, cln_pose_keys
 from viki.episode import read_status, stage_done
 from viki.labeling import load_labels, validate_labels
-from viki.retarget.archive import load_archive
+from viki.retarget import load_archive, plan_episode
+from viki.runs import recording, atomic_json
 
 logger = logging.getLogger(__name__)
 
@@ -111,11 +112,12 @@ def export_dataset(
     out_dir: str | Path,
     *,
     fps: int = 15,
+    plan_id: str | None = None,
 ) -> str:
     """Write a LeRobot dataset. Returns the output directory path."""
     from viki.export.lerobot import LeRobotWriter
 
-    eps = [Episode(root=Path(e)) for e in episode_ids]
+    eps = [plan_episode(Episode(root=Path(e)), plan_id, require_current=True) for e in episode_ids]
     picked: list[tuple[Episode, list[dict], str]] = []
     robot = ""
     nq = 0
@@ -133,9 +135,29 @@ def export_dataset(
     if not picked:
         raise RuntimeError("no eligible episodes to export")
 
-    writer = LeRobotWriter(out_dir, fps=fps, robot_type=robot, cams=cams, nq=nq)
-    for ep, frames, task in picked:
-        writer.add_episode(frames, task)
-        logger.info("exported %s (%d frames, task=%r)", ep.id, len(frames), task)
-    writer.finalize()
+    # A single LeRobot feature schema cannot mix different joint dimensions.
+    from viki.retarget import load_archive
+    signatures = set()
+    for ep, _, _ in picked:
+        with load_archive(ep.plan_h5) as plan:
+            signatures.add((str(plan["robot"]), np.asarray(plan["q"]).shape[1]))
+    if len(signatures) != 1:
+        raise ValueError("LeRobot export requires one robot embodiment per dataset")
+
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        runs = [stack.enter_context(recording(ep, "export",
+                    config={"format": "lerobot", "fps": fps, "out": str(Path(out_dir).absolute())},
+                    inputs=[ep.plan_h5, ep.replay_h5, ep.cln_npz, ep.meta_path, ep.raw_dir],
+                    dependencies=["retarget", "prepare", "replay"])) for ep, _, _ in picked]
+        writer = LeRobotWriter(out_dir, fps=fps, robot_type=robot, cams=cams, nq=nq)
+        for ep, frames, task in picked:
+            writer.add_episode(frames, task)
+            logger.info("exported %s (%d frames, task=%r)", ep.id, len(frames), task)
+        writer.finalize()
+        outputs = [p for p in Path(out_dir).rglob("*") if p.is_file() and "provenance" not in p.parts]
+        for run in runs:
+            run.complete(outputs)
+    for run in runs:
+        atomic_json(Path(out_dir) / "provenance" / f"{run.ep.id}-{run.run_id}.json", run.value)
     return str(out_dir)

@@ -31,9 +31,21 @@ Units are metres, radians, seconds and microseconds. Poses are in the
 **calibration** frame (ChArUco board origin) unless the key ends `_rig`, and the
 manifest says so rather than leaving it to be assumed.
 
-Bundle schema v4 records `segment`, `object_model`, and `object_relative`
+Bundle schema v5 retains v4's `segment`, `object_model`, and `object_relative`
 provenance in episode metadata and copies their optional sidecars only when
 their stages are complete. The trajectory arrays remain unchanged.
+
+V5 adds the selected `plan_run_id`, `export_run_id`, per-stage provenance states,
+and `provenance/` with upstream run manifests and Python source snapshots.
+`--plan <name-or-run-id>` / `plan_id=` chooses a particular calculation;
+otherwise each episode's selected plan is used. Only that plan's dry-run and
+object-relative sidecars can be included. Known stale plans are skipped with
+their reasons; an all-rejected export fails with those reasons. Old plans
+without a manifest remain exportable with provenance `unknown`.
+
+Export records its own per-episode run manifest. Original recordings, external
+model weights, URDFs and meshes are referenced by hashes, not bundled. Those
+inputs must be retained separately to repeat the computation.
 
 `object_relative.npz` has one per-frame transform for each tracked object:
 `T_object_hand`, `T_object_target_tcp`, and `T_object_achieved_tcp`. It also

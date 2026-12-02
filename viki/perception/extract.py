@@ -31,6 +31,7 @@ from viki.contracts import (
     PreparedFrame,
 )
 from viki.episode import mark_stage
+from viki.runs import tracked, configuration, raw_inputs
 from viki.perception.backends import load_backend
 from viki.perception.geometry import camera_landmarks_to_world, lift_to_3d
 
@@ -139,6 +140,20 @@ def _noop(**_kw):
     return None
 
 
+def _extract_spec(args):
+    ep = args["ep"]
+    config = {k: v for k, v in args.items() if k not in {"ep", "report"}}
+    config["defaults"] = configuration(("POSE_", "SKELETON_", "PERCEPTION_", "MODELS_DIR"))
+    save_obs = args["save_observations"]
+    if save_obs is None:
+        save_obs = config["defaults"].get("PERCEPTION_SAVE_OBSERVATIONS", True)
+    return {"config": config, "inputs": raw_inputs(ep),
+            "outputs": lambda _result: [ep.rec_npz] + (
+                [ep.raw_dir / name for name in ("observations.npz", "observations_meta.json")
+                 if (ep.raw_dir / name).exists()] if save_obs else [])}
+
+
+@tracked("extract", _extract_spec)
 def extract_episode(
     ep,
     *,

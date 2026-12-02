@@ -48,7 +48,7 @@ def test_bundle_round_trips_the_plan(tmp_path):
 
     manifest = json.loads((tmp_path / "bundle" / "dataset.json").read_text())
     assert manifest["schema"] == "viki_trajectory_bundle"
-    assert manifest["schema_version"] == 4
+    assert manifest["schema_version"] == 5
     assert manifest["name"] == "v0-test"
     assert manifest["robots"] == ["ur10"]
     assert manifest["episode_count"] == 1 and manifest["total_frames"] == n
@@ -70,15 +70,18 @@ def test_bundle_round_trips_the_plan(tmp_path):
     assert record["robot_key"] == "ur10"
     assert record["frames"] == n
     assert record["retarget_metrics"]["position_rmse_mm"] == 12.5
+    assert record["provenance"]["retarget"]["state"] == "unknown"
+    assert record["export_run_id"]
 
 
-def test_manifest_admits_that_nothing_was_screened(tmp_path):
+def test_manifest_distinguishes_provenance_from_task_success(tmp_path):
     ep, _ = _planned_episode(tmp_path / "ep")
     export_trajectories([str(ep.root)], tmp_path / "bundle")
 
     manifest = json.loads((tmp_path / "bundle" / "dataset.json").read_text())
     # A consumer must not be able to mistake this for a screened dataset.
-    assert "NONE" in manifest["screening"]
+    assert "PROVENANCE ONLY" in manifest["screening"]
+    assert "simulation success" in manifest["screening"]
     screening = manifest["episodes"][0]["screening"]
     assert screening["replay_run"] is False
     assert screening["replay_verdict"] is None

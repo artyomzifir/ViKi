@@ -96,6 +96,18 @@ async function openEpisode(id) {
     renderObjectStatus(null); return;
   }
   status.textContent = 'loading…';
+  const planPicker = root.querySelector('[data-role="plan"]');
+  planPicker.replaceChildren(new Option('Selected plan', 'default'),
+    new Option('Tesollo DG5F · object plan', 'tesollo_object'),
+    new Option('Shadow Hand · object plan', 'shadow_object'));
+  try {
+    const { plans = [] } = await api('GET', `/api/pipeline/episode/${encodeURIComponent(id)}/plans`);
+    if (!root || root.querySelector('[data-role="picker"]').value !== id) return;
+    for (const plan of plans) {
+      if (plan.run_id) planPicker.add(new Option(
+        `${plan.plan_id} · ${plan.run_id} · ${plan.state}`, `run:${plan.run_id}`));
+    }
+  } catch (e) { log('viewer plans: ' + e, 'error'); }
   try {
     const response = await api('GET', `/api/pipeline/episode/${id}/geometry/variants`);
     variants = response.variants || [];
@@ -131,7 +143,9 @@ async function loadPlan(id) {
   const request = ++planRequest;
   const artifact = root.querySelector('[data-role="plan"]').value;
   ctl.setRetargetData(null);
-  const plan = await api('GET', `/api/pipeline/episode/${encodeURIComponent(id)}/retarget?artifact=${artifact}`);
+  const query = artifact.startsWith('run:')
+    ? `plan_id=${encodeURIComponent(artifact.slice(4))}` : `artifact=${encodeURIComponent(artifact)}`;
+  const plan = await api('GET', `/api/pipeline/episode/${encodeURIComponent(id)}/retarget?${query}`);
   if (request !== planRequest || !ctl) return;
   if (artifact === 'tesollo_object') {
     const option = root.querySelector('[data-role="plan"] option[value="tesollo_object"]');
@@ -139,7 +153,10 @@ async function loadPlan(id) {
       ? `Tesollo DG5F · geometry passed · grasp ${plan.physical_status === 'failed' ? 'failed' : plan.physical_status === 'passed' ? 'passed' : 'unverified'}`
       : 'Tesollo DG5F · diagnostic object plan';
   }
-  if (plan?.ready) ctl.setRetargetData(plan);
+  if (plan?.ready) {
+    ctl.setRetargetData(plan);
+    if (plan.provenance?.state === 'stale') log(`Plan is stale: ${plan.provenance.reasons.join('; ')}`, 'warn');
+  }
   else log(`Viewer: ${artifact} plan is unavailable for ${id}`, 'error');
 }
 

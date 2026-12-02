@@ -1,0 +1,87 @@
+interfaces = []
+exclude = [
+    "**/*__pycache__",
+    "**/*egg-info",
+    "**/docs",
+    "**/tests",
+    "**/venv",
+]
+source_roots = [
+    ".",
+]
+
+[[modules ]]
+path = "viki.config"
+depends_on = []
+
+[[modules ]]
+path = "viki.server"
+depends_on = ["viki.config", "viki.datasets", "viki.calibration", "viki.export", "viki.retarget", "viki.episode", "viki.perception", "viki.render", "viki.contracts", "viki.labeling", "viki.prepare", "viki.cameras"]
+
+[[modules ]]
+path = "viki.calibration"
+depends_on = ["viki.contracts", "viki.cameras", "viki.perception", "viki.config"]
+
+[[modules ]]
+path = "viki.dsp"
+depends_on = []
+
+[[modules ]]
+path = "viki.prepare"
+depends_on = ["viki.perception", "viki.contracts", "viki.episode", "viki.config", "viki.dsp", "viki.gripper"]
+
+[[modules ]]
+path = "viki.episode"
+depends_on = ["viki.contracts"]
+
+[[modules ]]
+path = "viki.retarget"
+depends_on = ["viki.perception", "viki.episode", "viki.gripper", "viki.contracts", "viki.config"]
+
+[[modules ]]
+path = "viki.perception"
+depends_on = ["viki.prepare", "viki.config", "viki.contracts", "viki.dsp", "viki.cameras", "viki.episode", "viki.calibration"]
+
+[[modules ]]
+path = "viki.object_centric"
+depends_on = ["viki.prepare", "viki.perception", "viki.contracts", "viki.episode"]
+
+[[modules ]]
+path = "viki.labeling"
+depends_on = ["viki.episode", "viki.contracts"]
+
+[[modules ]]
+path = "viki.replay"
+depends_on = ["viki.episode", "viki.contracts", "viki.retarget"]
+
+[[modules ]]
+path = "viki.cameras"
+depends_on = ["viki.contracts", "viki.config", "viki.episode", "viki.calibration", "viki.datasets"]
+
+[[modules ]]
+path = "viki.gripper"
+depends_on = ["viki.contracts"]
+
+[[modules ]]
+path = "viki.render"
+depends_on = ["viki.config", "viki.contracts"]
+
+[[modules ]]
+path = "viki.export"
+depends_on = ["viki.labeling", "viki.prepare", "viki.config", "viki.episode", "viki.retarget", "viki.contracts"]
+
+[[modules ]]
+path = "viki.contracts"
+depends_on = []
+
+[[modules ]]
+path = "viki.benchmark"
+depends_on = ["viki.perception", "viki.prepare", "viki.config", "viki.contracts"]
+
+[[modules ]]
+path = "viki.datasets"
+depends_on = ["viki.config", "viki.contracts", "viki.episode"]
+
+[[modules ]]
+path = "viki.cli"
+depends_on = ["viki.contracts", "viki.object_centric", "viki.benchmark", "viki.prepare", "viki.render", "viki.labeling", "viki.perception", "viki.cameras", "viki.export", "viki.replay", "viki.retarget", "viki.episode"]

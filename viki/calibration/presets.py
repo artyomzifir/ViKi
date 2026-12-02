@@ -201,6 +201,10 @@ def background_depth(name: str, dev_id: str):
     """The stored empty-scene depth map (mm, float32, 0 = no reading) for
     ``dev_id`` under preset ``name``, or ``None``."""
     import numpy as np
+    from viki.runs import current_run
+    run = current_run()
+    if run is not None:
+        run.add_inputs([preset_path(name)])
 
     try:
         data = _read(name)
@@ -212,6 +216,9 @@ def background_depth(name: str, dev_id: str):
     if not ent:
         return None
     p = _preset_dir(name) / ent["file"]
+    if run is not None:
+        run.add_inputs([p])
+        run.save()
     if not p.is_file():
         return None
     with np.load(p) as z:

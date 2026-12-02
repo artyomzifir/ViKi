@@ -30,6 +30,7 @@ from viki.server.routes import (
     recording,
     skeleton,
     system,
+    scene_studio,
 )
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -57,6 +58,9 @@ async def lifespan(app: FastAPI):
     """Build the two long-lived objects; stop cameras on shutdown."""
     app.state.manager = CameraManager()
     app.state.calibrator = CalibrationManager(app.state.manager)
+    from viki.config import load
+    from viki.synthesis import SceneJobStore
+    app.state.scene_jobs = SceneJobStore(load().SCENE_JOBS_DIR)
     from viki.calibration import presets as _presets
 
     applied = _presets.apply_active_on_startup()
@@ -127,7 +131,7 @@ async def _observe(request: Request, call_next):
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 router = APIRouter(prefix="/api", tags=["api"])
-for mod in (cameras, calibration, skeleton, system, recording, pipeline, label, export):
+for mod in (cameras, calibration, skeleton, system, recording, pipeline, label, export, scene_studio):
     router.include_router(mod.router)
 router.include_router(datasets.router)
 router.include_router(datasets.ep_router)

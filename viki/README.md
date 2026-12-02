@@ -30,6 +30,7 @@ cli.py        `viki record|extract|scene|prepare|retarget|object-relative|replay
 | `contracts.py` | every cross-stage DTO, `LM` enum, Protocols, `Episode`/`EpisodeLabels`, `*_KEYS` schema tuples |
 | `config.py` | `Config` (frozen) + `load()`; UPPER_SNAKE keys mirror `data/*_configuration.json` |
 | `episode.py` | episode-directory helpers: `new_episode`, meta/status r/w, `mark_stage` |
+| `runs.py` | durable run manifests, content fingerprints, code snapshots and upstream freshness checks |
 | `object_centric.py` | post-IK object-relative hand and TCP sidecar, never implicit IK input |
 | `dsp.py` | Savitzky-Golay + NaN interpolation for perception preparation |
 | `gripper.py` | `Gripper` ABC + default continuous `LinearGripper`; legacy `BinaryGripper` |
@@ -43,3 +44,25 @@ cli.py        `viki record|extract|scene|prepare|retarget|object-relative|replay
 
 Modules tagged `[stub]` are contract-complete but not implemented; each cites the
 thesis section it must satisfy (`paper/thesis/ch3_methodology.tex`).
+
+`Episode.plan_run_dir` scopes a plan and its object-relative/dry-run sidecars.
+Consumers obtain this view via public `viki.retarget.plan_episode`; they must
+retain the resolved view throughout a read/write operation, even if another
+caller changes the selected plan. See the
+[named-plan/run contract](../docs/2026-11-22-named-plans-and-run-provenance.md).
+
+## Scene preparation
+
+- `reconstruction/`: recorded RGB-D → metric observations → neural foreground
+  masks/LaMa RGB completion → depth-supervised trained Gaussians; separate
+  measured object surfaces and supplied pose tracks.
+- `synthesis/`: durable scene-worker queue, archived robot motion previews and
+  versioned camera/exposure/plan drafts;
+  final robot-image synthesis is pending.
+- CLI: `scene-inspect`, `scene-prepare`, `scene-clean`, `scene-train`, `scene-runs`,
+  `scene-objects`, `scene-recipe`, `scene-worker`.
+- API/UI: `/api/scene-studio` and the **Scene Studio** tab after Retarget.
+
+These stages use `viki.perception.RecordedSceneReader` through its public API.
+They do not use the background-subtracted viewer cloud as reconstruction input,
+change frozen perception profiles, or overwrite raw recordings.

@@ -156,16 +156,19 @@ GRIPPER_CONFIGS: dict[str, ToolGripperConfig] = {
     "robotiq_2f140": ToolGripperConfig(
         key="robotiq_2f140",
         label="Robotiq 2F-140",
-        description=None,
-        tcp_frame=None,
-        drive_joint=None,
+        description="viki_robotiq_2f140",
+        tcp_frame="robotiq_140_base_link",
+        drive_joint="finger_joint",
         open_position=0.0,
-        closed_position=0.695,
+        # Zero signed contact-face gap is at 0.7665940156 rad in this pinned
+        # URDF. The driver's nominal 0.77 already crosses the pad surfaces.
+        closed_position=0.766594,
         max_width_m=0.140,
         max_speed_m_s=0.150,
+        grasp_contact_links=("left_inner_finger_pad", "right_inner_finger_pad"),
+        grasp_contact_offset_m=(0.0, 0.0, 0.0),
         license="BSD-3-Clause",
-        source_url="https://github.com/robotiq/ros",
-        unavailable_reason="official Xacro identified; audited packaging is pending",
+        source_url="https://github.com/robotiq/robotiq-ros/tree/49167c4f44a1da2b564715fba3e729c8ce958b63/grippers/robotiq_description",
     ),
     "schunk_wsg50": ToolGripperConfig(
         key="schunk_wsg50",
@@ -302,9 +305,19 @@ def _load_description_with_mimic(description: str) -> object:
             "physical grippers require Pinocchio and robot_descriptions"
         ) from exc
 
-    module = importlib.import_module(f"robot_descriptions.{description}")
-    urdf_path = get_urdf_path(module)
-    package_dirs = get_package_dirs(module)
+    if description == "viki_robotiq_2f140":
+        from viki.retarget.assets import robotiq140_description
+        urdf_path, package_dirs = robotiq140_description()
+    else:
+        module = importlib.import_module(f"robot_descriptions.{description}")
+        urdf_path = get_urdf_path(module)
+        package_dirs = get_package_dirs(module)
+    from viki.runs import current_run
+    run = current_run()
+    if run is not None:
+        from pathlib import Path
+        run.add_inputs([Path(urdf_path)])
+        run.save()
     model = pin.buildModelFromUrdf(urdf_path, True)
     collision_model = pin.buildGeomFromUrdf(
         model,

@@ -284,7 +284,7 @@ def _cmd_geometry_fit(a) -> None:
 
 
 def _cmd_retarget(a) -> None:
-    from viki.retarget.run import retarget_episode
+    from viki.retarget import retarget_episode
 
     options = {
         key: value
@@ -303,6 +303,7 @@ def _cmd_retarget(a) -> None:
             "adapter_rpy_deg": a.adapter_rpy_deg,
             "adapter_radius_mm": a.adapter_radius_mm,
             "sequential_baseline": a.sequential_baseline,
+            "collision_workers":a.collision_workers,
             "object_grasp": a.object_grasp,
             "object_cube_side_mm": a.object_cube_side_mm,
             "object_track_path": a.object_track_path,
@@ -312,19 +313,34 @@ def _cmd_retarget(a) -> None:
         }.items()
         if value is not None
     }
-    print(retarget_episode(_episode(a.episode), robot=a.robot, options=options))
+    print(retarget_episode(_episode(a.episode), robot=a.robot, options=options, plan_id=a.plan))
 
 
 def _cmd_object_relative(a) -> None:
     from viki.object_centric import build_object_relative_episode
 
-    print(build_object_relative_episode(_episode(a.episode)))
+    print(build_object_relative_episode(_episode(a.episode), plan_id=a.plan))
 
 
 def _cmd_replay(a) -> None:
     from viki.replay import replay_episode
 
-    print(replay_episode(_episode(a.episode)))
+    print(replay_episode(_episode(a.episode), plan_id=a.plan))
+
+
+def _cmd_plans(a) -> None:
+    import json
+    from viki.retarget import list_plans, select_plan
+    ep = _episode(a.episode)
+    if a.select:
+        select_plan(ep, a.select)
+    print(json.dumps(list_plans(ep), indent=2))
+
+
+def _cmd_runs(a) -> None:
+    import json
+    from viki.runs import list_runs
+    print(json.dumps(list_runs(_episode(a.episode)), indent=2))
 
 
 def _cmd_label(a) -> None:
@@ -347,11 +363,11 @@ def _cmd_export(a) -> None:
     if a.format == "lerobot":
         from viki.export import export_dataset
 
-        print(export_dataset(a.episodes, a.out, fps=a.fps))
+        print(export_dataset(a.episodes, a.out, fps=a.fps, plan_id=a.plan))
     else:
         from viki.export import export_trajectories
 
-        print(export_trajectories(a.episodes, a.out, name=a.name))
+        print(export_trajectories(a.episodes, a.out, name=a.name, plan_id=a.plan))
 
 
 def _cmd_viz(a) -> None:
@@ -412,7 +428,6 @@ def _cmd_hocap_evaluate(a) -> None:
 
 
 def _cmd_run(a) -> None:
-    from viki.episode import stage_done
     from viki.perception.extract import extract_episode
     from viki.perception.profiles import DEFAULT_PERCEPTION_PROFILE
     from viki.prepare.run import prepare_episode
@@ -439,6 +454,15 @@ def _cmd_run(a) -> None:
         ("extract", lambda: extract_episode(ep, backend=a.backend)),
         ("prepare", lambda: prepare_episode(ep, profile=DEFAULT_PERCEPTION_PROFILE)),
     ]
+    def matches(fn, **kwargs):
+        check = getattr(fn, "is_current", None)
+        return check(ep, **kwargs) if check else False
+
+    checks = {
+        "extract": lambda: matches(extract_episode, backend=a.backend),
+        "prepare": lambda: matches(prepare_episode, profile=DEFAULT_PERCEPTION_PROFILE),
+        "retarget": lambda: matches(retarget_episode, robot=a.robot, options=retarget_options, plan_id=a.plan),
+    }
     if a.scene_objects > 0 or a.scene_prompts is not None:
         from viki.perception.scene import ScenePerceptionOpts, scene_perception_episode
 
@@ -454,18 +478,23 @@ def _cmd_run(a) -> None:
             lambda: scene_perception_episode(ep, scene_options, force=a.force),
         ))
     steps.extend([
-        ("retarget", lambda: retarget_episode(ep, robot=a.robot, options=retarget_options)),
+        ("retarget", lambda: retarget_episode(ep, robot=a.robot, options=retarget_options, plan_id=a.plan)),
     ])
     if a.scene_objects > 0 or a.scene_prompts is not None:
         from viki.object_centric import build_object_relative_episode
 
-        steps.append(("object_relative", lambda: build_object_relative_episode(ep)))
+        steps.append(("object_relative", lambda: build_object_relative_episode(ep, plan_id=a.plan)))
+        checks["object_relative"] = lambda: matches(build_object_relative_episode, plan_id=a.plan)
     for name, fn in steps:
-        # The scene branch owns two resumable stages and validates their
+        # The scene branch owns its resumable stages and validates their
         # artifacts internally; there is intentionally no synthetic `scene`
         # completion bit that could mask a missing segment or object model.
-        if name != "scene" and stage_done(ep, name) and not a.force:
-            print(f"= {name}: already done, skipping")
+        if name in checks and not a.force and checks[name]():
+            if name == "retarget":
+                from viki.retarget import select_plan
+                cfg = config_from_options(a.robot, retarget_options)
+                select_plan(ep, a.plan or f"{cfg.robot}-{cfg.gripper}")
+            print(f"= {name}: matching inputs/configuration, skipping")
             continue
         print(f"→ {name}")
         print(f"  {fn()}")
@@ -473,6 +502,127 @@ def _cmd_run(a) -> None:
 
 
 # ─────────────────────────────── parser ────────────────────────────────
+
+
+def _cmd_scene_inspect(a):
+    import json
+    from viki.perception import inspect_recording
+    print(json.dumps(inspect_recording(_episode(a.episode)), indent=2))
+
+
+def _cmd_scene_prepare(a):
+    import json
+    from viki.contracts import ScenePreparationConfig
+    from viki.reconstruction import prepare_scene_inputs
+    cfg = ScenePreparationConfig(max_frames=a.max_frames, max_width=a.max_width,
+                                 point_stride=a.point_stride, voxel_m=a.voxel_m,
+                                 max_points=a.max_points, cameras=tuple(a.cameras or ()), seed_every=a.seed_every)
+    if a.enqueue:
+        from viki.config import load
+        from viki.synthesis import SceneJobStore
+        result = SceneJobStore(load().SCENE_JOBS_DIR).submit_prepare(_episode(a.episode), cfg, force=a.force)
+    else:
+        result = prepare_scene_inputs(_episode(a.episode), cfg, force=a.force,
+                    report=lambda **v: print(v, file=sys.stderr))
+    print(json.dumps(result, indent=2))
+
+
+def _cmd_scene_worker(a):
+    import signal
+    import threading
+    from viki.config import load
+    from viki.synthesis import SceneJobStore
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+    SceneJobStore(a.queue or load().SCENE_JOBS_DIR).work(once=a.once, stop=stop)
+
+
+def _cmd_scene_runs(a):
+    import json
+    from viki.reconstruction import list_reconstructions, list_object_assets
+    from viki.synthesis import list_scene_recipes
+    ep = _episode(a.episode)
+    print(json.dumps({"reconstruction": list_reconstructions(ep), "objects":list_object_assets(ep),
+                      "recipes": list_scene_recipes(ep)}, indent=2))
+
+
+def _cmd_scene_recipe(a):
+    import json
+    from viki.synthesis import save_scene_recipe
+    cameras = json.loads(Path(a.cameras_json).read_text()) if a.cameras_json else None
+    print(json.dumps(save_scene_recipe(_episode(a.episode), a.reconstruction,
+                     cameras=cameras, exposure_ev=a.exposure_ev,plan_id=a.plan,object_run_id=a.object_run,semantic_objects=not a.keep_static_objects,person_backend=a.person_backend,seed_max_points=a.seed_max_points,seed_every=a.seed_every), indent=2))
+
+
+def _cmd_scene_evaluate(a):
+    import json
+    from viki.reconstruction import evaluate_gaussian_scene
+    ep,test=_episode(a.episode),_episode(a.evaluation_episode)
+    if a.enqueue:
+        from viki.synthesis import SceneJobStore
+        from viki.config import load
+        result=SceneJobStore(load().SCENE_JOBS_DIR).submit_evaluate(ep,a.source_run,test,evaluation_role=a.evaluation_role)
+    else:
+        result=evaluate_gaussian_scene(ep,a.source_run,test,evaluation_role=a.evaluation_role,report=lambda **v:print(v,file=sys.stderr))
+    print(json.dumps(result,indent=2))
+
+
+def _cmd_retarget_shadow(a):
+    from viki.retarget import retarget_shadow_episode
+    print(retarget_shadow_episode(_episode(a.episode),seed_plan=a.seed_plan,plan_id=a.plan,resume_run_id=a.resume_run,coarse_stride=a.coarse_stride,
+          report=lambda **v:print(v,file=sys.stderr)))
+
+
+def _cmd_scene_clean(a):
+    import json
+    from viki.contracts import SceneCleaningConfig
+    from viki.reconstruction import clean_scene_inputs
+    cfg = SceneCleaningConfig(person_threshold=a.person_threshold,motion_depth_m=a.motion_depth_m,
+                               dilate_px=a.dilate_px,generated_rgb_weight=a.generated_rgb_weight,inpaint_backend=a.inpaint_backend,
+                               object_run_id=a.object_run)
+    ep = _episode(a.episode)
+    if a.enqueue:
+        from viki.synthesis import SceneJobStore
+        from viki.config import load
+        result = SceneJobStore(load().SCENE_JOBS_DIR).submit_clean(ep,a.source_run,cfg)
+    else:
+        result = clean_scene_inputs(ep,a.source_run,cfg,report=lambda **v: print(v,file=sys.stderr))
+    print(json.dumps(result,indent=2))
+
+
+def _cmd_scene_objects(a):
+    import json
+    from viki.contracts import ObjectAssetConfig
+    from viki.reconstruction import build_scene_objects
+    cfg=ObjectAssetConfig(object_id=a.object_id,support_distance_m=a.support_distance_m,
+                         voxel_m=a.voxel_m,min_confidence=a.min_confidence,min_frame_support=a.min_frame_support,
+                         max_edge_m=a.max_edge_m,max_points=a.max_points)
+    ep=_episode(a.episode)
+    if a.enqueue:
+        from viki.synthesis import SceneJobStore
+        from viki.config import load
+        result=SceneJobStore(load().SCENE_JOBS_DIR).submit_objects(ep,a.source_run,cfg)
+    else:
+        result=build_scene_objects(ep,a.source_run,cfg,report=lambda **v:print(v,file=sys.stderr))
+    print(json.dumps(result,indent=2))
+
+
+def _cmd_scene_train(a):
+    import json
+    from viki.contracts import GaussianTrainingConfig
+    from viki.reconstruction import train_gaussian_scene
+    cfg = GaussianTrainingConfig(iterations=a.iterations,max_gaussians=a.max_gaussians,
+          depth_weight=a.depth_weight,normal_weight=a.normal_weight,sh_degree=a.sh_degree,
+          seed=a.seed,checkpoint_every=a.checkpoint_every,adaptive=a.adaptive,gpu_memory_fraction=a.gpu_memory_fraction,geometry_anchor_weight=a.geometry_anchor_weight,anchor_sigma_m=a.anchor_sigma_m)
+    ep = _episode(a.episode)
+    if a.enqueue:
+        from viki.synthesis import SceneJobStore
+        from viki.config import load
+        result = SceneJobStore(load().SCENE_JOBS_DIR).submit_train(ep,a.source_run,cfg,resume_run_id=a.resume_run)
+    else:
+        result = train_gaussian_scene(ep,a.source_run,cfg,report=lambda **v: print(v,file=sys.stderr),resume_run_id=a.resume_run)
+    print(json.dumps(result,indent=2))
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -703,6 +853,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     pt = sub.add_parser("retarget", help="cln.npz -> plan.h5")
     pt.add_argument("episode")
+    pt.add_argument("--plan", default=None, help="plan name (default: robot-gripper); each run is retained")
     pt.add_argument("--robot", default=None)
     pt.add_argument("--gripper", default=None)
     pt.add_argument("--pose-source", choices=["landmarks", "hand_fit"], default=None)
@@ -736,6 +887,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="also archive frame-wise IK + post-hoc smoothing for comparison",
     )
+    pt.add_argument("--collision-workers",type=int,default=1,help="offline exact collision sweep processes")
     pt.set_defaults(func=_cmd_retarget)
 
     por = sub.add_parser(
@@ -743,11 +895,21 @@ def _build_parser() -> argparse.ArgumentParser:
         help="object models + cln.npz + plan.h5 -> object-relative hand/TCP tracks",
     )
     por.add_argument("episode")
+    por.add_argument("--plan", default=None, help="plan name or run ID; default: selected plan")
     por.set_defaults(func=_cmd_object_relative)
 
     prp = sub.add_parser("replay", help="optional offline plan dry-run -> replay.h5")
     prp.add_argument("episode")
+    prp.add_argument("--plan", default=None, help="plan name or run ID; default: selected plan")
     prp.set_defaults(func=_cmd_replay)
+
+    plans = sub.add_parser("plans", help="list plan history or select a plan")
+    plans.add_argument("episode")
+    plans.add_argument("--select", default=None, help="plan name or historical run ID")
+    plans.set_defaults(func=_cmd_plans)
+    runs = sub.add_parser("runs", help="list stage runs and freshness")
+    runs.add_argument("episode")
+    runs.set_defaults(func=_cmd_runs)
 
     pl = sub.add_parser("label", help="get/set episode labels")
     pl.add_argument("episode")
@@ -766,6 +928,7 @@ def _build_parser() -> argparse.ArgumentParser:
              "labelled episodes with an accepted offline dry-run",
     )
     px.add_argument("--name", default=None, help="dataset name in the manifest")
+    px.add_argument("--plan", default=None, help="plan name or run ID for each episode; default: selected")
     px.add_argument("--fps", type=int, default=15, help="lerobot format only")
     px.set_defaults(func=_cmd_export)
 
@@ -803,6 +966,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="extract -> prepare -> [scene perception] -> retarget -> [object-relative]",
     )
     prn.add_argument("episode")
+    prn.add_argument("--plan", default=None, help="retarget plan name")
     prn.add_argument("--robot", default=None)
     prn.add_argument("--object-grasp", action=argparse.BooleanOptionalAction, default=None)
     prn.add_argument("--backend", default=None)
@@ -830,6 +994,95 @@ def _build_parser() -> argparse.ArgumentParser:
     prn.add_argument("--scene-chunk-frames", type=int, default=100)
     prn.add_argument("--force", action="store_true", help="rerun done stages")
     prn.set_defaults(func=_cmd_run)
+
+    si = sub.add_parser("scene-inspect", help="inspect recorded RGB-D and scene preparation capabilities")
+    si.add_argument("episode")
+    si.set_defaults(func=_cmd_scene_inspect)
+    evaluation = sub.add_parser("scene-evaluate",help="evaluate a frozen GS on a disjoint reserved camera recording")
+    evaluation.add_argument("episode")
+    evaluation.add_argument("--source-run",required=True)
+    evaluation.add_argument("--evaluation-episode",required=True)
+    evaluation.add_argument("--evaluation-role",choices=["test","development"],default="test")
+    evaluation.add_argument("--enqueue",action="store_true")
+    evaluation.set_defaults(func=_cmd_scene_evaluate)
+    shadow = sub.add_parser("retarget-shadow",help="retarget fitted hand to UR10 and 22 Shadow joint coordinates")
+    shadow.add_argument("episode")
+    shadow.add_argument("--seed-plan",default="ur10-shadow-seed")
+    shadow.add_argument("--plan",default="ur10-shadow")
+    shadow.add_argument("--resume-run",help="warm start from a completed/interrupted/failed calculation checkpoint")
+    shadow.add_argument("--coarse-stride",type=int,default=1,help="optional keyframe warm start; final solve/check still uses every original frame")
+    shadow.set_defaults(func=_cmd_retarget_shadow)
+    sp = sub.add_parser("scene-prepare", help="prepare metric RGB-D observations and geometry for reconstruction")
+    sp.add_argument("episode")
+    sp.add_argument("--max-frames", type=int, default=24, help="sampled frames per camera; 0 uses the full recording")
+    sp.add_argument("--max-width", type=int, default=640)
+    sp.add_argument("--point-stride", type=int, default=4)
+    sp.add_argument("--voxel-m", type=float, default=0.01)
+    sp.add_argument("--max-points", type=int, default=150000)
+    sp.add_argument("--seed-every",type=int,default=1)
+    sp.add_argument("--cameras", nargs="+")
+    sp.add_argument("--enqueue", action="store_true", help="submit to durable scene-worker queue")
+    sp.add_argument("--force", action="store_true", help="create a new preparation run even if a matching run exists")
+    sp.set_defaults(func=_cmd_scene_prepare)
+    sw = sub.add_parser("scene-worker", help="consume disk-backed scene jobs in a separate process")
+    sw.add_argument("--once", action="store_true")
+    sw.add_argument("--queue")
+    sw.set_defaults(func=_cmd_scene_worker)
+    sr = sub.add_parser("scene-runs", help="list reconstruction inputs and saved scene drafts")
+    sr.add_argument("episode")
+    sr.set_defaults(func=_cmd_scene_runs)
+    recipe = sub.add_parser("scene-recipe", help="save a versioned camera/appearance draft")
+    recipe.add_argument("episode")
+    recipe.add_argument("--reconstruction", required=True, help="completed reconstruction run ID")
+    recipe.add_argument("--cameras-json", help="JSON list of OpenCV virtual cameras; defaults to captured cameras")
+    recipe.add_argument("--exposure-ev", type=float, default=0)
+    recipe.add_argument("--plan", help="pin a named plan or exact retarget run to a trained scene")
+    recipe.add_argument("--object-run",help="pin a reconstructed object asset; background must exclude this asset")
+    recipe.set_defaults(func=_cmd_scene_recipe)
+    clean = sub.add_parser("scene-clean",help="neural foreground masks and observed temporal background completion")
+    clean.add_argument("episode")
+    clean.add_argument("--source-run",required=True)
+    clean.add_argument("--object-run",help="remove this object's projected support from the background")
+    clean.add_argument("--person-threshold",type=float,default=.35)
+    clean.add_argument("--motion-depth-m",type=float,default=.03)
+    clean.add_argument("--dilate-px",type=int,default=3)
+    clean.add_argument("--generated-rgb-weight",type=float,default=.05)
+    clean.add_argument("--inpaint-backend",choices=["lama","telea"],default="lama")
+    clean.add_argument("--keep-static-objects",action="store_true",help="exclude people and depth motion, preserve stationary props")
+    clean.add_argument("--person-backend",choices=["deeplab","sam2"],default="deeplab")
+    clean.add_argument("--seed-max-points",type=int,default=150000)
+    clean.add_argument("--seed-every",type=int,default=1,help="seed geometry cadence; all frames remain training observations")
+    clean.add_argument("--enqueue",action="store_true")
+    clean.set_defaults(func=_cmd_scene_clean)
+    objects = sub.add_parser("scene-objects",help="reconstruct a coloured measured object surface and retain its pose track")
+    objects.add_argument("episode")
+    objects.add_argument("--source-run",required=True,help="cleaned or trained scene run")
+    objects.add_argument("--object-id",type=int)
+    objects.add_argument("--support-distance-m",type=float,default=.008)
+    objects.add_argument("--voxel-m",type=float,default=.0015)
+    objects.add_argument("--min-confidence",type=float,default=.5)
+    objects.add_argument("--min-frame-support",type=int,default=2)
+    objects.add_argument("--max-edge-m",type=float,default=.012)
+    objects.add_argument("--max-points",type=int,default=100000)
+    objects.add_argument("--enqueue",action="store_true")
+    objects.set_defaults(func=_cmd_scene_objects)
+    train = sub.add_parser("scene-train",help="train a depth-supervised Gaussian scene from cleaned RGB-D")
+    train.add_argument("episode")
+    train.add_argument("--source-run",required=True)
+    train.add_argument("--iterations",type=int,default=1500)
+    train.add_argument("--max-gaussians",type=int,default=150000)
+    train.add_argument("--depth-weight",type=float,default=.3)
+    train.add_argument("--normal-weight",type=float,default=.02)
+    train.add_argument("--sh-degree",type=int,default=1)
+    train.add_argument("--seed",type=int,default=17)
+    train.add_argument("--checkpoint-every",type=int,default=100)
+    train.add_argument("--geometry-anchor-weight",type=float,default=0)
+    train.add_argument("--anchor-sigma-m",type=float,default=.01)
+    train.add_argument("--adaptive",action="store_true",help="clone/split/prune within measured GPU memory budget")
+    train.add_argument("--gpu-memory-fraction",type=float,default=.85)
+    train.add_argument("--resume-run")
+    train.add_argument("--enqueue",action="store_true")
+    train.set_defaults(func=_cmd_scene_train)
 
     return p
 

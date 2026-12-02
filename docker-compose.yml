@@ -1,5 +1,6 @@
-# Single compose file. One image (Dockerfile `test` target = base + pytest),
-# five services:
+# Single compose file. Normal image (Dockerfile test target) plus CUDA images.
+#
+#   scene-worker  docker compose up                   -> durable RGB-D/3DGS jobs
 #
 #   web       docker compose up                       -> FastAPI on :8000
 #   test      docker compose run --rm test [args]      -> pytest tests/ (args append)
@@ -7,8 +8,7 @@
 #   terminal  docker compose run --rm terminal         -> bash, for manual poking
 #   sam2      docker compose run --rm sam2 <args>       -> optional SAM 2.1 image
 #
-# Only `web` starts on `up`; the rest sit behind the `tools` profile and are
-# meant for `run`.
+# web and scene-worker start on up. Other services use the tools profile.
 
 x-common: &common
   build:
@@ -58,6 +58,7 @@ x-common: &common
     - /tmp/.X11-unix:/tmp/.X11-unix
     - ./docker/entrypoint.sh:/app/docker/entrypoint.sh:ro
     - ./viki:/app/viki
+    - ./.git:/app/.git:ro         # commit + code dirty state in run provenance
     - ./tests:/app/tests
     - ./data:/app/data
     - ./scripts:/app/scripts
@@ -91,6 +92,35 @@ x-common: &common
     - /dev/dri:/dev/dri
 
 services:
+  scene-worker:
+    mem_limit: ${VIKI_SCENE_MEMORY:-20g}
+    memswap_limit: ${VIKI_SCENE_MEMORY:-20g}
+    <<: *common
+    image: viki-scene-gpu
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.scene
+      args:
+        VIKI_BASE_IMAGE: viki_base
+      additional_contexts:
+        viki_base: service:web
+    restart: unless-stopped
+    entrypoint: ["/app/docker/entrypoint.sh", "viki", "scene-worker"]
+    command: []
+    environment:
+      PYTHONUNBUFFERED: "1"
+      PYTHONPATH: /app
+      HOME: /app/data/.home
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      CUDA_HOME: /usr/local/cuda-12.8
+      TORCH_CUDA_ARCH_LIST: "${VIKI_SCENE_CUDA_ARCH_LIST:-}"
+      MAX_JOBS: "2"
+      TORCH_EXTENSIONS_DIR: /app/data/.cache/torch_extensions
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility,graphics
+
   web:
     <<: *common
     container_name: viki-web
@@ -136,3 +166,35 @@ services:
     profiles: ["tools"]
     entrypoint: ["/app/docker/entrypoint.sh", "viki"]
     command: ["--help"]
+
+  # Direct GPU CLI for diagnosis. Normal submissions use cli ... --enqueue.
+  # The process lease prevents overlap with scene-worker GPU operations.
+  scene-gpu:
+    mem_limit: ${VIKI_SCENE_MEMORY:-20g}
+    memswap_limit: ${VIKI_SCENE_MEMORY:-20g}
+    <<: *common
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.scene
+      args:
+        VIKI_BASE_IMAGE: viki_base
+      additional_contexts:
+        viki_base: service:web
+    image: viki-scene-gpu
+    profiles: [tools]
+    restart: "no"
+    entrypoint: ["/app/docker/entrypoint.sh", "viki"]
+    command: ["--help"]
+    environment:
+      PYTHONUNBUFFERED: "1"
+      PYTHONPATH: /app
+      HOME: /app/data/.home
+      CUDA_HOME: /usr/local/cuda-12.8
+      TORCH_CUDA_ARCH_LIST: "${VIKI_SCENE_CUDA_ARCH_LIST:-}"
+      MAX_JOBS: "2"
+      TORCH_EXTENSIONS_DIR: /app/data/.cache/torch_extensions
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility,graphics

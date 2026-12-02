@@ -124,6 +124,20 @@ used—mask-supported world-frame point clouds plus a provisional centroid and
 visible-dimensions track. Nothing downstream reads these artifacts implicitly.
 Missing or unlabelled points remain unknown, never free space.
 
+Offline extract, SAM masks, semantic lift and object-model wrappers now write
+generic manifests under `intermediates/runs/{extract,segment,segment_lift,object_model}/`.
+They record source content hashes, settings, upstream runs and outputs. Detector
+loading records resolved backend options and model weight hashes; SAM records
+its checkpoint as an input. Consumed preset/background-depth files are also
+fingerprinted. Derived observation/triangulation NPZ and JSON sidecars in `raw/`
+are tracked separately from source recordings to avoid circular dependencies.
+
+The scene orchestrator checks requested settings and freshness before resuming.
+Legacy artifacts remain readable; explicit Python
+`ScenePerceptionOpts(adopt_legacy=True)` retains the historical adoption behavior
+with unknown provenance. Normal execution recomputes artifacts without a
+matching manifest rather than certifying them retrospectively.
+
 Both the Viewer cloud builder and the semantic RGB-D lift reject mixed depth
 samples near discontinuities. The neighbourhood is specified in ray angle
 (`CLOUD_EDGE_RADIUS_RAD`) and converted through the recorded depth focal length,
@@ -163,3 +177,27 @@ and the follow-on core/shell experiment is recorded in
 The calibrated background-to-prompt experiment on the complete `pyramid` scene
 is recorded in
 [`docs/2026-09-14-pyramid-auto-prompts.md`](../../docs/2026-09-14-pyramid-auto-prompts.md).
+
+## Recorded scene reader
+
+`RecordedSceneReader` and `inspect_recording` are public offline APIs for scene
+reconstruction. They read calibrated recordings from rigs or imported datasets,
+rectify RGB, register/z-buffer measured depth into the colour frame, preserve
+missing depth as NaN, update K on resize, and retain source frame/timestamps.
+The context manager closes decoders and offline calibration resources. Native
+depth without a registration calibration is rejected; resizing cannot replace
+registration. Existing cloud geometry and frozen perception profiles are unchanged.
+
+`load_recorded_object_track` and `inspect_object_tracks` expose object-model
+poses to reconstruction through the public package. They validate rigid poses,
+confidence, canonical support and the recorded microsecond clock. The DTO retains
+provided/reference/oracle provenance and does not certify an inherited track as
+newly estimated. No model or frozen perception profile is modified by this read.
+
+`load_fitted_hand_joints(ep)` returns a validated `FittedHandJointTrack` with
+explicit scalar joint names, angles and timestamps. New geometry/capsule fits
+serialize names and q indices alongside the fitted configuration. Legacy V4
+artifacts can be read without rewriting CLN by rebuilding the named model from
+stored `geometry_hand_params_json`. An unnamed array without model parameters
+is rejected. Pinocchio's scalar-coordinate order must never be inferred from
+`FINGERS` dictionary insertion order.

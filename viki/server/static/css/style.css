@@ -630,3 +630,20 @@ button.scene-legend-row:focus-visible { outline: 1px solid var(--accent); outlin
 .wiz-crit .crit.bad { color: #f87171; }
 .wiz-crit .crit.green { color: #4ade80; } .wiz-crit .crit.amber { color: #fbbf24; } .wiz-crit .crit.red { color: #f87171; }
 .wiz-crit .crit.warn, .wiz-crit .crit.unknown { color: #fbbf24; }  /* not scored — not the same as wrong */
+
+/* Recorded-data preparation in Scene Studio. */
+.scene-studio-tab { display: grid; grid-template-columns: 300px minmax(0, 1fr); height: 100%; overflow: auto; }
+.scene-controls { overflow: auto; border-right: 1px solid var(--border, #334155); }
+.scene-controls label, .scene-toolbar label { display: flex; flex-direction: column; gap: 5px; margin: 8px 0; }
+.scene-controls select, .scene-controls input { width: 100%; box-sizing: border-box; }
+.scene-content { min-width: 0; overflow: auto; padding: 16px; }
+.scene-toolbar { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
+.scene-previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.scene-previews figure { margin: 12px 0; }
+.scene-previews figcaption { padding-bottom: 8px; }
+.scene-previews img { display: block; width: 100%; min-height: 100px; background: #10151d; object-fit: contain; }
+.scene-content pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; }
+.scene-job { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #334155; }
+@media (max-width: 900px) { .scene-studio-tab { grid-template-columns: 1fr; } .scene-previews { grid-template-columns: 1fr; } }
+.scene-viewport { height: clamp(280px, 48vh, 680px); min-width: 0; position: relative; background: #111820; }
+.scene-viewport canvas { display: block; }

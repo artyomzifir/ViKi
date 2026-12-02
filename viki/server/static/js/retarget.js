@@ -43,9 +43,12 @@ export function mount(view) {
       <div class="cfg-row"><label>Dataset</label><select data-role="dataset"></select></div>
       <div class="ret-eps" data-role="eps"></div>
       <label class="perc-all"><input type="checkbox" data-role="all"> select all</label>
+      <div class="cfg-row"><label>Plan name</label><input data-role="plan-name" placeholder="robot-gripper"></div>
       <button class="primary" data-role="process">Retarget</button>
       <div class="hint" data-role="readiness">Checking episode readiness…</div>
-      <div class="hint">cln.npz + object_models.npz → one optimised plan.h5 per episode</div>
+      <div class="hint">Each calculation keeps a separate plan. Earlier runs remain available.</div>
+      <div class="cfg-row"><label>Selected plan</label><select data-role="saved-plan"></select></div>
+      <div class="hint">The selected plan is used by default for export.</div>
     </aside>
 
     <div class="ret-viewer">
@@ -414,15 +417,26 @@ function frameErrorText(data, frameNo) {
   return `${phase ? `${phase} · ` : ''}frame error ${(position * 1000).toFixed(1)} mm · ${(orientation * 180 / Math.PI).toFixed(1)}°${grip}`;
 }
 
-async function viewEpisode(id) {
+async function viewEpisode(id, runId = null) {
   viewedEp = id;
   viewedPlan = null;
   root.querySelectorAll('.episode-row').forEach(row => row.classList.toggle('active', row.dataset.id === id));
   await ctl.loadEpisode(id, epList);
   try {
-    const data = await api('GET', `/api/pipeline/episode/${encodeURIComponent(id)}/retarget`);
+    const base = `/api/pipeline/episode/${encodeURIComponent(id)}`;
+    const { plans = [] } = await api('GET', `${base}/plans`);
+    if (viewedEp !== id || !root) return;
+    const picker = root.querySelector('[data-role="saved-plan"]');
+    picker.replaceChildren(...plans.map(plan => new Option(
+      `${plan.plan_id} · ${plan.run_id || 'legacy'} · ${plan.state}`, plan.run_id || 'legacy')));
+    const selected = plans.find(plan => plan.run_id === runId) || plans.find(plan => plan.active);
+    if (selected) picker.value = selected.run_id || 'legacy';
+    const query = selected ? `?plan_id=${encodeURIComponent(picker.value)}` : '';
+    const data = await api('GET', `${base}/retarget${query}`);
+    if (viewedEp !== id || !root) return;
     if (data.ready) {
       showingPreview = false; viewedPlan = data; ctl.setRetargetData(data); renderMetrics(data);
+      if (data.provenance?.state === 'stale') log(`Plan is stale: ${data.provenance.reasons.join('; ')}`, 'warn');
     } else {
       showingPreview = true; await previewRobot();
     }
@@ -433,7 +447,10 @@ async function processSelected() {
   const selected = selectedEpisodes();
   if (!selected.length) { log('Pick at least one episode', 'error'); return; }
   try {
-    const result = await api('POST', '/api/pipeline/retarget', { episodes: selected, opts: options() });
+    const result = await api('POST', '/api/pipeline/retarget', {
+      episodes: selected, opts: options(),
+      plan_id: root.querySelector('[data-role="plan-name"]').value.trim() || null,
+    });
     log(`Queued retarget for ${selected.length} episode(s) (${result.job_ids.length} jobs)`, 'ok');
     refreshJobs();
   } catch (e) { log('retarget: ' + e, 'error'); }
@@ -466,7 +483,12 @@ function onClick(event) {
 
 function onChange(event) {
   const el = event.target;
-  if (el.dataset.role === 'dataset') loadEpisodes().catch(e => log('episodes: ' + e, 'error'));
+  if (el.dataset.role === 'saved-plan' && viewedEp) {
+    const id = viewedEp, planId = el.value;
+    api('POST', `/api/pipeline/episode/${encodeURIComponent(id)}/plans/select`, { plan_id: planId })
+      .then(() => viewEpisode(id, planId)).catch(e => log('select plan: ' + e, 'error'));
+  }
+  else if (el.dataset.role === 'dataset') loadEpisodes().catch(e => log('episodes: ' + e, 'error'));
   else if (el.dataset.role === 'all') {
     root.querySelectorAll('[data-ep]:not(:disabled)').forEach(box => { box.checked = el.checked; });
     syncAll();

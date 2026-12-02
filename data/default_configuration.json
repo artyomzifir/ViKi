@@ -221,5 +221,6 @@
   "GRIPPER": "linear",
   "EXPORT_FPS": 15,
   "EPISODES_DIR": "data/episodes",
-  "DATASETS_DIR": "data/datasets"
+  "DATASETS_DIR": "data/datasets",
+  "SCENE_JOBS_DIR": "data/scene_jobs"
 }

@@ -1,0 +1,22 @@
+# CUDA scene worker; the normal web/test image stays torch-free.
+# Compose builds the base image dependency: docker compose build scene-worker
+ARG VIKI_BASE_IMAGE=viki:latest
+FROM ${VIKI_BASE_IMAGE}
+USER root
+RUN curl -fsSL https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/cuda-keyring_1.1-1_all.deb -o /tmp/cuda-keyring.deb \
+    && dpkg -i /tmp/cuda-keyring.deb && rm /tmp/cuda-keyring.deb \
+    && apt-get update && apt-get install -y --no-install-recommends cuda-nvcc-12-8 cuda-cudart-dev-12-8 \
+    && rm -rf /var/lib/apt/lists/*
+ENV CUDA_HOME=/usr/local/cuda-12.8 \
+    PATH=/usr/local/cuda-12.8/bin:${PATH} \
+    MAX_JOBS=2
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cu128 torch==2.8.0 torchvision==0.23.0 \
+    && pip install --no-cache-dir gsplat==1.5.3 ninja==1.11.1.4 plyfile==1.1.2
+# torch's JIT CUDA extensions include Python.h; the camera runtime needs no
+# Python headers, so they must be supplied explicitly in this GPU image.
+RUN apt-get update && apt-get install -y --no-install-recommends python3-dev \
+    && rm -rf /var/lib/apt/lists/*
+# Automatic person-boundary refinement; pinned to the perception SAM2 version.
+RUN pip install --no-cache-dir hydra-core==1.3.2 iopath==0.1.10 \
+    && SAM2_BUILD_CUDA=0 pip install --no-build-isolation --no-deps \
+       git+https://github.com/facebookresearch/sam2.git@2b90b9f5ceec907a1c18123530e92e794ad901a4

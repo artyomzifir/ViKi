@@ -19,6 +19,9 @@ from viki.contracts import (  # noqa: F401
     SkeletonFrame,
 )
 from viki.perception.backends import HandPoseBackend, load_backend  # noqa: F401
+from viki.perception.profiles import get_profile
+from viki.perception.recorded import RecordedSceneReader, inspect_recording
+from viki.perception.object_tracks import load_recorded_object_track, inspect_object_tracks
 from viki.perception.auto_prompts import (  # noqa: F401
     AutoPromptConfig,
     generate_auto_prompts,
@@ -36,7 +39,11 @@ from viki.perception.scene import (  # noqa: F401
     segment_episode,
 )
 
-__all__ = [
+__all__ = ["load_fitted_hand_joints",
+    "load_recorded_object_track", "inspect_object_tracks",
+    "RecordedSceneReader", "extract_episode",
+    "inspect_recording",
+    "get_profile",
     "LM",
     "PreparedFrame",
     "HandDetection",
@@ -56,3 +63,7 @@ __all__ = [
     "scene_perception_episode",
     "load_backend",
 ]
+
+from viki.perception.extract import extract_episode
+
+from viki.perception.named_hand import load_fitted_hand_joints

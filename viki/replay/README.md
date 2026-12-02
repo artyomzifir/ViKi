@@ -19,3 +19,9 @@ The archive retains `contracts.REPLAY_KEYS` for compatibility. The historical
 `controller_residual` is NaN and `resolve_attempts` is zero. No automatic
 re-solve is supported. The optional partial LeRobot writer still consumes this
 offline check; the default trajectory exporter needs only a completed plan.
+
+`viki replay <episode> --plan <name-or-run-id>` selects a calculation explicitly;
+the default is the selected plan. New `replay.h5` files and their completion
+status belong to that plan, and the dry-run writes its own provenance manifest.
+Known stale plans are rejected. Switching plans cannot reuse another plan's
+dry-run verdict.

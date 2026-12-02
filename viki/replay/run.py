@@ -18,12 +18,16 @@ from viki.contracts import Episode, REPLAY_KEYS
 from viki.episode import mark_stage
 from viki.replay.driver import load_driver
 from viki.replay.screen import screen
-from viki.retarget.archive import load_archive, write_hdf5_archive
+from viki.retarget import load_archive, write_hdf5_archive, plan_episode
+from viki.runs import tracked
 
 logger = logging.getLogger(__name__)
 
 
-def replay_episode(
+@tracked("replay", lambda a: {
+    "config": {"driver": a["driver"]}, "inputs": [a["ep"].plan_h5],
+    "outputs": [a["ep"].replay_h5], "dependencies": ["retarget"]})
+def _replay_episode(
     ep: Episode,
     *,
     driver: str = "dryrun",
@@ -103,3 +107,7 @@ def replay_episode(
     mark_stage(ep, "replay", verdict=v.verdict, rejection_cause=v.cause, driver=driver)
     logger.info("replay %s: verdict=%s cause=%s", ep.id, v.verdict, v.cause or "-")
     return str(ep.replay_h5)
+
+
+def replay_episode(ep: Episode, *, driver: str = "dryrun", plan_id: str | None = None) -> str:
+    return _replay_episode(plan_episode(ep, plan_id, require_current=True), driver=driver)

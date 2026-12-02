@@ -14,11 +14,15 @@ from viki.retarget.grippers import (  # noqa: F401
     normalize_gripper,
 )
 from viki.retarget.robots import RobotConfig, normalize_robot  # noqa: F401
+from viki.retarget.plans import list_plans, plan_episode, select_plan, validate_plan_id
+from viki.retarget.archive import load_archive, write_hdf5_archive
 from viki.retarget.run import (  # noqa: F401
     RetargetConfig, config_from_options, retarget_episode, retarget_prerequisite_errors,
 )
 
 __all__ = [
+    "list_plans", "plan_episode", "select_plan", "validate_plan_id",
+    "load_archive", "write_hdf5_archive",
     "CylinderGripperAdapter",
     "GripperAdapter",
     "DEFAULT_GRIPPER",
@@ -28,6 +32,8 @@ __all__ = [
     "normalize_robot",
     "RetargetConfig",
     "config_from_options",
-    "retarget_episode",
+    "retarget_episode", "retarget_shadow_episode",
     "retarget_prerequisite_errors",
 ]
+
+from viki.retarget.shadow import retarget_shadow_episode

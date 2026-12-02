@@ -35,6 +35,148 @@ Outcome = Literal["good", "bad", "unrated"]
 Verdict = Literal["pass", "reject", "dry-run", "unverified"]
 
 
+@dataclass(frozen=True)
+class RecordedRGBD:
+    """Rectified OpenCV camera observation; depth is optical-axis z in metres.
+
+    Missing measurements stay NaN, never zero-distance surfaces. T_world_camera
+    places this colour camera in the recording's named world frame.
+    """
+
+    camera_id: str
+    frame_index: int
+    timestamp_us: int
+    rgb: np.ndarray
+    depth_m: np.ndarray
+    depth_valid: np.ndarray
+    K: np.ndarray
+    T_world_camera: np.ndarray
+    coordinate_frame: str
+    registration: str
+
+
+@dataclass(frozen=True)
+class FittedHandJointTrack:
+    """Named scalar human joints; array columns follow joint_names explicitly."""
+    timestamps_us: np.ndarray
+    joint_names: tuple[str, ...]
+    joint_angles: np.ndarray
+    provenance: dict
+
+
+@dataclass(frozen=True)
+class ScenePreparationConfig:
+    """Bounded sampling for reconstruction inputs, independent of live SDKs."""
+
+    max_frames: int = 24  # 0 means every recorded frame
+    max_width: int = 640
+    point_stride: int = 4
+    voxel_m: float = 0.01
+    max_points: int = 150000
+    cameras: tuple[str, ...] = ()
+    seed_every: int = 1
+
+
+@dataclass(frozen=True)
+class SceneCleaningConfig:
+    person_threshold: float = 0.35
+    motion_depth_m: float = 0.03
+    dilate_px: int = 3
+    generated_rgb_weight: float = 0.05
+    model_dir: str = "models/reconstruction"
+    inpaint_backend: str = "lama"
+    object_run_id: str | None = None
+    person_backend: str = "deeplab"
+    semantic_objects: bool = True
+    seed_max_points: int = 150000
+    seed_every: int = 1
+
+
+@dataclass(frozen=True)
+class ObjectAssetConfig:
+    object_id: int | None = None
+    support_distance_m: float = .008
+    voxel_m: float = .0015
+    min_confidence: float = .5
+    min_frame_support: int = 2
+    max_points: int = 100000
+    max_edge_m: float = .012
+
+
+@dataclass(frozen=True)
+class RecordedObjectTrack:
+    object_id: int
+    label: str
+    coordinate_frame: str
+    timestamps_us: np.ndarray
+    T_world_object: np.ndarray
+    confidence: np.ndarray
+    contact: np.ndarray
+    support_xyz_object: np.ndarray
+    provenance: dict
+
+
+@dataclass(frozen=True)
+class SceneObjectMotion:
+    object_run_id: str
+    object_id: int
+    coordinate_frame: str
+    timestamps_us: list[int]
+    T_world_object: list
+    confidence: list[float]
+    valid: list[bool]
+
+
+@dataclass(frozen=True)
+class GaussianTrainingConfig:
+    iterations: int = 1500
+    max_gaussians: int = 150000
+    depth_weight: float = 0.3
+    normal_weight: float = 0.02
+    sh_degree: int = 1
+    seed: int = 17
+    checkpoint_every: int = 100
+    adaptive: bool = False
+    gpu_memory_fraction: float = .85
+    geometry_anchor_weight: float = 0.
+    anchor_sigma_m: float = .01
+
+
+@dataclass(frozen=True)
+class VirtualCamera:
+    """Saved recording camera in the reconstruction frame (OpenCV, metres)."""
+
+    id: str
+    width: int
+    height: int
+    K: list[list[float]]
+    T_world_camera: list[list[float]]
+
+
+@dataclass(frozen=True)
+class ScenePlanMotion:
+    """Saved demonstration motion, already placed in the scene world.
+
+    Approach configurations are excluded: the archived visual placements and
+    timestamps describe the demonstration interval only. No IK is rerun.
+    """
+
+    plan_run_id: str
+    coordinate_frame: str
+    robot_key: str
+    gripper_model: str
+    fps: float
+    timestamps_us: list[int]
+    q: list[list[float]]
+    gripper_command: list[list[float]]
+    robot_joint_placements: list
+    robot_visuals: list[dict]
+    source_coordinate_frame: str
+    T_scene_plan: list[list[float]]
+    tracking_metrics: dict = field(default_factory=dict)
+    solver_status: str = "unknown"
+
+
 # ──────────────────────────── hand landmarks ────────────────────────────
 
 
@@ -430,10 +572,12 @@ class EpisodeLabels:
 class Episode:
     """
     Filesystem view of one demonstration. Every stage reads this directory and
-    writes exactly one more artifact into it.
+    writes durable artifacts into it. ``plan_run_dir`` scopes a selected robot
+    plan and its derived sidecars while sharing the source demonstration.
     """
 
     root: Path
+    plan_run_dir: Path | None = None
 
     @property
     def id(self) -> str:
@@ -466,11 +610,11 @@ class Episode:
 
     @property
     def plan_h5(self) -> Path:
-        return self.root / "plan.h5"
+        return (self.plan_run_dir or self.root) / "plan.h5"
 
     @property
     def replay_h5(self) -> Path:
-        return self.root / "replay.h5"
+        return (self.plan_run_dir or self.root) / "replay.h5"
 
     @property
     def cloud_dir(self) -> Path:
@@ -495,7 +639,8 @@ class Episode:
     @property
     def object_relative_npz(self) -> Path:
         """Post-IK object-relative hand and TCP trajectories."""
-        return self.intermediates_dir / "object_relative.npz"
+        return (self.plan_run_dir / "object_relative.npz" if self.plan_run_dir
+                else self.intermediates_dir / "object_relative.npz")
 
 
 # ──────────────────────── artifact schema keys ─────────────────────────

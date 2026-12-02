@@ -67,6 +67,15 @@ def test_retarget_episode_real_ik(tmp_path):
     })
 
     assert ep.plan_h5.exists() and stage_done(ep, "retarget")
+    from viki.retarget import list_plans
+    from viki.runs import artifact_path, load_run
+    selected = next(plan for plan in list_plans(ep) if plan["active"])
+    assert selected["state"] == "current"
+    run = load_run(ep, "retarget", selected["run_id"])
+    assert any(entry["path"].endswith(".urdf") for entry in run["inputs"])
+    assert any(entry["path"].lower().endswith((".stl", ".dae", ".obj")) for entry in run["inputs"])
+    assert artifact_path(ep, run["source_archive"]).is_file()
+    assert run["config"]["retarget"]["velocity_limit_scale"] == 1.5
     with load_archive(ep.plan_h5) as plan:
         q = np.asarray(plan["q"])
         assert q.ndim == 2 and q.shape[1] == 6 and np.isfinite(q).all()

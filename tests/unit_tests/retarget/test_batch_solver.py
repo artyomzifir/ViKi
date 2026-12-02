@@ -436,3 +436,93 @@ def test_parallel_constraint_margins_match_serial_with_passive_frame_indices():
     assert parallel == serial
     with pytest.raises(ValueError, match="workers"):
         trajectory_constraint_margins(FrameAwareConstraint(), q, 0.1, workers=0)
+
+
+def test_per_frame_joint_prior_preserves_an_unobserved_articulated_coordinate():
+    class ArmAndFinger(LinearXY):
+        def pose(self,q):return np.array([q[0],0.,0.]),np.eye(3)
+    reference=np.column_stack([np.zeros(5),np.linspace(.1,.5,5)])
+    result=solve_trajectory(ArmAndFinger(),np.zeros((5,3)),np.tile(np.eye(3),(5,1,1)),np.ones(5),.1,
+        BatchWeights(position=1,orientation=0,velocity=0,acceleration=0,posture=1),BatchOptions(max_iterations=20),
+        reference_trajectory=reference)
+    np.testing.assert_allclose(result.q,reference,atol=1e-4)
+    with pytest.raises(ValueError,match='reference_trajectory'):
+        solve_trajectory(ArmAndFinger(),np.zeros((5,3)),np.tile(np.eye(3),(5,1,1)),np.ones(5),.1,
+            BatchWeights(),BatchOptions(),reference_trajectory=np.zeros((4,2)))
+
+
+def test_checkpoint_survives_report_cancellation_and_warm_recovers_same_target():
+    target=np.tile([.8,-.3,0.],(4,1));rotations=np.tile(np.eye(3),(4,1,1))
+    weights=BatchWeights(orientation=0,velocity=0,acceleration=0,posture=.001)
+    opts=BatchOptions(max_iterations=30,max_step_rad=.05)
+    states=[]
+    def checkpoint(q,iteration,objective):states.append((q.copy(),iteration,objective))
+    def cancelled(**values):
+        if values.get('stage')=='retarget_solve' and values['frame']==3:raise KeyboardInterrupt('test interruption')
+    with pytest.raises(KeyboardInterrupt):
+        solve_trajectory(LinearXY(),target,rotations,np.ones(4),.1,weights,opts,checkpoint_callback=checkpoint,report=cancelled)
+    assert states[-1][1]==3 and np.isfinite(states[-1][0]).all()
+    previous=states[-1][0].copy()
+    recovered=solve_trajectory(LinearXY(),target,rotations,np.ones(4),.1,weights,opts,initial_q=previous)
+    complete=solve_trajectory(LinearXY(),target,rotations,np.ones(4),.1,weights,opts)
+    np.testing.assert_allclose(recovered.q,complete.q,atol=1e-6)
+    np.testing.assert_array_equal(previous,states[-1][0])
+
+
+def test_collision_optimization_buffer_tightens_the_original_clearance():
+    result=solve_trajectory(NonlinearCollision(),np.array([[.8,0,0]]),np.eye(3)[None],np.ones(1),.1,
+        BatchWeights(orientation=0,velocity=0,acceleration=0,posture=0),
+        BatchOptions(max_iterations=30,qp_tolerance=1e-7,collision_buffer_m=.01))
+    assert result.min_collision_margin>=.00999
+    assert result.q[0,0]<=np.sqrt(.24)+1e-5
+
+
+def test_rejected_large_proposal_is_stalled_not_converged(monkeypatch):
+    # Simulate a bad local QP direction: every positive step increases the
+    # exact target loss. Backtracking to zero must not certify convergence.
+    import viki.retarget.solver as solver
+    monkeypatch.setattr(solver, '_solve_qp', lambda *a, **kw: np.array([.2, 0.]))
+    result=solve_trajectory(LinearXY(),np.array([[-.8,0,0]]),np.eye(3)[None],np.ones(1),.1,
+        BatchWeights(orientation=0,velocity=0,acceleration=0,posture=0),BatchOptions())
+    assert not result.converged
+    assert result.termination_reason=='stalled'
+    assert result.iterations==1
+    np.testing.assert_array_equal(result.q,np.zeros((1,2)))
+
+
+def test_floor_optimization_buffer_restores_margin_without_relaxing_physical_floor():
+    class CurvedFloor(NonlinearCollision):
+        def collision_linearization(self,q):return np.empty(0),np.empty((0,1))
+        def floor_margins(self,q):return np.array([.25-q[0]**2])
+        def floor_linearization(self,q):return self.floor_margins(q),np.array([[-2*q[0]]])
+    result=solve_trajectory(CurvedFloor(),np.array([[.8,0,0]]),np.eye(3)[None],np.ones(1),.1,
+        BatchWeights(orientation=0,velocity=0,acceleration=0,posture=0),
+        BatchOptions(max_iterations=30,qp_tolerance=1e-7,floor_buffer_m=.01),initial_q=np.array([[.5]]))
+    assert result.min_floor_margin>=.00999
+    assert result.q[0,0]<=np.sqrt(.24)+1e-5
+
+
+def test_quadratic_solver_matches_exact_reported_energy_with_all_regularizers():
+    target=np.array([[.8,.2,0],[-.4,.6,0],[.3,-.5,0],[.9,.1,0]])
+    dt=.1;weights=BatchWeights(orientation=0,velocity=.03,acceleration=.001,posture=.4)
+    d1=difference_matrix(len(target),1,dt).toarray()
+    d2=difference_matrix(len(target),2,dt).toarray()
+    h=(1+2*weights.posture)*np.eye(len(target))+2*weights.velocity*d1.T@d1+2*weights.acceleration*d2.T@d2
+    expected=np.linalg.solve(h,target[:,:2])
+    result=solve_trajectory(LinearXY(),target,np.tile(np.eye(3),(len(target),1,1)),np.ones(len(target)),dt,
+        weights,BatchOptions(max_iterations=30,huber_delta=10,collision_enabled=False,qp_tolerance=1e-8))
+    np.testing.assert_allclose(result.q,expected,atol=1e-5)
+    assert result.converged
+
+
+def test_buffer_allows_descent_along_a_curved_boundary_without_physical_penetration():
+    class Disk(LinearXY):
+        def collision_margins(self,q):return np.array([1.-np.dot(q,q)])
+        def collision_linearization(self,q):return self.collision_margins(q),-2*np.asarray(q)[None]
+    states=[]
+    result=solve_trajectory(Disk(),np.array([[.6,.8,0]]),np.eye(3)[None],np.ones(1),.1,
+        BatchWeights(orientation=0,velocity=0,acceleration=0,posture=0),
+        BatchOptions(max_iterations=50,huber_delta=10,qp_tolerance=1e-8,collision_buffer_m=.01),
+        initial_q=np.array([[np.sqrt(.99),0.]]),checkpoint_callback=lambda q,*_:states.append(q.copy()))
+    np.testing.assert_allclose(result.q[0],np.sqrt(.99)*np.array([.6,.8]),atol=.001)
+    assert all(1.-float(np.sum(q*q))>=.005-1e-8 for q in states)

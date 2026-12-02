@@ -449,6 +449,8 @@ def fit_landmark_trajectory(
         "edge_reference_m": edge_refs.astype(np.float32),
         "calibration_indices": calibration_indices,
         "hand_params": hand.params.as_dict(),
+        "joint_names": hm.scalar_joint_layout(hand)[0],
+        "joint_q_indices": hm.scalar_joint_layout(hand)[1],
         "solver_info": solver_info,
         "projected_metrics": _variant_metrics(
             canonical_points, projected_points, gated_conf, support, edge_refs,
@@ -512,6 +514,9 @@ def _variant_payload(
         "hand_fit_positions": fit_positions,
         "hand_fit_rotations": fit_rotations,
         "hand_fit_joint_angles": np.asarray(q, np.float32),
+        "hand_fit_joint_names_json": np.asarray(json.dumps(result["joint_names"])),
+        "hand_fit_joint_q_indices": np.asarray(result["joint_q_indices"],np.int32),
+        "hand_fit_model_params_json": np.asarray(json.dumps(result["hand_params"],sort_keys=True)),
         "hand_fit_model_nq": np.int64(np.asarray(q).shape[1]),
         "hand_fit_capsules": np.asarray(capsules, np.float32),
         "hand_fit_capsule_radii": np.asarray(result["capsule_radii"], np.float32),
@@ -677,7 +682,7 @@ def install_articulated_overlay(
         for key in _OVERLAY_KEYS:
             payload[key] = archive[key]
         for key in archive.files:
-            if key.startswith("geometry_"):
+            if key.startswith("geometry_") or key in {"hand_fit_joint_names_json","hand_fit_joint_q_indices","hand_fit_model_params_json"}:
                 payload[key] = archive[key]
     payload["hand_fit_overlay_variant"] = np.asarray(f"{cfg.name}:{variant}")
     payload["hand_fit_overlay_source_profile"] = np.asarray(cfg.source_profile)

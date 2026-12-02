@@ -1,6 +1,7 @@
 # License audit and remediation TODO
 
-Status: open technical debt. Last reviewed: 2026-09-14.
+Status: open technical debt. Original review: 2026-09-14; scene/asset status
+updated 2026-11-23 (no complete dependency audit).
 
 ViKi's own source code is distributed under Apache-2.0, but that license does
 not automatically cover third-party libraries, binary SDKs, model weights, or
@@ -18,10 +19,9 @@ versions that were reviewed.
   policy is strictly MIT/Apache-2.0, call the Apache-2.0 OSQP API directly and
   remove `qpsolvers`. Otherwise, document and satisfy the LGPL distribution
   requirements.
-- [ ] Add a third-party notices bundle. At minimum, include the complete
-  Three.js MIT license next to the vendored `three.module.js` and
-  `OrbitControls.js`; the local `OrbitControls.js` copy currently has no license
-  header of its own.
+- [ ] Complete the third-party notices bundle. Three.js r180 and Spark 2.4.0
+  now have complete MIT notices under `static/js/vendor/`, plus source/version
+  hashes. Other shipped dependencies still require a consolidated bundle.
 - [ ] Document proprietary runtime terms in distributed Docker images. The GPU
   image installs NVIDIA CUDA, cuDNN, cuBLAS, cuFFT, and cuRAND wheels governed
   by NVIDIA's license terms rather than MIT/Apache-2.0.
@@ -34,10 +34,15 @@ versions that were reviewed.
   Universal Robots' UR8LONG, UR15, UR18, UR20, and UR30 meshes use custom
   Graphical Documentation terms that are not OSI-compliant.
 - [ ] Apply the same allowlist to detachable grippers. Robotiq 2F-85 currently
-  resolves from a BSD-2 source. Robotiq 2F-140, SCHUNK WSG-50 and SMC MHZ2
-  variants must stay disabled until the exact URDF/mesh revision and
+  resolves from a BSD-2 source. Robotiq 2F-140 now uses pinned official BSD-3
+  source/Xacro; archive commit/hash and notices are retained by
+  `viki/retarget/assets.py`. SCHUNK WSG-50 and SMC MHZ2 variants must stay
+  disabled until the exact URDF/mesh revision and
   redistribution terms are recorded; downloadable manufacturer CAD by itself
   is not permission to vendor converted meshes.
+- [ ] Audit reconstruction weights (DeepLabV3 and released LaMa TorchScript)
+  separately from their inference wrappers. Scene manifests record source URLs
+  and content hashes; distribution/use terms still need recorded review.
 - [ ] Audit model weights separately from inference code. A framework being
   Apache-2.0 does not prove that a downloaded checkpoint or its training data
   has the same terms. Store the source URL, checksum, license, and permitted-use
@@ -51,7 +56,8 @@ versions that were reviewed.
 
 | Area | Component | License / terms | Current use |
 |---|---|---|---|
-| Frontend | Three.js r160 and OrbitControls | MIT | Runtime, vendored |
+| Frontend | Three.js r180 and OrbitControls | MIT | Runtime, vendored |
+| Frontend | Spark 2.4.0 | MIT | Runtime, vendored with notice and source hash |
 | Retarget | OSQP | Apache-2.0 | Selected QP backend |
 | Retarget | qpsolvers | LGPL-3.0 | Runtime wrapper around OSQP |
 | Retarget | quadprog | GPL-2.0-or-later | Installed, apparently unused |

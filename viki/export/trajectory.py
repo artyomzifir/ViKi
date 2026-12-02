@@ -39,12 +39,13 @@ import numpy as np
 from viki.contracts import Episode, cln_pose_keys
 from viki.episode import read_status, stage_done
 from viki.labeling import load_labels
-from viki.retarget.archive import load_archive
+from viki.retarget import load_archive, plan_episode
+from viki.runs import recording, stage_provenance, load_run, manifest_path, atomic_json, code_identity
 
 logger = logging.getLogger(__name__)
 
 SCHEMA = "viki_trajectory_bundle"
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 #: Arrays copied verbatim from ``plan.h5``. Each is per-frame unless noted.
 _PLAN_ARRAYS = (
@@ -119,6 +120,10 @@ def _episode_bundle(ep: Episode) -> tuple[dict, dict]:
     labels = load_labels(ep)
     status = read_status(ep)
     record.update({
+        "plan_run_id": ep.plan_run_dir.name if ep.plan_run_dir else None,
+        "provenance": {stage: stage_provenance(ep, stage)
+                       for stage in ("extract", "prepare", "segment", "segment_lift",
+                                     "object_model", "retarget", "object_relative", "replay")},
         "episode_id": ep.id,
         "task": labels.task.strip() or str(meta.get("task", "")),
         "hand": labels.hand,
@@ -155,6 +160,7 @@ def export_trajectories(
     out_dir: str | Path,
     *,
     name: str | None = None,
+    plan_id: str | None = None,
 ) -> str:
     """Write a trajectory bundle. Returns the output directory path.
 
@@ -170,33 +176,46 @@ def export_trajectories(
     index, skipped = [], []
     for raw_id in episode_ids:
         ep = Episode(root=Path(raw_id))
-        if not stage_done(ep, "retarget") or not ep.plan_h5.exists():
-            skipped.append({"episode_id": ep.id, "why": "retarget has not produced a plan"})
-            logger.warning("skip %s: retarget has not produced a plan", ep.id)
-            continue
         try:
-            arrays, record = _episode_bundle(ep)
+            ep = plan_episode(ep, plan_id, require_current=True)
+            if not stage_done(ep, "retarget") or not ep.plan_h5.exists():
+                raise ValueError("retarget has not produced a plan")
+            dest = out / "episodes" / ep.id
+            inputs = [ep.plan_h5, ep.cln_npz, ep.meta_path]
+            for stage, path in (("object_model", ep.object_models_npz),
+                                ("object_relative", ep.object_relative_npz), ("replay", ep.replay_h5)):
+                if stage_done(ep, stage) and path.is_file():
+                    inputs.append(path)
+            with recording(ep, "export", config={"format": "trajectory", "name": name,
+                            "schema_version": SCHEMA_VERSION, "out": str(out.absolute())},
+                           inputs=inputs, dependencies=["retarget", "prepare"]) as run:
+                arrays, record = _episode_bundle(ep)
+                record["export_run_id"] = run.run_id
+                dest.mkdir(parents=True, exist_ok=True)
+                np.savez_compressed(dest / "trajectory.npz", **arrays)
+                for key, path in (("object_model_included", ep.object_models_npz),
+                                  ("object_relative_included", ep.object_relative_npz)):
+                    target = dest / path.name
+                    if record["scene_perception"][key]:
+                        shutil.copy2(path, target)
+                    else:
+                        target.unlink(missing_ok=True)
+                _copy_provenance(ep, dest / "provenance", record["provenance"])
+                atomic_json(dest / "meta.json", record)
+                run.complete([p for p in dest.rglob("*") if p.is_file()])
+                shutil.copy2(run.path, dest / "provenance" / "export.json")
         except Exception as exc:  # noqa: BLE001 - one bad episode must not lose the rest
             skipped.append({"episode_id": ep.id, "why": f"{type(exc).__name__}: {exc}"})
             logger.warning("skip %s: %s", ep.id, exc, exc_info=True)
             continue
-        dest = out / "episodes" / ep.id
-        dest.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(dest / "trajectory.npz", **arrays)
-        if record["scene_perception"]["object_model_included"]:
-            shutil.copy2(ep.object_models_npz, dest / "object_models.npz")
-        if record["scene_perception"]["object_relative_included"]:
-            shutil.copy2(ep.object_relative_npz, dest / "object_relative.npz")
-        (dest / "meta.json").write_text(json.dumps(record, indent=2, sort_keys=True))
         index.append(record)
         logger.info("exported %s (%d frames, task=%r)", ep.id, record["frames"], record["task"])
 
     if not index:
         raise RuntimeError(
-            "no episodes could be exported: none has a retargeted plan.h5"
+            "no episodes could be exported: " + "; ".join(
+                f"{item['episode_id']}: {item['why']}" for item in skipped)
         )
-
-    from viki.prepare.baseline import code_sha256
 
     robots = sorted({r["robot_key"] for r in index if r["robot_key"]})
     manifest = {
@@ -204,7 +223,7 @@ def export_trajectories(
         "schema_version": SCHEMA_VERSION,
         "name": name or out.name,
         "created_at": datetime.now(timezone.utc).isoformat(),
-        "code_sha256": code_sha256(),
+        "code_sha256": code_identity()["sha256"],
         "units": {
             "position": "m", "rotation": "rotation matrix, row-major",
             "angle": "rad", "time": "s", "timestamps": "us (host monotonic)",
@@ -219,7 +238,7 @@ def export_trajectories(
         "total_frames": int(sum(r["frames"] for r in index)),
         # Say plainly what this version does and does not guarantee.
         "screening": (
-            "NONE. Trajectory bundles contain geometric plans without a "
+            "PROVENANCE ONLY. Trajectory bundles contain geometric plans without a "
             "simulation success verdict or mandatory labels. An optional "
             "dry-run checks plan values only. Each "
             "episode's meta.json records what was actually run."
@@ -231,3 +250,28 @@ def export_trajectories(
     logger.info("trajectory bundle: %d episode(s), %d frames -> %s",
                 len(index), manifest["total_frames"], out)
     return str(out)
+
+
+def _copy_provenance(ep: Episode, destination: Path, provenance: dict) -> None:
+    """Retain the complete upstream manifest closure in the exported bundle."""
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
+    seen = set()
+
+    def copy(stage, run_id):
+        if (stage, run_id) in seen:
+            return
+        seen.add((stage, run_id))
+        value = load_run(ep, stage, run_id)
+        shutil.copy2(manifest_path(ep, stage, run_id), destination / f"{stage}-{run_id}.json")
+        source = value.get("source_archive")
+        if source:
+            from viki.runs import artifact_path
+            shutil.copy2(artifact_path(ep, source), destination / Path(source["path"]).name)
+        for parent in value["dependencies"]:
+            copy(parent["stage"], parent["run_id"])
+
+    for ref in provenance.values():
+        if ref["run_id"] and ref["state"] == "current":
+            copy(ref["stage"], ref["run_id"])

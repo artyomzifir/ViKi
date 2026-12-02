@@ -21,6 +21,37 @@ The PoC consumes the hand landmarks and palm orientation in `cln.npz` and writes
   or by clearing the Retarget-tab checkbox. After retarget,
   `viki object-relative <episode>` writes a diagnostic relative trajectory.
 
+## Named plans and calculation history
+
+Every `retarget_episode(..., plan_id="name")` writes a new
+`intermediates/runs/retarget/<run_id>/plan.h5`, with a manifest and per-plan
+status. The default name is `<robot>-<gripper>`. Reusing a name appends a revision;
+it never overwrites an earlier plan. Only a successful calculation becomes the
+selected plan. `plans.json` holds name histories and the selected run ID.
+
+```bash
+docker compose run --rm cli retarget <episode> --robot ur10 --no-object-grasp --plan ur10-control
+docker compose run --rm cli retarget <episode> --robot ur5 --no-object-grasp --plan ur5-control
+docker compose run --rm cli plans <episode>
+docker compose run --rm cli plans <episode> --select ur10-control
+docker compose run --rm cli export <episode> --plan ur5-control --out data/exports/ur5
+```
+
+Public `list_plans(ep)`, `select_plan(ep, name_or_run_id)` and
+`plan_episode(ep, name_or_run_id, require_current=True)` provide the same selection
+to Python callers. The returned `Episode` shares raw/perception inputs and scopes
+`plan_h5`, `replay_h5`, and `object_relative_npz` to that calculation.
+The root paths are relative compatibility symlinks to the selected plan. On the
+first named calculation an existing root plan and its sidecars are preserved
+under the `legacy` name, with unknown provenance.
+
+The manifest hashes CLN, the applicable world anchor/object tracks, consumed
+URDFs and meshes; it retains effective retarget settings, metrics and upstream
+run references. Known stale plans remain inspectable but cannot be used for
+export, dry-run or new object-relative tracks. A code/environment change
+prevents automatic reuse in `viki run`; it does not invalidate a preserved
+historical result solely for being computed by an older implementation.
+
 ## Parallel offline constraint checking
 
 `trajectory_constraint_margins(..., workers=N)` keeps the exact joint, velocity, floor and mesh-collision checks. For `N>1` it partitions independent frames across forked CPU processes, each with private mutable Pinocchio data; `workers=1` retains the original serial path. This is for offline Unix/Linux callers, not a threaded web worker. The Tesollo 190-frame experiment defaults to up to 8 processes and accepts `--constraint-workers N`; use `1` for a serial reference. CUDA is not used for these exact hpp-fcl mesh distances.
@@ -203,7 +234,7 @@ The current physical registry is:
 | Key | Model | State |
 | --- | --- | --- |
 | `robotiq_2f85` | Robotiq 2F-85 | working default; BSD-2 URDF, mimic linkage, 85 mm opening, 150 mm/s rate limit |
-| `robotiq_2f140` | Robotiq 2F-140 | registered; official Xacro packaging audit pending |
+| `robotiq_2f140` | Robotiq 2F-140 | supported; pinned official BSD-3 source/Xacro, mimic linkage and vendor contact frames |
 | `schunk_wsg50` | SCHUNK WSG-50 | registered; third-party URDF licence/source audit pending |
 | `smc_mhz2_16d` | SMC MHZ2-16D | registered; manufacturer CAD found, redistributable URDF pending |
 | `smc_mhz2_20d` | SMC MHZ2-20D | registered; manufacturer CAD found, redistributable URDF pending |
@@ -265,3 +296,49 @@ second time.
 `Gripper` owns the command-vector contract. `LinearGripper` produces one
 `opening` dimension; an anthropomorphic implementation can add actuator
 dimensions without changing retarget orchestration or the plan container.
+
+## Articulated Shadow Hand experiment
+
+`viki retarget-shadow EP --seed-plan UR10_SEED --plan ur10-shadow` consumes a
+full fitted right-hand trajectory and an independently archived UR10 arm seed.
+It assembles supplied Shadow vendor assets and UR10 under a content-addressed
+safe mesh root, records hashes/notices and jointly solves 6 arm + 20 finger
+coordinates. It archives all 22 Shadow joint commands (two remain neutral) and
+every visual placement. Human joint angles are a per-frame soft prior; hard
+joint/velocity/floor/configured-self-collision constraints can adjust them.
+The seed must have exactly matching timestamps and current provenance.
+
+This experiment assumes a fixed 55 mm wrist adapter, maps 20 fitted human angles
+with URDF limit clipping, and holds Shadow THJ3 and LFJ5 neutral. A forward/backward velocity projection supplies only a feasible initial guess;
+it does not replace the human-angle prior. The assumed mount includes a 55 mm
+long, 30 mm radius cylinder in floor/collision checks. It is not an
+object-conditioned force/contact grasp. Its metrics retain clipping, arm
+self-collision/floor/joint/velocity margins and `hardware_ready=false`.
+Two-jaw width and single-joint diagnostic fields are NaN because they do not
+describe an articulated hand; the named joint command matrix is authoritative.
+
+The Shadow path uses opt-in parallel exact collision sweeps (8 CPU processes with
+private Pinocchio data). It keeps the same meshes and pair-selection policy.
+A 96-frame diagnostic on this machine measured 6.28 s serial versus 1.04 s
+parallel; maximum distance-result difference was 0.71 µm and Jacobian difference
+6.7e-16, reflecting FCL query cache precision. Final feasibility is rechecked
+serially with the repository's existing per-unit tolerances. Other retarget
+paths retain their default serial execution; `retarget --collision-workers N`
+opts an offline run into the same process-based sweeps.
+
+Each accepted Shadow iterate is saved in `solver_state.npz`. `--resume-run`
+uses a completed, failed or interrupted calculation as a warm start after
+checking input hashes, joint names and timestamps. It starts a new calculation;
+this is not a continuation of OSQP internal state. The current Shadow experiment
+requests 1 mm internal floor/collision optimization buffers, with the original
+physical tolerances retained in the final serial check. Default solver buffers
+remain zero for other retarget paths.
+
+`--coarse-stride N` optionally proposes a keyframe initialization. Its interpolated
+trajectory is checked at all original frames and accepted only if feasible and
+better under the full energy. The final solve still includes every frame.
+
+Convergence uses the proposed QP step before nonlinear backtracking. A rejected
+large step is `stalled`, not `converged`. A completed, feasible plan can still
+track poorly: consult palm/TCP RMS and the
+[full-episode validation](../../docs/2026-11-23-full-rig-shadow-validation.md).

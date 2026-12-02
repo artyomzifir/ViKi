@@ -24,3 +24,7 @@ def get_manager(request: Request) -> CameraManager:
 def get_calibrator(request: Request) -> CalibrationManager:
     """The application's CalibrationManager."""
     return request.app.state.calibrator
+
+
+def get_scene_jobs(request: Request):
+    return request.app.state.scene_jobs

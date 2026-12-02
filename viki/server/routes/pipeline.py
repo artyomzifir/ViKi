@@ -341,6 +341,11 @@ class _PerceiveReq(BaseModel):
 class _RetargetReq(BaseModel):
     episodes: list[str]
     opts: dict = {}
+    plan_id: str | None = None
+
+
+class _PlanSelection(BaseModel):
+    plan_id: str
 
 
 class _ModelReq(BaseModel):
@@ -468,10 +473,12 @@ async def retarget(req: _RetargetReq):
     """Queue whole-trajectory IK only when every selected episode is ready."""
     if not req.episodes:
         raise HTTPException(400, "select at least one episode")
-    from viki.retarget import config_from_options, retarget_episode, retarget_prerequisite_errors
+    from viki.retarget import config_from_options, retarget_episode, retarget_prerequisite_errors, validate_plan_id
 
     try:
         cfg = config_from_options(options=req.opts)
+        if req.plan_id is not None:
+            validate_plan_id(req.plan_id)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     episodes = [_episode(ref) for ref in req.episodes]
@@ -488,7 +495,7 @@ async def retarget(req: _RetargetReq):
         opts = dict(req.opts)
 
         def _job(report, log, ep=ep, opts=opts):
-            return retarget_episode(ep, options=opts, report=report, log=log)
+            return retarget_episode(ep, options=opts, report=report, log=log, plan_id=req.plan_id)
 
         ids.append(jobs.submit("retarget", _job, episode=ep.id))
     return {"job_ids": ids}
@@ -720,7 +727,7 @@ async def tesollo_mesh(mesh_path: str):
 
 
 @_ep.get("/episode/{ep_id}/retarget")
-async def retarget_scene(ep_id: str, artifact: str = "default"):
+async def retarget_scene(ep_id: str, artifact: str = "default", plan_id: str | None = None):
     """Return browser-ready robot and comparison trajectories from plan.h5."""
     from viki.retarget.archive import load_archive
     from viki.retarget.frames import base_transform
@@ -742,6 +749,12 @@ async def retarget_scene(ep_id: str, artifact: str = "default"):
         return scene
     if artifact != "default":
         raise HTTPException(400, "unknown retarget artifact")
+    from viki.retarget import plan_episode
+    from viki.runs import stage_provenance
+    try:
+        ep = plan_episode(ep, plan_id)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(404, str(exc)) from exc
     if not ep.plan_h5.exists():
         return {"ready": False, "id": ep.id}
     try:
@@ -765,6 +778,8 @@ async def retarget_scene(ep_id: str, artifact: str = "default"):
                 )
             return {
                 "ready": True,
+                "plan_run_id": ep.plan_run_dir.name if ep.plan_run_dir else None,
+                "provenance": stage_provenance(ep, "retarget"),
                 "id": ep.id,
                 "robot": str(plan["robot"]),
                 "robot_key": str(plan["robot_key"]),
@@ -1317,6 +1332,29 @@ async def object_model_frame(
         media_type="application/octet-stream",
         headers={"Cache-Control": "no-store"},
     )
+
+
+@_ep.get("/episode/{ep_id}/plans")
+async def episode_plans(ep_id: str):
+    from viki.retarget import list_plans
+    return {"plans": list_plans(_episode(ep_id))}
+
+
+@_ep.post("/episode/{ep_id}/plans/select")
+async def episode_select_plan(ep_id: str, req: _PlanSelection):
+    from viki.retarget import list_plans, select_plan
+    ep = _episode(ep_id)
+    try:
+        select_plan(ep, req.plan_id)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"plans": list_plans(ep)}
+
+
+@_ep.get("/episode/{ep_id}/runs")
+async def episode_runs(ep_id: str):
+    from viki.runs import list_runs
+    return {"runs": list_runs(_episode(ep_id))}
 
 
 router.include_router(_ep)

@@ -1,5 +1,32 @@
 # Дорожная карта ViKi
 
+## Подготовка сцены на 2026-11-23
+
+В `4dgs` работает durable CUDA worker: RGB-D preparation → neural foreground
+masking/LaMa → measured-depth-supervised gsplat. Scene Studio показывает trained
+asset и сохранённое движение robot/gripper, калиброванные/виртуальные камеры,
+EV и versioned recipes с конкретным планом. Реальный HO-Cap проход на 48
+наблюдениях, cancel/resume и браузерная проверка описаны в
+[протоколе](2026-11-23-neural-scene-reconstruction.md).
+
+Добавлены отдельные измеренные object surfaces и playback предоставленных
+tracks: [объектный протокол](2026-11-23-object-assets-and-motion.md). Фон
+пересобирается с исключением выбранного asset; recipe фиксирует оба движения.
+Остаются независимое получение/refinement tracks и невидимые поверхности,
+проверка occlusion/contact/shadows,
+appearance/relighting, batch renderer и visual export комбинаций. Текущие
+recipes имеют `synthesis_ready=false`; robot preview не завершает эти задачи.
+
+## Подготовка архитектуры на 2026-11-22
+
+В ветке `4dgs` добавлены именованные планы с историей расчётов и общий manifest
+offline-запусков. Выбор плана проходит через CLI, API, Viewer и export; известные
+устаревшие цепочки обнаруживаются по хешам. Контракты, совместимость legacy и
+границы воспроизводимости описаны в
+[named plans / run provenance](2026-11-22-named-plans-and-run-provenance.md).
+На эту дату worker и GS reconstruction/synthesis ещё были следующими задачами;
+текущий статус приведён выше.
+
 ## Состояние на 2026-11-20
 
 Текущее направление — RGB-D reconstruction, retargeting и синтетические

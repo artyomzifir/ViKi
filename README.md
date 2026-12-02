@@ -60,15 +60,15 @@ See the [thesis introduction](paper/thesis/chapters/chapter1.tex),
 | Capture and calibration | RealSense/Azure Kinect recording, timestamps, saved camera geometry, ChArUco calibration and validation |
 | Hand perception | MediaPipe/RTMPose backends, multiview triangulation, preparation checkpoints and articulated hand fitting |
 | Scene perception | Explicit CUDA SAM 2.1 stage, semantic RGB-D lift, compact rigid core/shell models and pose/confidence tracks |
-| Robot trajectories | PINK/Pinocchio whole-trajectory IK, joint/velocity limits, floor and self-collision checks; additional scene constraints in explicit tracked-object mode |
+| Robot trajectories | PINK/Pinocchio whole-trajectory IK, joint/velocity limits, floor and self-collision checks; named plans retain multiple robots and repeated calculations per episode |
 | Object-aware retargeting | Local UR10/Robotiq cube mode and a separate HO-Cap tracked-object pilot; prerequisites and unsupported cases fail explicitly |
 | External evaluation | HO-Cap import, hand/object metrics, pinned PnP cohort, numerical reports and source provenance |
 | Export | NPZ trajectory bundle and JSON manifest; optional object-model and object-relative sidecars |
 | Interfaces | CLI plus FastAPI and a plain-JS web UI with a shared Three.js Viewer |
 | Simulation experiments | Separate MuJoCo/Shadow/Tesollo and command-search scripts; outcomes and failures documented per experiment |
 
-**Remaining work:** 3DGS reconstruction, robot compositing, named plans for
-multiple embodiments, synthetic observation–action export and reliable web
+**Remaining work:** 3DGS reconstruction, robot compositing,
+synthetic observation–action export and reliable web
 management of long reconstruction runs. LeRobot export is partial; its
 object-relative annotation is still a placeholder.
 
@@ -101,6 +101,15 @@ values. It is not part of `viki run` or the web UI.
 
 Package contracts and frame conventions are described in
 [`viki/README.md`](viki/README.md) and [`docs/math.md`](docs/math.md).
+
+Retarget calculations are retained under `intermediates/runs/retarget/<run_id>/`.
+`plans.json` names and selects them; root `plan.h5` is a compatibility symlink.
+Use `viki plans <episode>` to inspect/select plans and `viki runs <episode>` for
+run history. CLI `--plan` selects a named plan or historical run for export,
+dry-run and object-relative tracks. Stage manifests retain input/output hashes,
+configuration, code snapshots and upstream references; known stale plans are
+rejected by export. Legacy artifacts remain explicitly unverified. See the
+[plan/provenance contract](docs/2026-11-22-named-plans-and-run-provenance.md).
 
 ## Running ViKi
 
@@ -240,3 +249,27 @@ protocol. GS training/rendering is intended to use a separate CUDA image.
 ViKi source code is [Apache-2.0](LICENSE). Third-party SDKs, datasets, model
 weights and robot assets retain their own terms. Open asset/licence items are
 tracked in [docs/licensing_todo.md](docs/licensing_todo.md).
+
+### Scene preparation
+
+The **Scene Studio** tab (after Retarget) inspects recorded RGB-D, removes masked
+foreground, restores hidden RGB with LaMa and trains Gaussians using measured
+depth. It previews the scene with Spark and saved robot/gripper motion, and
+saves versioned camera/exposure/plan drafts. It accepts the normal episode
+layout from both recordings and imported datasets. The separate `scene-worker`
+service starts with `docker compose up`; queued requests survive web restarts.
+
+```bash
+docker compose run --rm cli scene-inspect <episode>
+docker compose run --rm cli scene-prepare <episode> --enqueue
+docker compose run --rm cli scene-runs <episode>
+docker compose run --rm cli scene-clean <episode> --source-run <prepared_run> --enqueue
+docker compose run --rm cli scene-train <episode> --source-run <cleaned_run> --enqueue
+```
+
+Separate measured object surfaces and recorded object motion are supported.
+Unseen-surface completion, validated contact/lighting/occlusion and final video
+synthesis remain pending. See the
+[implementation and real HO-Cap results](docs/2026-11-23-neural-scene-reconstruction.md),
+[reconstruction API](viki/reconstruction/README.md), and
+[scene job/recipe contracts](viki/synthesis/README.md).
