@@ -11,6 +11,7 @@ from .train import validate_training_config, write_gaussians, _normal_loss
 from .prepare import reconstruction_artifact
 from .sampling import split_observations
 from .resources import recover_compile_lock
+from .surfels import measured_surfel_quaternions, render_gaussian_model
 from viki.runs import atomic_json, recording, freshness, manifest_path
 
 def structural_loss(torch, predicted, target, weight):
@@ -54,7 +55,7 @@ def train_adaptive_scene(ep: Episode, source_run_id: str, cfg: GaussianTrainingC
         previous = json.loads(previous_manifest.read_text())
         if previous["state"] not in {"error","interrupted"}:
             raise ValueError("only an interrupted or failed training run can be resumed")
-        if previous["config"].get("source_run_id") != source_run_id or previous["config"].get("training") != asdict(cfg):
+        if previous["config"].get("source_run_id") != source_run_id or asdict(GaussianTrainingConfig(**previous["config"].get("training", {}))) != asdict(cfg):
             raise ValueError("resume source/configuration do not match")
         resume_path = previous_manifest.parent / "checkpoint.pt"
         if not resume_path.is_file():
@@ -97,17 +98,23 @@ def train_adaptive_scene(ep: Episode, source_run_id: str, cfg: GaussianTrainingC
         sh = torch.zeros((n,(cfg.sh_degree+1)**2,3),device=device)
         sh[:,0,:] = (torch.tensor(rgb,device=device).float()/255.-.5)/.28209479177387814
         q = torch.zeros((n,4),device=device); q[:,0]=1
+        if cfg.backend == "2dgs":
+            q = torch.tensor(measured_surfel_quaternions(xyz), device=device)
         params = torch.nn.ParameterDict({"means":torch.nn.Parameter(initial.clone()),
             "sh":torch.nn.Parameter(sh),"quats":torch.nn.Parameter(q),
             "scales":torch.nn.Parameter(torch.full((n,3),np.log(.003),device=device)),
             "opacities":torch.nn.Parameter(torch.full((n,),np.log(.8/.2),device=device))})
+        if cfg.backend == "2dgs":
+            with torch.no_grad():
+                params["scales"][:, 2] = np.log(.000001)
         rates = {"means":.00016,"sh":.0025,"quats":.001,"scales":.005,"opacities":.025}
         from gsplat.strategy import DefaultStrategy
         from collections import OrderedDict
         optimizers={name:torch.optim.Adam([value],lr=rates[name],eps=1e-15) for name,value in params.items()}
         # Standard gsplat clone/split/prune rules. Growth is controlled by the
         # measured CUDA working set, rather than a fixed population ceiling.
-        strategy=DefaultStrategy(refine_stop_iter=int(cfg.iterations*.8),verbose=False)
+        strategy=DefaultStrategy(refine_stop_iter=int(cfg.iterations*.8),verbose=False,
+                                 key_for_gradient="gradient_2dgs" if cfg.backend == "2dgs" else "means2d")
         strategy.check_sanity(params,optimizers)
         extent=float(np.linalg.norm(np.ptp(xyz,axis=0))*.5)
         strategy_state=strategy.initialize_state(scene_scale=max(extent,.1))
@@ -166,9 +173,8 @@ def train_adaptive_scene(ep: Episode, source_run_id: str, cfg: GaussianTrainingC
 
         render_degree=[0]
         def render(K,V,w,h):
-            output,alpha,info = rasterization(params["means"],params["quats"],params["scales"].exp(),
-                params["opacities"].sigmoid(),params["sh"],V[None],K[None],w,h,
-                sh_degree=render_degree[0],render_mode="RGB+ED",packed=True,near_plane=.01,far_plane=100.)
+            output,alpha,info = render_gaussian_model(params,K,V,w,h,backend=cfg.backend,
+                sh_degree=render_degree[0],distortion=cfg.backend == "2dgs")
             return output[0],alpha[0,...,0],info
 
         def save_checkpoint(step):
@@ -197,6 +203,22 @@ def train_adaptive_scene(ep: Episode, source_run_id: str, cfg: GaussianTrainingC
                 loss = .8*rgb_loss+.2*ssim_loss+cfg.depth_weight*depth_loss+cfg.normal_weight*normal_loss+cfg.geometry_anchor_weight*anchor_loss
                 if not torch.isfinite(loss):
                     raise RuntimeError("non-finite Gaussian training loss")
+                distortion_loss = loss * 0
+                surface_loss = loss * 0
+                if cfg.backend == "2dgs":
+                    # Match the upstream schedule, with measured support as the mask.
+                    support = (zw > 0) & (alpha.detach() > .5)
+                    if step >= 3000:
+                        spread = info["depth_distortion"][0, ..., 0]
+                        distortion_loss = (spread * zw).sum() / zw.sum().clamp_min(1)
+                    if step >= 7000 and support.any():
+                        normals = torch.nn.functional.normalize(info["rendered_normals"][0], dim=-1)
+                        surface = info["surface_normals"]
+                        if surface.ndim == 4:
+                            surface = surface[0]
+                        cosine = (normals * surface).sum(-1).clamp(-1, 1)
+                        surface_loss = (1 - cosine[support]).mean()
+                    loss = loss + cfg.distortion_weight * distortion_loss + cfg.surface_normal_weight * surface_loss
                 strategy.step_pre_backward(params,optimizers,strategy_state,step,info)
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(params.parameters(),10.,error_if_nonfinite=True)
@@ -210,17 +232,19 @@ def train_adaptive_scene(ep: Episode, source_run_id: str, cfg: GaussianTrainingC
                     saved_threshold=strategy.grow_grad2d
                     if not allow_growth: strategy.grow_grad2d=float("inf")
                     before=len(params["means"])
-                    strategy.step_post_backward(params,optimizers,strategy_state,step,info,packed=True)
+                    strategy.step_post_backward(params,optimizers,strategy_state,step,info,packed=cfg.backend == "3dgs")
                     strategy.grow_grad2d=saved_threshold
                     if len(params["means"])!=before:
                         growth_events.append({"step":step+1,"before":before,"after":len(params["means"]),"allocated":current,"peak":peak})
                 with torch.no_grad():
                     params["scales"].clamp_(np.log(.00005),np.log(max(extent,.1)))
+                    if cfg.backend == "2dgs":
+                        params["scales"][:, 2] = np.log(.000001)
                     params["opacities"].clamp_(-8,8)
                     params["quats"].copy_(torch.nn.functional.normalize(params["quats"],dim=-1))
                 if step%10==0 or step+1==cfg.iterations:
                     metrics = {"step":step+1,"loss":float(loss.detach()),"rgb_loss":float(rgb_loss.detach()),
-                               "gaussians":len(params["means"]),"cuda_allocated_bytes":torch.cuda.memory_allocated(),"depth_loss_m":float(depth_loss.detach()),"normal_loss":float(normal_loss.detach()),"ssim_loss":float(ssim_loss.detach()),"anchor_loss":float(anchor_loss.detach())}
+                               "gaussians":len(params["means"]),"cuda_allocated_bytes":torch.cuda.memory_allocated(),"depth_loss_m":float(depth_loss.detach()),"normal_loss":float(normal_loss.detach()),"ssim_loss":float(ssim_loss.detach()),"anchor_loss":float(anchor_loss.detach()),"distortion_loss":float(distortion_loss.detach()),"surface_normal_loss":float(surface_loss.detach())}
                     history.append(metrics)
                     emit(stage="train_gaussians",frame=step+1,total=cfg.iterations,run_id=run.run_id,**metrics)
                 if (step+1)%cfg.checkpoint_every==0 or step+1==cfg.iterations:
@@ -250,10 +274,14 @@ def train_adaptive_scene(ep: Episode, source_run_id: str, cfg: GaussianTrainingC
                     cv2.imwrite(str(run.directory/f"previews/{stem}.jpg"),cv2.cvtColor(image,cv2.COLOR_RGB2BGR))
         arrays = {k:v.detach().cpu().numpy() for k,v in params.items()}
         np.savez_compressed(run.directory/"model.npz",**arrays)
-        write_gaussians(run.directory/"gaussians.ply",{**arrays,"log_scales":arrays["scales"],"opacity_logits":arrays["opacities"]})
+        preview_scales = arrays["scales"].copy()
+        if cfg.backend == "2dgs":
+            preview_scales[:, 2] = np.log(.00005)
+        write_gaussians(run.directory/"gaussians.ply",{**arrays,"log_scales":preview_scales,"opacity_logits":arrays["opacities"]})
         atomic_json(run.directory/"evaluation.json",{"protocol":"masked_observed_pixels_temporal_holdout_same_cameras",
                     "novel_camera_evaluated":False,"frames":evaluation,"training_history":history,"growth_events":growth_events})
-        metrics = {"asset_kind":"trained_gaussians","trained_gaussians":True,"synthesis_ready":False,
+        metrics = {"backend":cfg.backend,"web_preview":"thin_3d_approximation" if cfg.backend == "2dgs" else "native_3dgs",
+                   "asset_kind":"trained_gaussians","trained_gaussians":True,"synthesis_ready":False,
                    "human_mask_applied":True,"observations":len(training)+len(validation),"seed_points":n,
                    "geometry_anchor_weight":cfg.geometry_anchor_weight,"anchor_sigma_m":cfg.anchor_sigma_m,"sh_degree":cfg.sh_degree,
                    "iterations":cfg.iterations,"depth_weight":cfg.depth_weight,"normal_weight":cfg.normal_weight,

@@ -63,6 +63,7 @@ _STAGES = (
     "export",
     "reconstruction",
     "scene_clean",
+    "scene_surface",
     "scene_train",
     "scene_eval",
     "scene_objects",

@@ -54,6 +54,15 @@ supply background RGB/depth first; LaMa restores only RGB never observed in
 reference frames. `--inpaint-backend telea` selects interpolation instead.
 Observed RGB is preserved even where sensor depth is absent.
 
+`--inpaint-backend migan|flux_klein` selects the local MI-GAN ONNX pipeline or
+FLUX.2 Klein Base 4B with object-removal LoRA. They also appear in Scene Studio's
+cleaning selector. Weights remain external, with pinned revisions and hashes in
+manifests. The CUDA image supplies the diffusion dependencies; FLUX uses BF16
+and CPU offload. These alternatives are not automatically better than LaMa.
+For a fixed photographed camera, compare them through
+[the synthesis background path](../synthesis/README.md#fixed-camera-photographic-composition)
+before treating generated RGB as scene evidence.
+
 Observations add `rgb_weight`, `depth_weight`, `support_kind` and `observed_rgb`.
 Support values: 1 current RGB-D, 2 temporal depth, 3 generated RGB, 4 current RGB
 without depth, 5 temporal RGB without depth. `observed_rgb` is authoritative for
@@ -195,3 +204,29 @@ preserved. Projected depth has separate support kind 6 and is excluded from
 capture-time depth references. `cross_view_support.json` records camera coverage.
 This is sparse point reprojection, not a fabricated complete surface or a
 multi-view neural inpainting guarantee.
+
+## Experimental surface reconstruction
+
+`scene-train --backend 2dgs --adaptive` selects gsplat 1.5.3's native oriented
+2D disk renderer. The same cleaned metric RGB-D inputs, seed, camera poses,
+training split, depth/normal losses and resource budget are retained. PCA normals
+initialize disk orientation from measured seeds. Distortion starts at step 3000
+and surface-normal consistency at 7000, with configurable
+`--distortion-weight` (.01) and `--surface-normal-weight` (.05). Cloning/splitting
+uses `gradient_2dgs`. Checkpoint recovery pins the backend as well as losses.
+
+Evaluation renders the native selected representation and saves each foreground
+mask and float RGB/depth/alpha render for reproducible comparisons. Scene Studio
+exposes the backend. Its Spark viewport displays a thin-volume approximation
+for 2DGS, labelled explicitly. Native validation images use the disk renderer.
+`model.npz` and `checkpoint.pt` retain native training parameters.
+
+`scripts/compare_scene_backends.py` runs the full seven-camera comparison against
+the fixed November 23 cleaning artifact. The reserved eighth camera is now a
+development view because earlier results influenced method selection.
+`scripts/probe_scene_tsdf.py` additionally integrates all measured fit frames into
+a 5 mm TSDF surface with Open3D CPU 0.19.0. It writes a separate `scene_surface`
+run and calibrated unlit mesh renders. Install `open3d-cpu==0.19.0` in the scene
+image to run this diagnostic. TSDF excludes generated RGB-only samples and the
+temporal holdout. These experiments retain residual foreground errors in the
+frozen masks and do not establish successful person/object removal.

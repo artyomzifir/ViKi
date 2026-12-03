@@ -22,6 +22,13 @@ from viki.runs import atomic_json, recording, freshness, manifest_path
 
 
 def validate_training_config(cfg):
+    if cfg.backend not in {"3dgs", "2dgs"}:
+        raise ValueError("backend must be 3dgs or 2dgs")
+    if cfg.backend == "2dgs" and not cfg.adaptive:
+        raise ValueError("2dgs requires adaptive training")
+    for key in ("distortion_weight", "surface_normal_weight"):
+        if not np.isfinite(getattr(cfg, key)) or getattr(cfg, key) < 0:
+            raise ValueError(f"{key} must be finite and nonnegative")
     for key, low, high in (("iterations",1,2**31-1),("max_gaussians",100,10000000),
                             ("sh_degree",0,3),("seed",0,2**31-1),("checkpoint_every",1,10000)):
         value = getattr(cfg,key)
@@ -114,7 +121,7 @@ def train_gaussian_scene(ep: Episode, source_run_id: str, cfg: GaussianTrainingC
         previous = json.loads(previous_manifest.read_text())
         if previous["state"] not in {"error","interrupted"}:
             raise ValueError("only an interrupted or failed training run can be resumed")
-        if previous["config"].get("source_run_id") != source_run_id or previous["config"].get("training") != asdict(cfg):
+        if previous["config"].get("source_run_id") != source_run_id or asdict(GaussianTrainingConfig(**previous["config"].get("training", {}))) != asdict(cfg):
             raise ValueError("resume source/configuration do not match")
         resume_path = previous_manifest.parent / "checkpoint.pt"
         if not resume_path.is_file():

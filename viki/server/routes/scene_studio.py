@@ -66,7 +66,7 @@ class CleanRequest(BaseModel):
     person_backend: Literal["deeplab","sam2"] = "deeplab"
     seed_max_points: int = Field(150000,ge=100)
     seed_every: int = Field(1,ge=1)
-    inpaint_backend: Literal["lama","telea"] = "lama"
+    inpaint_backend: Literal["lama","telea","migan","flux_klein"] = "lama"
     object_run_id: str | None = None
 
 
@@ -83,6 +83,9 @@ class ObjectRequest(BaseModel):
 
 
 class TrainRequest(BaseModel):
+    backend: Literal["3dgs","2dgs"] = "3dgs"
+    distortion_weight: float = Field(.01,ge=0)
+    surface_normal_weight: float = Field(.05,ge=0)
     episode: str
     source_run_id: str
     iterations: int = Field(1500,ge=1)

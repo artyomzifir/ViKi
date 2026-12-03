@@ -615,7 +615,8 @@ def _cmd_scene_train(a):
     from viki.reconstruction import train_gaussian_scene
     cfg = GaussianTrainingConfig(iterations=a.iterations,max_gaussians=a.max_gaussians,
           depth_weight=a.depth_weight,normal_weight=a.normal_weight,sh_degree=a.sh_degree,
-          seed=a.seed,checkpoint_every=a.checkpoint_every,adaptive=a.adaptive,gpu_memory_fraction=a.gpu_memory_fraction,geometry_anchor_weight=a.geometry_anchor_weight,anchor_sigma_m=a.anchor_sigma_m)
+          seed=a.seed,checkpoint_every=a.checkpoint_every,adaptive=a.adaptive,gpu_memory_fraction=a.gpu_memory_fraction,geometry_anchor_weight=a.geometry_anchor_weight,anchor_sigma_m=a.anchor_sigma_m,backend=a.backend,
+          distortion_weight=a.distortion_weight,surface_normal_weight=a.surface_normal_weight)
     ep = _episode(a.episode)
     if a.enqueue:
         from viki.synthesis import SceneJobStore
@@ -1048,7 +1049,7 @@ def _build_parser() -> argparse.ArgumentParser:
     clean.add_argument("--motion-depth-m",type=float,default=.03)
     clean.add_argument("--dilate-px",type=int,default=3)
     clean.add_argument("--generated-rgb-weight",type=float,default=.05)
-    clean.add_argument("--inpaint-backend",choices=["lama","telea"],default="lama")
+    clean.add_argument("--inpaint-backend",choices=["lama","telea","migan","flux_klein"],default="lama")
     clean.add_argument("--keep-static-objects",action="store_true",help="exclude people and depth motion, preserve stationary props")
     clean.add_argument("--person-backend",choices=["deeplab","sam2"],default="deeplab")
     clean.add_argument("--seed-max-points",type=int,default=150000)
@@ -1081,6 +1082,9 @@ def _build_parser() -> argparse.ArgumentParser:
     train.add_argument("--anchor-sigma-m",type=float,default=.01)
     train.add_argument("--adaptive",action="store_true",help="clone/split/prune within measured GPU memory budget")
     train.add_argument("--gpu-memory-fraction",type=float,default=.85)
+    train.add_argument("--backend",choices=["3dgs","2dgs"],default="3dgs")
+    train.add_argument("--distortion-weight",type=float,default=.01)
+    train.add_argument("--surface-normal-weight",type=float,default=.05)
     train.add_argument("--resume-run")
     train.add_argument("--enqueue",action="store_true")
     train.set_defaults(func=_cmd_scene_train)

@@ -48,7 +48,6 @@ def evaluate_gaussian_scene(ep: Episode,run_id: str,evaluation_ep: Episode,*,rep
         if not inspection['ready']:raise ValueError(f'incomplete held-out recording: {inspection}')
         import torch
         recover_compile_lock()
-        from gsplat import rasterization
         from .masking import SAMRefinedSegmenter
         with recording(ep,'scene_eval',config={'training_run_id':run_id,'evaluation_role':evaluation_role,'test_episode':str(evaluation_ep.root),
             'protocol':'all held-out frames; independent semantic+SAM2+temporal-depth foreground exclusion; no fitting'},
@@ -60,6 +59,7 @@ def evaluate_gaussian_scene(ep: Episode,run_id: str,evaluation_ep: Episode,*,rep
             segmenter=SAMRefinedSegmenter(model_dir,.3)
             run.add_inputs([segmenter.weights_path,segmenter.sam_weights]);run.save()
             (run.directory/'previews').mkdir()
+            (run.directory/'masks').mkdir()
             rows=[];sse=0.;rgb_n=0;depth_sse=0.;depth_n=0
             try:
                 for camera in reader.camera_ids:
@@ -69,10 +69,12 @@ def evaluate_gaussian_scene(ep: Episode,run_id: str,evaluation_ep: Episode,*,rep
                     K=torch.tensor(first.K,dtype=torch.float32,device='cuda')
                     V=torch.tensor(np.linalg.inv(first.T_world_camera),dtype=torch.float32,device='cuda')
                     with torch.inference_mode():
-                        output,alpha,_=rasterization(model['means'],model['quats'],model.get('scales',model.get('log_scales')).exp(),
-                            model.get('opacities',model.get('opacity_logits')).sigmoid(),model['sh'],V[None],K[None],w,h,
-                            sh_degree=int(np.sqrt(model['sh'].shape[1])-1),render_mode='RGB+ED',packed=True,near_plane=.01,far_plane=100.)
+                        from .surfels import render_gaussian_model
+                        output,alpha,_=render_gaussian_model(model,K,V,w,h,
+                            backend=scene['metrics'].get('backend','3dgs'))
                     predicted=output[0].float().cpu().numpy();opacity=alpha[0,...,0].cpu().numpy()
+                    np.savez_compressed(run.directory/f'previews/{camera}-render.npz',
+                                        rgb=predicted[...,:3],depth=predicted[...,3],alpha=opacity)
                     render_rgb=(predicted[...,:3].clip(0,1)*255).astype(np.uint8)
                     cv2.imwrite(str(run.directory/f'previews/{camera}-render.jpg'),cv2.cvtColor(render_rgb,cv2.COLOR_RGB2BGR))
                     # Test-only depth statistics, tiled; never added to the model.
@@ -90,6 +92,7 @@ def evaluate_gaussian_scene(ep: Episode,run_id: str,evaluation_ep: Episode,*,rep
                             foreground=mask['person']|motion
                             foreground=cv2.dilate(foreground.astype(np.uint8),cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(11,11))).astype(bool)
                             valid=~foreground;zd=valid&frame.depth_valid
+                            np.savez_compressed(run.directory/f'masks/{camera}-{i:06d}.npz',foreground=foreground)
                             squared=(predicted[...,:3]-frame.rgb.astype(np.float32)/255.)**2
                             rgb_error=float(squared[valid].sum());count=int(valid.sum())*3
                             delta=(predicted[...,3]-frame.depth_m)[zd]
@@ -114,5 +117,5 @@ def evaluate_gaussian_scene(ep: Episode,run_id: str,evaluation_ep: Episode,*,rep
                      'person_free_ground_truth':False,'heldout_used_for_model_selection':evaluation_role=='development','synthesis_ready':False}
             atomic_json(run.directory/'evaluation.json',{'metrics':metrics,'frames':rows,'training_run_id':run_id,
                 'mask_protocol':'SAM2 refined DeepLab person plus nearer-than-90th-percentile depth by 3 cm, dilated 5 px'})
-            run.complete([run.directory/'evaluation.json',run.directory/'previews'],metrics=metrics)
+            run.complete([run.directory/'evaluation.json',run.directory/'previews',run.directory/'masks'],metrics=metrics)
             return {'run_id':run.run_id,'path':str(run.directory),'metrics':metrics}

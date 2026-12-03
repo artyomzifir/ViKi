@@ -140,6 +140,9 @@ class GaussianTrainingConfig:
     gpu_memory_fraction: float = .85
     geometry_anchor_weight: float = 0.
     anchor_sigma_m: float = .01
+    backend: str = "3dgs"
+    distortion_weight: float = .01
+    surface_normal_weight: float = .05
 
 
 @dataclass(frozen=True)

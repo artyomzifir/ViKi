@@ -59,10 +59,11 @@ export function mount(view) {
       </section>
       <section class="calib-sec">
         <div class="calib-sec-title">Background reconstruction</div>
-        <label>Hidden background colour<select data-role="restoration"><option value="lama">Neural restoration · LaMa</option><option value="telea">Interpolation baseline</option></select></label>
+        <label>Hidden background colour<select data-role="restoration"><option value="lama">Neural restoration · LaMa</option><option value="migan">MI-GAN · mask inpainting</option><option value="flux_klein">FLUX.2 Klein 4B · object removal</option><option value="telea">Interpolation baseline</option></select></label>
         <label>Person mask<select data-role="person-backend"><option value="sam2">Semantic prompts + SAM 2.1</option><option value="deeplab">Semantic baseline</option></select></label>
         <button data-role="clean" disabled>Remove person and moving foreground</button>
         <label>Optimization steps<input data-role="iterations" type="number" min="1" value="30000"></label>
+        <label>Representation<select data-role="backend"><option value="3dgs">3D Gaussian Splatting</option><option value="2dgs">2D Gaussian Splatting · surfaces</option></select></label>
         <label>Gaussian population<select data-role="population"><option value="adaptive">Adaptive · GPU memory budget</option><option value="fixed">Fixed baseline</option></select></label>
         <label>Measured depth loss weight<input data-role="depth-weight" type="number" min="0.001" max="10" step="0.05" value="0.3"></label>
         <button class="primary" data-role="train" disabled>Train Gaussian background</button>
@@ -287,7 +288,7 @@ async function showRun() {
   el('run-info').textContent = trained
     ? `${result.metrics.final_gaussians ?? result.metrics.seed_points} optimized Gaussians · ${result.metrics.iterations} steps · measured depth supervision`
     : `${result.metrics.observations} RGB-D observations · ${result.metrics.seed_points} seed points · ${kind === 'foreground_filtered_rgbd' ? 'foreground masks and temporal completion applied' : 'initialization; foreground retained'}`;
-  el('asset-caption').textContent = trained ? 'Trained Gaussian background · robot and object composition pending'
+  el('asset-caption').textContent = trained ? `Trained ${result.metrics.backend || '3dgs'} background${result.metrics.backend === '2dgs' ? ' · approximate thin-splat web preview' : ''} · inspect validation renders`
     : kind === 'foreground_filtered_rgbd' ? 'Filtered RGB-D initialization · Gaussian training pending'
     : 'Metric depth initialization · untrained · original foreground retained';
   el('download').href = `${base}${trained ? 'gaussians.ply' : 'seed.ply'}?${query({ episode })}`;
@@ -526,7 +527,8 @@ async function enqueueStage(action) {
   if (action === 'train') {
     body.iterations = Number(el('iterations').value);
     body.depth_weight = Number(el('depth-weight').value);
-    body.adaptive = el('population').value === 'adaptive';
+    body.backend = el('backend').value;
+    body.adaptive = body.backend === '2dgs' || el('population').value === 'adaptive';
     body.sh_degree = body.adaptive ? 3 : 1;
     body.max_gaussians = body.adaptive ? 1000000 : 150000;
   } else {

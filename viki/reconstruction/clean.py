@@ -25,8 +25,8 @@ def validate_cleaning_config(cfg):
         raise ValueError("seed_max_points must be at least 100")
     if not isinstance(cfg.seed_every, int) or cfg.seed_every < 1:
         raise ValueError("seed_every must be positive")
-    if cfg.inpaint_backend not in {"lama","telea"}:
-        raise ValueError("inpaint_backend must be lama or telea")
+    if cfg.inpaint_backend not in {"lama","telea","migan","flux_klein"}:
+        raise ValueError("inpaint_backend must be lama, telea, migan or flux_klein")
     for name, lo, hi in (("person_threshold", .01, .99), ("motion_depth_m", .001, .5),
                           ("generated_rgb_weight", 0, .2)):
         value = getattr(cfg, name)
@@ -118,7 +118,7 @@ def clean_scene_inputs(ep: Episode, source_run_id: str, cfg: SceneCleaningConfig
                 segmenter = SAMRefinedSegmenter(cfg.model_dir, cfg.person_threshold)
             else:
                 segmenter = BackgroundSegmenter(cfg.model_dir, cfg.person_threshold)
-        own_restorer = restorer is None and cfg.inpaint_backend == "lama"
+        own_restorer = restorer is None and cfg.inpaint_backend != "telea"
         try:
             run.value["models"] = {"foreground": getattr(segmenter, "metadata", {"backend": "provided_segmenter"})}
             weights = getattr(segmenter, "weights_path", None)
@@ -128,12 +128,12 @@ def clean_scene_inputs(ep: Episode, source_run_id: str, cfg: SceneCleaningConfig
                 run.add_inputs([segmenter.sam_weights])
             run.save()
             if own_restorer:
-                from viki.reconstruction.inpainting import LamaRestorer
-                restorer = LamaRestorer(cfg.model_dir,report=emit)
+                from viki.reconstruction.inpainting import create_restorer
+                restorer = create_restorer(cfg.inpaint_backend,cfg.model_dir,report=emit)
             if restorer is not None:
                 run.value["models"]["restoration"] = getattr(restorer,"metadata",{"backend":"provided_restorer"})
-                if getattr(restorer,"weights_path",None) is not None:
-                    run.add_inputs([restorer.weights_path])
+                weights = getattr(restorer, "weights_paths", [getattr(restorer, "weights_path", None)])
+                run.add_inputs([path for path in weights if path is not None])
                 run.save()
             for name in ("observations", "masks", "previews"):
                 (run.directory / name).mkdir()
