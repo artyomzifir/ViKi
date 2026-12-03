@@ -302,16 +302,27 @@ dimensions without changing retarget orchestration or the plan container.
 `viki retarget-shadow EP --seed-plan UR10_SEED --plan ur10-shadow` consumes a
 full fitted right-hand trajectory and an independently archived UR10 arm seed.
 It assembles supplied Shadow vendor assets and UR10 under a content-addressed
-safe mesh root, records hashes/notices and jointly solves 6 arm + 20 finger
-coordinates. It archives all 22 Shadow joint commands (two remain neutral) and
+safe mesh root, records hashes/notices and jointly solves 6 arm + 20 finger +
+2 wrist coordinates. It archives all 24 Shadow hand/wrist commands (THJ3 and LFJ5 remain neutral) and
 every visual placement. Human joint angles are a per-frame soft prior; hard
 joint/velocity/floor/configured-self-collision constraints can adjust them.
 The seed must have exactly matching timestamps and current provenance.
 
-This experiment assumes a fixed 55 mm wrist adapter, maps 20 fitted human angles
-with URDF limit clipping, and holds Shadow THJ3 and LFJ5 neutral. A forward/backward velocity projection supplies only a feasible initial guess;
-it does not replace the human-angle prior. The assumed mount includes a 55 mm
-long, 30 mm radius cylinder in floor/collision checks. It is not an
+The current assembly retains the vendor forearm, both wrist joints and their
+limits. The local vendor UR10 reference supplies the attachment, transferred
+through the shared wrist-link frame so different `flange` axes are respected.
+In neutral this places the palm at tool-relative `[0, .010, .25901]` m with
+180-degree roll around tool Z. This is a nominal reference, not measured rig
+calibration or a complete CAD certificate for its adapter. The earlier
+palm-only 55 mm assembly is rejected by the new photographic renderer.
+
+The experimental production mapping still uses 20 fitted human angles with
+URDF limit clipping and holds THJ3/LFJ5 neutral; wrist angles have a soft neutral
+prior. A forward/backward velocity projection supplies only a feasible initial
+guess. This mapping does not reproduce the earlier anatomical/object-relative
+G10_2 experiment, whose frozen commands are tested separately in
+[the regression audit](../../docs/2026-12-02-fixed-camera-removal-composition.md#retarget-regression-audit-2026-12-03).
+The full-episode path is not an
 object-conditioned force/contact grasp. Its metrics retain clipping, arm
 self-collision/floor/joint/velocity margins and `hardware_ready=false`.
 Two-jaw width and single-joint diagnostic fields are NaN because they do not

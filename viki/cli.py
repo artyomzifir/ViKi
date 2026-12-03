@@ -570,7 +570,7 @@ def _cmd_scene_evaluate(a):
 
 def _cmd_retarget_shadow(a):
     from viki.retarget import retarget_shadow_episode
-    print(retarget_shadow_episode(_episode(a.episode),seed_plan=a.seed_plan,plan_id=a.plan,resume_run_id=a.resume_run,coarse_stride=a.coarse_stride,
+    print(retarget_shadow_episode(_episode(a.episode),seed_plan=a.seed_plan,plan_id=a.plan,resume_run_id=a.resume_run,coarse_stride=a.coarse_stride,fingers_from_plan=a.fingers_from_plan,
           report=lambda **v:print(v,file=sys.stderr)))
 
 
@@ -1007,12 +1007,13 @@ def _build_parser() -> argparse.ArgumentParser:
     evaluation.add_argument("--evaluation-role",choices=["test","development"],default="test")
     evaluation.add_argument("--enqueue",action="store_true")
     evaluation.set_defaults(func=_cmd_scene_evaluate)
-    shadow = sub.add_parser("retarget-shadow",help="retarget fitted hand to UR10 and 22 Shadow joint coordinates")
+    shadow = sub.add_parser("retarget-shadow",help="retarget fitted hand to UR10 and the complete 24-coordinate Shadow hand/wrist")
     shadow.add_argument("episode")
     shadow.add_argument("--seed-plan",default="ur10-shadow-seed")
     shadow.add_argument("--plan",default="ur10-shadow")
     shadow.add_argument("--resume-run",help="warm start from a completed/interrupted/failed calculation checkpoint")
     shadow.add_argument("--coarse-stride",type=int,default=1,help="optional keyframe warm start; final solve/check still uses every original frame")
+    shadow.add_argument("--fingers-from-plan",help="preserve an archived Shadow finger trajectory and solve only the arm with full assembly checks")
     shadow.set_defaults(func=_cmd_retarget_shadow)
     sp = sub.add_parser("scene-prepare", help="prepare metric RGB-D observations and geometry for reconstruction")
     sp.add_argument("episode")

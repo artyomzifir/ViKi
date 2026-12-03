@@ -1,6 +1,6 @@
 """Offline UR10 + articulated Shadow right-hand experiment.
 
-The 22 independent URDF coordinates are archived as explicit commands. This is
+All 24 hand/wrist URDF coordinates are archived as explicit commands. This is
 kinematic retargeting: grasp forces, contact stability and hardware control are
 not inferred from following the human wrist.
 """
@@ -13,6 +13,7 @@ import os
 import shutil
 import xml.etree.ElementTree as ET
 import numpy as np
+from scipy.spatial.transform import Rotation
 from viki.contracts import Episode, PLAN_KEYS
 from viki.runs import recording,manifest_path,file_hash,artifact
 from .plans import register_plan, plan_episode
@@ -38,7 +39,9 @@ def shadow_commands(human_q, model, *, source_joint_names):
     for joint,angle in zip((5,4,2,1),('abd','cmc','mcp','ip')):commands[f'rh_THJ{joint}']=values[f'thumb_{angle}']
     commands.update(rh_THJ3=np.zeros(len(q)),rh_LFJ5=np.zeros(len(q)))
     names=[str(n) for n in model.names if str(n).startswith('rh_')]
-    if set(names)!=set(commands):raise ValueError('Shadow URDF does not match the 22-joint mapping')
+    for wrist in ('rh_WRJ1','rh_WRJ2'):
+        if wrist in names:commands[wrist]=np.zeros(len(q))
+    if set(names)!=set(commands):raise ValueError('Shadow URDF does not match the finger/wrist mapping')
     clipped={}
     for name in names:
         index=model.idx_qs[model.getJointId(name)]
@@ -59,6 +62,54 @@ def velocity_feasible_initial(reference,lower,upper,velocity_limit,dt):
     return .5*(forward+backward)
 
 
+def _fixed_link_transform(tree, parent, child):
+    """Resolve a fixed URDF chain; frame names alone do not define its axes."""
+    if child == parent:
+        return np.eye(4)
+    joints = {j.find('child').get('link'): j for j in tree.findall('joint')}
+    visited = set()
+    result = np.eye(4)
+    while child != parent:
+        if child in visited or child not in joints:
+            raise ValueError(f'no fixed chain from {parent} to {child}')
+        visited.add(child)
+        joint = joints[child]
+        if joint.get('type') != 'fixed':
+            raise ValueError('mount reference crosses a moving joint')
+        origin = joint.find('origin')
+        transform = np.eye(4)
+        if origin is not None:
+            transform[:3, 3] = np.fromstring(origin.get('xyz', '0 0 0'), sep=' ')
+            transform[:3, :3] = Rotation.from_euler('xyz', np.fromstring(origin.get('rpy', '0 0 0'), sep=' ')).as_matrix()
+        result = transform @ result
+        child = joint.find('parent').get('link')
+    return result
+
+
+def _attach_vendor_shadow(arm, shadow, reference):
+    """Transfer Shadow's documented UR10 wrist attachment across flange axes."""
+    wrist_to_tool = _fixed_link_transform(arm, 'wrist_3_link', 'tool0')
+    wrist_to_forearm = _fixed_link_transform(reference, 'ra_wrist_3_link', 'rh_forearm')
+    tool_to_forearm = np.linalg.inv(wrist_to_tool) @ wrist_to_forearm
+    for node in list(shadow):
+        if ((node.tag == 'link' and node.get('name') == 'world') or
+            (node.tag == 'joint' and node.get('name') == 'rh_world_joint') or
+            node.tag in {'gazebo', 'transmission'}):
+            shadow.remove(node)
+    # Keep both wrist joints, limits and geometry. Their motion must not be
+    # silently removed just because the human fit has no forearm coordinates.
+    for node in shadow:
+        if node.tag in {'link', 'joint', 'material'}:
+            arm.append(node)
+    joint = ET.SubElement(arm, 'joint', name='viki_tool_to_shadow_forearm', type='fixed')
+    ET.SubElement(joint, 'parent', link='tool0')
+    ET.SubElement(joint, 'child', link='rh_forearm')
+    ET.SubElement(joint, 'origin',
+        xyz=' '.join(f'{v:.15g}' for v in tool_to_forearm[:3, 3]),
+        rpy=' '.join(f'{v:.15g}' for v in Rotation.from_matrix(tool_to_forearm[:3, :3]).as_euler('xyz')))
+    return tool_to_forearm
+
+
 def _assembly():
     """Assemble supplied vendor assets in the existing safe mesh-serving root."""
     from viki import config
@@ -67,28 +118,16 @@ def _assembly():
     root=Path(config.MODELS_DIR)
     _load_robot_description('ur10_official_description')
     source=root/'shadow_hand'/'shadow_hand_right.urdf'
+    reference_path=root/'shadow_hand/sr_common/sr_description/mujoco_models/urdfs/ur10_hand.urdf'
     license_path=root/'shadow_hand'/'sr_common'/'LICENSE'
     text=source.read_text()
     shadow=ET.fromstring(text)
-    for node in list(shadow):
-        if ((node.tag=='link' and node.get('name') in {'world','rh_forearm','rh_wrist'}) or
-            (node.tag=='joint' and node.get('name') in {'rh_world_joint','rh_WRJ1','rh_WRJ2'}) or
-            node.tag in {'gazebo','transmission'}): shadow.remove(node)
     arm_path=sorted((root/'robot_descriptions'/'xacrodoc'/'ur10_official_description').glob('*.urdf'))[0]
     arm=ET.parse(arm_path).getroot()
-    for node in shadow:
-        if node.tag in {'link','joint'}: arm.append(node)
-    joint=ET.SubElement(arm,'joint',name='viki_flange_to_shadow_palm',type='fixed')
-    ET.SubElement(joint,'parent',link='tool0');ET.SubElement(joint,'child',link='rh_palm')
-    ET.SubElement(joint,'origin',xyz='0 0 0.055',rpy='0 0 0')
-    # Explicit assumed adapter body: it participates in floor/collision checks.
-    mount=ET.SubElement(arm,'link',name='rh_viki_mount')
-    for kind in ('visual','collision'):
-        node=ET.SubElement(mount,kind)
-        ET.SubElement(node,'origin',xyz='0 0 0.0275',rpy='0 0 0')
-        ET.SubElement(ET.SubElement(node,'geometry'),'cylinder',radius='0.03',length='0.055')
-    mount_joint=ET.SubElement(arm,'joint',name='viki_shadow_mount_body',type='fixed')
-    ET.SubElement(mount_joint,'parent',link='tool0');ET.SubElement(mount_joint,'child',link='rh_viki_mount')
+    # This checked-in vendor export places its XML declaration after a licence
+    # comment. Parse its robot element; retain/hash the complete source file.
+    reference_text=reference_path.read_text()
+    _attach_vendor_shadow(arm, shadow, ET.fromstring(reference_text[reference_text.index('<robot '):]))
     def mesh_source(mesh):
         name=mesh.get('filename','').replace('file://','')
         if name.startswith('package://sr_description/'):
@@ -100,7 +139,7 @@ def _assembly():
     output=root/'robot_descriptions'/'shadow_hand'/signature.hexdigest()[:20]
     output.mkdir(parents=True,exist_ok=True)
     shutil.copy2(license_path,output/'LICENSE')
-    inputs=[source,license_path,arm_path]
+    inputs=[source,license_path,arm_path,reference_path]
     for mesh in arm.findall('.//mesh'):
         name=mesh.get('filename','').replace('file://','')
         if name.startswith('package://sr_description/'):
@@ -135,13 +174,21 @@ def _select_warm_start(kinematics,initial,proposal,dt,energy,*,workers=8):
     return selected,best,candidates
 
 
-def retarget_shadow_episode(ep: Episode, *, seed_plan='ur10-shadow-seed', plan_id='ur10-shadow',report=None,resume_run_id=None,coarse_stride=1):
+def retarget_shadow_episode(ep: Episode, *, seed_plan='ur10-shadow-seed', plan_id='ur10-shadow',
+                            report=None,resume_run_id=None,coarse_stride=1,fingers_from_plan=None,start_from_home=False):
     """Retarget the entire fitted hand; the seed supplies arm angles only."""
     import pinocchio as pin
     if isinstance(coarse_stride,bool) or not isinstance(coarse_stride,int) or coarse_stride<1:
         raise ValueError('coarse_stride must be a positive integer')
     seed_ep=plan_episode(ep,seed_plan,require_current=True)
     with load_archive(seed_ep.plan_h5) as a: template={key:a[key] for key in a.files}
+    finger_ep=plan_episode(ep,fingers_from_plan,require_current=True) if fingers_from_plan else None
+    finger_prior=None
+    if finger_ep:
+        with load_archive(finger_ep.plan_h5) as a:
+            if str(a['gripper_model'])!='shadow_hand_right' or not np.array_equal(a['timestamps'],template['timestamps']):
+                raise ValueError('finger source must be a Shadow plan with identical timestamps')
+            finger_prior=(json.loads(str(a['gripper_command_names_json'])),np.asarray(a['gripper_command'],float))
     with np.load(ep.cln_npz,allow_pickle=False) as a:
         if str(a['coordinate_frame'])!='hocap_tag_1': raise ValueError('this experiment expects the HO-Cap world')
         p=np.asarray(a['hand_fit_positions'],float);r=np.asarray(a['hand_fit_rotations'],float)
@@ -151,24 +198,40 @@ def retarget_shadow_episode(ep: Episode, *, seed_plan='ur10-shadow-seed', plan_i
     hand_track=load_fitted_hand_joints(ep)
     if not np.array_equal(hand_track.timestamps_us,timestamps):raise ValueError('named hand joint timestamps differ')
     urdf,inputs=_assembly()
+    assembly=ET.parse(urdf).getroot()
+    origin=assembly.find("joint[@name='viki_tool_to_shadow_forearm']/origin")
+    mount_xyz=np.fromstring(origin.get('xyz'),sep=' ')
+    mount_rpy=np.rad2deg(np.fromstring(origin.get('rpy'),sep=' '))
     options=BatchOptions(max_iterations=60,collision_enabled=True,qp_tolerance=1e-7,
         collision_buffer_m=.001,floor_buffer_m=.001)
     with recording(ep,'retarget',config={'robot':'ur10','tool':'shadow_hand_right','seed_plan':seed_plan,
-        'hand_source':'seven-camera fitted hand','adapter_translation_m':[0,0,.055],'adapter_radius_m':.03,
+        'hand_source':'seven-camera fitted hand','adapter_translation_m':mount_xyz.tolist(),
+        'adapter_rpy_deg':mount_rpy.tolist(),'mount_source':'Shadow vendor UR10 assembly, transferred through wrist_3_link',
+        'wrist_policy':'vendor WRJ1/WRJ2 actuated with a soft neutral prior and URDF limits',
+        'assembly_profile':'shadow_vendor_ur10_full_wrist_v1',
+        'fingers_from_plan':fingers_from_plan,
+        'initialization':'checked_home' if start_from_home else 'checked_seed_blends',
         'weights':asdict(BatchWeights(posture=.001)),'solver':asdict(options),'warm_start_run_id':resume_run_id,'coarse_stride':coarse_stride,
         'collision_min_distance_m':.005,'collision_sweep_workers':8,
-        'finger_mapping':'capsule 20 angles as soft joint prior; THJ3 and LFJ5 neutral; all moving joints constrained'},inputs=[ep.cln_npz,seed_ep.plan_h5,*inputs]) as run:
+        'finger_mapping':'archived finger commands held fixed' if finger_ep else 'capsule 20 angles as soft joint prior; THJ3 and LFJ5 neutral; all moving joints constrained'},
+        inputs=[ep.cln_npz,seed_ep.plan_h5,*([finger_ep.plan_h5] if finger_ep else []),*inputs]) as run:
         run.ep=replace(ep,plan_run_dir=run.directory)
         run.value['plan_id']=plan_id;run.add_dependency('retarget',seed_ep.plan_run_dir.name)
         model=pin.buildModelFromUrdf(str(urdf))
         robot=SimpleNamespace(model=model,collision_model=pin.buildGeomFromUrdf(model,str(urdf),pin.GeometryType.COLLISION),
                               visual_model=pin.buildGeomFromUrdf(model,str(urdf),pin.GeometryType.VISUAL))
         commands,names,clipped=shadow_commands(hand_track.joint_angles,model,source_joint_names=hand_track.joint_names)
+        if finger_prior:
+            order,values=finger_prior
+            if set(order)!=set(names) or values.shape!=(len(template['timestamps']),len(names)) or not np.isfinite(values).all():
+                raise ValueError('invalid archived Shadow finger commands')
+            commands={n:values[:,order.index(n)].copy() for n in names}
+            run.add_dependency('retarget',finger_ep.plan_run_dir.name)
         run.value["hand_joint_layout"]={**hand_track.provenance,"joint_names":list(hand_track.joint_names)}
         run.save()
         rc=normalize_robot('ur10')
         neutral_names={'rh_THJ3','rh_LFJ5'}
-        finger_names=[n for n in names if n not in neutral_names]
+        finger_names=[] if finger_ep else [n for n in names if n not in neutral_names]
         active_names=tuple(rc.joint_names)+tuple(finger_names)
         limits=list(rc.position_limits)
         for n in finger_names:
@@ -176,8 +239,9 @@ def retarget_shadow_episode(ep: Episode, *, seed_plan='ur10-shadow-seed', plan_i
             limits.append((float(model.lowerPositionLimit[index]),float(model.upperPositionLimit[index])))
         reference=np.column_stack([np.asarray(template['q']),*[commands[n] for n in finger_names]])
         home=np.r_[np.asarray(rc.home_q),np.zeros(len(finger_names))]
+        passive_names=set(names) if finger_ep else neutral_names
         kin=PinocchioKinematics(robot,'rh_palm',actuated_joint_names=active_names,actuated_position_limits=limits,
-            reference_q=home,passive_joint_positions={n:commands[n] for n in neutral_names},gripper_prefix='rh_',
+            reference_q=home,passive_joint_positions={n:commands[n] for n in passive_names},gripper_prefix='rh_',
             floor_normal=(0,0,1),floor_offset_m=0.,collision_pairs=8,collision_min_distance_m=.005)
         from .parallel import ParallelCollisionKinematics
         kin=ParallelCollisionKinematics(kin,workers=8)
@@ -205,7 +269,8 @@ def retarget_shadow_episode(ep: Episode, *, seed_plan='ur10-shadow-seed', plan_i
         # An arm seed belongs to another tool. Start from the closest tested
         # blend with the complete assembly's safe home, never by relaxing a
         # collision/floor/velocity constraint or changing the human prior.
-        for fraction in ((1.,.999,.99,.95,.9,.75,.5,.25,.125,0.) if resume_run_id else (1.,.75,.5,.25,.125,0.)):
+        fractions=(0.,) if start_from_home and not resume_run_id else ((1.,.999,.99,.95,.9,.75,.5,.25,.125,0.) if resume_run_id else (1.,.75,.5,.25,.125,0.))
+        for fraction in fractions:
             candidate=home[None]+fraction*(initial-home[None])
             check=trajectory_constraint_margins(kin.base,candidate,dt,workers=8)
             initial_checks.append({'fraction':fraction,'margins':{k:float(v) if np.isfinite(v) else None for k,v in check.items()}})
@@ -223,7 +288,8 @@ def retarget_shadow_episode(ep: Episode, *, seed_plan='ur10-shadow-seed', plan_i
                 def __getattr__(self,name):return getattr(kin.base,name)
                 def set_frame(self,index):kin.base.set_frame(int(indices[index]))
             coarse_options=replace(options,max_iterations=60)
-            coarse=solve_trajectory(Keyframes(),target_p[indices],rr[indices],
+            coarse_kin=ParallelCollisionKinematics(Keyframes(),workers=8)
+            coarse=solve_trajectory(coarse_kin,target_p[indices],rr[indices],
                 confidence[indices],
                 float(np.min(np.diff(timestamps[indices])))/1e6,BatchWeights(posture=.001),coarse_options,
                 initial_q=initial[indices],reference_trajectory=reference[indices],
@@ -266,11 +332,12 @@ def retarget_shadow_episode(ep: Episode, *, seed_plan='ur10-shadow-seed', plan_i
                  'initial_feasibility_checks':initial_checks,'initial_blend_fraction':fraction,
                  'warm_start_adjustment_max_rad':float(np.max(np.abs(initial-reference))),
                  'velocity_projection_adjustment_max_rad':velocity_projection_adjustment,
-                 'finger_joint_tracking_rmse_rad':float(np.sqrt(np.mean((result.q[:,6:]-reference[:,6:])**2))),
-                 'finger_policy':'joint-angle prior plus joint/velocity/floor/self-collision constrained solve; THJ3/LFJ5 neutral',
-                 'finger_clipped_samples':clipped,'collision_sweep_workers':8,'self_collision_policy':'nonadjacent URDF pairs excluding nominal contacts; no physical finger-contact certificate','finger_commands':len(names),'frames':len(timestamps),
+                 'finger_joint_tracking_rmse_rad':0. if finger_ep else float(np.sqrt(np.mean((result.q[:,6:]-reference[:,6:])**2))),
+                 'finger_policy':'preserved archived commands; full geometry checked during arm solve' if finger_ep else 'joint-angle prior plus joint/velocity/floor/self-collision constrained solve; THJ3/LFJ5 neutral',
+                 'fingers_from_plan':finger_ep.plan_run_dir.name if finger_ep else None,
+                 'finger_clipped_samples':clipped,'collision_sweep_workers':8,'self_collision_policy':'nonadjacent URDF pairs excluding nominal contacts; no physical finger-contact certificate','finger_commands':len([n for n in names if not n.startswith('rh_WRJ')]),'hand_commands':len(names),'frames':len(timestamps),
                  'grasp_success':'unverified','hardware_ready':False,'object_collision_checked':False,
-                 'adapter':'assumed 55 mm fixed wrist mount; no physical calibration',
+                 'adapter':'vendor UR10 forearm mount; full articulated wrist; no rig-specific calibration',
                  'neutral_coordinates':['rh_THJ3','rh_LFJ5']}
         placements=[];points=[]
         for i,q in enumerate(result.q):
@@ -283,7 +350,7 @@ def retarget_shadow_episode(ep: Episode, *, seed_plan='ur10-shadow-seed', plan_i
         plan={**template,'gripper_model':'shadow_hand_right','gripper_description':str(urdf),
             'ee_frame':'rh_palm','gripper_tcp_frame':'rh_palm','gripper_drive_joint':'',
             'gripper_command_names_json':json.dumps(names),'gripper_command':np.stack([commands[n] for n in names],axis=1).astype(np.float32),
-            'adapter_translation_m':np.array([0,0,.055]),'adapter_radius_m':.03,'adapter_rpy_deg':np.zeros(3),'adapter_kind':'cylinder','q':arm_q.astype(np.float32),'q_approach':np.empty((0,6),np.float32),
+            'adapter_translation_m':mount_xyz,'adapter_radius_m':0.,'adapter_rpy_deg':mount_rpy,'adapter_kind':'vendor_fixed','q':arm_q.astype(np.float32),'q_approach':np.empty((0,6),np.float32),
             'joint_velocity':np.gradient(arm_q,dt,axis=0).astype(np.float32),
             'joint_acceleration':np.gradient(np.gradient(arm_q,dt,axis=0),dt,axis=0).astype(np.float32),
             'target_position_calibration':p.astype(np.float32),'target_rotation_calibration':target_r.astype(np.float32),

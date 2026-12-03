@@ -4,6 +4,40 @@ import pytest
 from viki.retarget.shadow import shadow_commands
 
 
+def test_vendor_mount_transfers_frames_and_retains_complete_articulated_wrist():
+    import xml.etree.ElementTree as ET
+    from viki.retarget.shadow import _attach_vendor_shadow, _fixed_link_transform
+    arm = ET.fromstring('''<robot><link name="wrist_3_link"/><link name="tool0"/>
+      <joint name="tool" type="fixed"><parent link="wrist_3_link"/><child link="tool0"/>
+      <origin xyz="0 0 0" rpy="0 0 1.5707963267948966"/></joint></robot>''')
+    reference = ET.fromstring('''<robot>
+      <joint name="flange" type="fixed"><parent link="ra_wrist_3_link"/><child link="ra_flange"/>
+      <origin xyz="0 0 0" rpy="0 -1.5707963267948966 1.5707963267948966"/></joint>
+      <joint name="mount" type="fixed"><parent link="ra_flange"/><child link="rh_forearm"/>
+      <origin xyz="0.012 0 0" rpy="1.5707963267948966 0 1.5707963267948966"/></joint></robot>''')
+    shadow = ET.fromstring('''<robot><link name="world"/><link name="rh_forearm"/>
+      <link name="rh_wrist"/><link name="rh_palm"/>
+      <joint name="rh_world_joint" type="fixed"><parent link="world"/><child link="rh_forearm"/></joint>
+      <joint name="rh_WRJ2" type="revolute"><parent link="rh_forearm"/><child link="rh_wrist"/>
+      <origin xyz="0 -0.010 0.21301"/><axis xyz="0 1 0"/><limit lower="-1" upper="1"/></joint>
+      <joint name="rh_WRJ1" type="revolute"><parent link="rh_wrist"/><child link="rh_palm"/>
+      <origin xyz="0 0 0.034"/><axis xyz="1 0 0"/><limit lower="-1" upper="1"/></joint></robot>''')
+    _attach_vendor_shadow(arm, shadow, reference)
+    actual = _fixed_link_transform(arm, 'wrist_3_link', 'rh_forearm')
+    expected = _fixed_link_transform(reference, 'ra_wrist_3_link', 'rh_forearm')
+    np.testing.assert_allclose(actual, expected, atol=1e-12)
+    np.testing.assert_allclose(actual[:3, :3], np.diag([-1., -1., 1.]), atol=1e-12)
+    np.testing.assert_allclose(actual[:3, 3], [0, 0, .012], atol=1e-12)
+    with pytest.raises(ValueError,match='moving joint'):
+        _fixed_link_transform(arm,'wrist_3_link','rh_palm')
+    assert arm.find("link[@name='rh_forearm']") is not None
+    assert arm.find("link[@name='rh_wrist']") is not None
+    assert arm.find("joint[@name='rh_WRJ1']").get('type') == 'revolute'
+    assert arm.find("joint[@name='rh_WRJ2']").get('type') == 'revolute'
+    assert arm.find("joint[@name='rh_WRJ1']/limit") is not None
+    assert arm.find("joint[@name='viki_flange_to_shadow_palm']") is None
+
+
 def test_shadow_mapping_keeps_all_fingers_and_records_limit_clipping():
     names=['universe']+[f'rh_{f}J{j}' for f in ('FF','MF','RF','LF') for j in (4,3,2,1)]+[f'rh_THJ{j}' for j in (5,4,3,2,1)]+['rh_LFJ5']
     model=SimpleNamespace(names=names,idx_qs=list(range(len(names))),getJointId=names.index,
@@ -18,6 +52,17 @@ def test_shadow_mapping_keeps_all_fingers_and_records_limit_clipping():
     assert not commands['rh_THJ3'].any() and not commands['rh_LFJ5'].any()
     with pytest.raises(ValueError,match='finite'):
         shadow_commands(np.full((1,20),np.nan),model,source_joint_names=source_names)
+
+
+def test_complete_shadow_mapping_retains_two_explicit_wrist_coordinates():
+    fingers=[f'rh_{f}J{j}' for f in ('FF','MF','RF','LF') for j in (4,3,2,1)]+[f'rh_THJ{j}' for j in (5,4,3,2,1)]+['rh_LFJ5']
+    names=['universe','rh_WRJ2','rh_WRJ1',*fingers]
+    model=SimpleNamespace(names=names,idx_qs=list(range(len(names))),getJointId=names.index,
+        lowerPositionLimit=np.full(len(names),-.5),upperPositionLimit=np.full(len(names),.5))
+    source=["thumb_abd","thumb_cmc","thumb_mcp","thumb_ip"]+[f"{f}_{a}" for f in ("index","middle","ring","pinky") for a in ("abd","mcp","pip","dip")]
+    commands,order,_=shadow_commands(np.zeros((2,20)),model,source_joint_names=source)
+    assert len(order)==24
+    assert not commands['rh_WRJ1'].any() and not commands['rh_WRJ2'].any()
 
 
 def test_shadow_velocity_warm_start_is_feasible_and_preserves_original_prior():

@@ -734,6 +734,7 @@ def solve_trajectory(
     achieved_r = np.empty((n_frames, 3, 3), dtype=np.float64)
     errors = np.empty((n_frames, 6), dtype=np.float64)
 
+    collision_reserves=np.full(n_frames,options.collision_buffer_m)
     for iteration in range(options.max_iterations):
         if report is not None:
             report(stage="retarget_linearize", frame=iteration + 1, total=options.max_iterations)
@@ -807,7 +808,14 @@ def solve_trajectory(
                     left = sparse.csr_matrix((len(margin), t * nq))
                     right = sparse.csr_matrix((len(margin), (n_frames - t - 1) * nq))
                     rows.append(sparse.hstack((left, -sparse.csr_matrix(jac), right)))
-                    bounds.append(margin-options.collision_buffer_m)
+                    # The physical minimum is already subtracted in margin.
+                    # An optional optimization reserve cannot turn an already
+                    # feasible narrow clearance into an infeasible QP. Keep
+                    # its current reserve until more clearance is available;
+                    # exact line-search checks still enforce the physical gap.
+                    if iteration==0:
+                        collision_reserves[t]=min(options.collision_buffer_m,max(float(np.min(margin)),0.))
+                    bounds.append(margin-collision_reserves[t])
             if rows:
                 collision_rows_present = True
                 g_parts.append(sparse.vstack(rows, format="csr"))
@@ -1726,6 +1734,7 @@ class PinocchioKinematics:
                 "placement": np.asarray(g.placement.homogeneous, dtype=float).tolist(),
                 "scale": [float(x) for x in np.asarray(g.meshScale).reshape(-1)[:3]],
                 "color": [float(x) for x in np.asarray(g.meshColor).reshape(-1)[:4]],
+                "override_material": bool(getattr(g,"overrideMaterial",False)),
             }
             mesh_path = str(getattr(g, "meshPath", "") or "")
             if mesh_path and os.path.isfile(mesh_path):

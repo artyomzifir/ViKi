@@ -477,6 +477,18 @@ def test_collision_optimization_buffer_tightens_the_original_clearance():
     assert result.q[0,0]<=np.sqrt(.24)+1e-5
 
 
+def test_optional_buffer_does_not_make_a_physically_feasible_narrow_gap_infeasible():
+    class NarrowGap(LinearXY):
+        def collision_margins(self,q):return np.array([.00025-q[1],.00025+q[1]])
+        def collision_linearization(self,q):
+            return self.collision_margins(q),np.array([[0.,-1.],[0.,1.]])
+    result=solve_trajectory(NarrowGap(),np.array([[.3,0,0]]),np.eye(3)[None],np.ones(1),.1,
+        BatchWeights(orientation=0,velocity=0,acceleration=0,posture=0),
+        BatchOptions(max_iterations=20,qp_tolerance=1e-8,collision_buffer_m=.001))
+    np.testing.assert_allclose(result.q[0],[.3,0],atol=1e-4)
+    assert result.min_collision_margin>=.000249
+
+
 def test_rejected_large_proposal_is_stalled_not_converged(monkeypatch):
     # Simulate a bad local QP direction: every positive step increases the
     # exact target loss. Backtracking to zero must not certify convergence.
