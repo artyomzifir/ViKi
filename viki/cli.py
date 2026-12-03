@@ -552,7 +552,7 @@ def _cmd_scene_recipe(a):
     from viki.synthesis import save_scene_recipe
     cameras = json.loads(Path(a.cameras_json).read_text()) if a.cameras_json else None
     print(json.dumps(save_scene_recipe(_episode(a.episode), a.reconstruction,
-                     cameras=cameras, exposure_ev=a.exposure_ev,plan_id=a.plan,object_run_id=a.object_run,semantic_objects=not a.keep_static_objects,person_backend=a.person_backend,seed_max_points=a.seed_max_points,seed_every=a.seed_every), indent=2))
+                     cameras=cameras, exposure_ev=a.exposure_ev,plan_id=a.plan,object_run_id=a.object_run), indent=2))
 
 
 def _cmd_scene_evaluate(a):
@@ -580,7 +580,8 @@ def _cmd_scene_clean(a):
     from viki.reconstruction import clean_scene_inputs
     cfg = SceneCleaningConfig(person_threshold=a.person_threshold,motion_depth_m=a.motion_depth_m,
                                dilate_px=a.dilate_px,generated_rgb_weight=a.generated_rgb_weight,inpaint_backend=a.inpaint_backend,
-                               object_run_id=a.object_run)
+                               object_run_id=a.object_run,semantic_objects=not a.keep_static_objects,
+                               person_backend=a.person_backend,seed_max_points=a.seed_max_points,seed_every=a.seed_every)
     ep = _episode(a.episode)
     if a.enqueue:
         from viki.synthesis import SceneJobStore
