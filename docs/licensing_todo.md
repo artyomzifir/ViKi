@@ -58,6 +58,7 @@ versions that were reviewed.
 |---|---|---|---|
 | Frontend | Three.js r180 and OrbitControls | MIT | Runtime, vendored |
 | Frontend | Spark 2.4.0 | MIT | Runtime, vendored with notice and source hash |
+| Synthesis | NVIDIA Warp 1.10.1 | Apache-2.0 ([upstream license](https://github.com/NVIDIA/warp/blob/v1.10.1/LICENSE.md)) | Optional CUDA mesh ray tracing in the scene image; runtime CUDA libraries retain their separate terms |
 | Retarget | OSQP | Apache-2.0 | Selected QP backend |
 | Retarget | qpsolvers | LGPL-3.0 | Runtime wrapper around OSQP |
 | Retarget | quadprog | GPL-2.0-or-later | Installed, apparently unused |

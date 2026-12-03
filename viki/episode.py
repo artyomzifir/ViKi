@@ -64,6 +64,7 @@ _STAGES = (
     "reconstruction",
     "scene_clean",
     "scene_surface",
+    "scene_background",
     "scene_train",
     "scene_eval",
     "scene_objects",

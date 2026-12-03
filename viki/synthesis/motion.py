@@ -16,6 +16,11 @@ def scene_plan_motion(ep: Episode, reconstruction_run_id: str, plan_id: str) -> 
     scene = json.loads(source.read_text())
     if not scene["metrics"].get("trained_gaussians"):
         raise ValueError("robot composition requires a trained scene asset")
+    return load_plan_motion(ep, plan_id, scene["coordinate_frame"])
+
+
+def load_plan_motion(ep: Episode, plan_id: str, coordinate_frame: str) -> ScenePlanMotion:
+    """Read a calibrated archived plan for both photographic and GS scenes."""
     selected = plan_episode(ep,plan_id,require_current=True)
     if selected.plan_run_dir is None:
         raise ValueError("scene composition requires a versioned named plan")
@@ -29,8 +34,8 @@ def scene_plan_motion(ep: Episode, reconstruction_run_id: str, plan_id: str) -> 
             raise ValueError("plan lacks archived robot visuals or timing; rerun retarget")
         world = str(plan["coordinate_frame"])
         T_scene_plan = np.eye(4)
-        if world != scene["coordinate_frame"]:
-            if world == "calibration_base" and scene["coordinate_frame"] == "rig" and "T_calibration_rig" in plan:
+        if world != coordinate_frame:
+            if world == "calibration_base" and coordinate_frame == "rig" and "T_calibration_rig" in plan:
                 anchor = np.asarray(plan["T_calibration_rig"],float)
                 if (anchor.shape != (4,4) or not np.isfinite(anchor).all()
                         or not np.allclose(anchor[3],[0,0,0,1])
@@ -39,7 +44,7 @@ def scene_plan_motion(ep: Episode, reconstruction_run_id: str, plan_id: str) -> 
                     raise ValueError("invalid archived rig-to-calibration alignment")
                 T_scene_plan = np.linalg.inv(anchor)
             else:
-                raise ValueError(f"plan world {world!r} differs from scene world {scene['coordinate_frame']!r}; alignment is required")
+                raise ValueError(f"plan world {world!r} differs from scene world {coordinate_frame!r}; alignment is required")
         q = np.asarray(plan["q"])
         stamps = np.asarray(plan["timestamps"])
         poses = np.asarray(plan["robot_joint_placements_calibration"])
@@ -74,7 +79,7 @@ def scene_plan_motion(ep: Episode, reconstruction_run_id: str, plan_id: str) -> 
                     or not np.allclose(local[3],[0,0,0,1]) or scale.shape != (3,)
                     or not np.isfinite(scale).all() or (scale==0).any()):
                 raise ValueError("invalid robot visual placement or scale")
-        return ScenePlanMotion(run_id,scene["coordinate_frame"],str(plan["robot_key"]),str(plan["gripper_model"]),fps,
+        return ScenePlanMotion(run_id,coordinate_frame,str(plan["robot_key"]),str(plan["gripper_model"]),fps,
                                stamps.tolist(),q.tolist(),commands.tolist(),poses.tolist(),visuals,world,T_scene_plan.tolist(),
                                json.loads(str(plan["metrics_json"])) if "metrics_json" in plan else {},
                                str(plan["solver_status"]) if "solver_status" in plan else "unknown")

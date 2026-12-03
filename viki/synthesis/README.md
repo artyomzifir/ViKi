@@ -1,11 +1,91 @@
 # Scene preparation and synthesis
 
 Durable preparation/cleaning/training jobs, immutable camera/exposure recipes
-and archived robot motion previews. Final RGB/action synthesis is pending;
-drafts retain `synthesis_ready=false`.
+and archived robot motion previews. Validated dataset synthesis is pending;
+drafts retain `synthesis_ready=false`. The fixed-camera experiment below exports
+RGB videos and preserves the action clock without asserting a successful grasp.
 
 Public API: `SceneJobStore`, `save_scene_recipe`, `list_scene_recipes`,
 `scene_plan_motion`.
+
+## Fixed-camera photographic composition
+
+`restore_camera_background`, `load_plan_motion`, `render_camera_robot`, `render_camera_objects` and
+`compose_camera_video` also support a photographed background without a trained
+GS. This path requires one exact captured camera: it does not support a moved
+camera or scene relighting. Complete object meshes may provide surfaces hidden
+in the recording.
+
+```bash
+docker compose run --rm scene-gpu scene-background <episode> --layers <layers_dir> --backend migan
+docker compose run --rm scene-gpu scene-render-robot <episode> --layers <layers_dir> --plan <plan>
+docker compose run --rm scene-gpu scene-render-objects <episode> --layers <layers_dir> --assets-json <assets.json>
+docker compose run --rm scene-gpu scene-compose <episode> --layers <layers_dir> --robot-run <run> --object-run <mesh_run> --backgrounds-json <mapping.json>
+```
+
+`layers_dir` contains `layers.json` (camera ID, camera calibration, named world,
+frame count and integer timestamps), `plate.png`, `holes.png`, and per-frame
+`masks/000000.npz` with `ids` and boolean `masks`. The current experiment schema
+uses IDs 1–4 for props and 5 for the person. The preparation script and prompt
+files are retained in the linked experiment report; this is not yet a general
+mask authoring UI. Restoration preserves observed pixels outside `holes.png`
+exactly. `--initial-background-run` plus `--edit-mask` performs a versioned local
+refinement; its mask must stay inside the original edit region.
+
+`scene_background` runs save `background.png`, model revisions/hashes, inference
+time and calibration. Robot renders save CAD-derived linear premultiplied RGBA,
+camera depth and approximate shadows per frame, plus `commands.npz`. The latter
+contains the archived robot q, continuous hand commands and their exact clock.
+There is no new IK solve. Camera/world/time mismatches and stale runs are rejected.
+
+Composition compares LaMa, MI-GAN and FLUX Klein with the same textured object
+meshes and robot motion. Object assets declare `mesh_root`, an `objects` list of
+`{id, mesh, T_track_mesh?}`, `tracks` and explicit `pose_provenance`. The NPZ track
+contains `poses_world`, `valid`, `object_ids`, `timestamps_us` and `world_frame`.
+UV textures and full triangle geometry determine visibility and camera depth;
+optional tabletop shadows use a bounded world z=0 proxy. The supplied object
+track is not reestimated by this renderer. Assets, clocks, camera calibration
+and named worlds are validated and hashed. The old sprite prototype was
+rejected and is not the current composition path.
+
+All H.264 outputs must have every source frame before their run completes.
+Reports and videos retain the archived plan's tracking error, with
+`grasp_success=unverified` and `synthesis_ready=false`. Results and limitations:
+[fixed-camera comparison](../../docs/2026-12-02-fixed-camera-removal-composition.md).
+
+The eight-camera regression demonstration uses `scripts/prepare_rig_stack.py`,
+`scripts/refine_rig_backgrounds.py` and `scripts/render_verified_rig_stack.py`.
+Its optional `CudaRigRenderer` uses NVIDIA Warp 1.10.1 (Apache-2.0) with an
+explicit CUDA device and no CPU rendering fallback. CAD parsing runs on the
+host; mesh transforms, ray visibility, UV sampling and lighting run on CUDA.
+One shared BVH resolves robot/object occlusion before 2x supersampling. Reliable
+measured background depth can hide inserted geometry; unknown depth stays
+unknown. The tabletop shadow receiver remains an approximate bounded plane.
+All eight MP4 files and the 4x2 stack preserve and verify integer action PTS.
+The reserved camera supplies RGB for this photographic demo, so this output is
+not an independent held-out reconstruction evaluation. It uses the checked
+190-frame control, supplied object poses, and retains `synthesis_ready=false`.
+
+The full-episode extension is separate from that checked prefix:
+
+```bash
+python3 scripts/retarget_full_shadow_control.py
+python3 scripts/prepare_full_rig_stack.py
+python3 scripts/render_verified_rig_stack.py --control data/full_shadow_20261203/control --out data/rig_stack_full_20261203 --comparison-camera 108222250342
+```
+
+Run these inside the CUDA scene container. The extension retains the same
+assembly/base, direction-based anatomical finger fit, 1-mm self-clearance,
+framewise constrained IK weights and per-segment speed retiming. The first
+190 commands and their action timestamps are checked bitwise. Later palm
+targets use the fitted hand with object-relative lift phases for each of the
+four props. Frozen object-specific finger/palm polishing residuals are not
+copied to differently shaped props. Whole-path checks cover every state and
+the saved segment speeds, including the prefix seam. This remains a kinematic
+demonstration with supplied object motion, without scene-object contact or
+physics validation. `prepare_full_rig_stack.py` reuses the exact reviewed
+background images, depth and calibrations and decodes all source RGB frames.
+`--comparison-camera` also exports original/robot side by side for that view.
 
 ```bash
 docker compose up -d scene-worker

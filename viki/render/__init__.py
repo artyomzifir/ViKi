@@ -16,4 +16,9 @@ __all__ = [
     "Undistorter",
     "mjpeg_chunk",
     "placeholder",
+    "composite_camera_layers",
+    "composite_mesh_layers",
+    "sample_uv_texture",
 ]
+
+from viki.render.composite import composite_camera_layers, composite_mesh_layers, sample_uv_texture

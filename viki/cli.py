@@ -627,6 +627,41 @@ def _cmd_scene_train(a):
     print(json.dumps(result,indent=2))
 
 
+def _cmd_scene_background(a):
+    import json
+    from viki.synthesis import restore_camera_background
+    result = restore_camera_background(_episode(a.episode), a.layers, a.backend,
+        initial_background_run=a.initial_background_run, edit_mask=a.edit_mask,
+        report=lambda **v: print(v, file=sys.stderr))
+    print(json.dumps(result, indent=2))
+
+
+def _cmd_scene_render_robot(a):
+    import json
+    from viki.synthesis import render_camera_robot
+    bounds = json.loads(Path(a.table_bounds_json).read_text()) if a.table_bounds_json else None
+    result = render_camera_robot(_episode(a.episode), a.layers, a.plan, frames=a.frames,
+        table_bounds=bounds, report=lambda **v: print(v, file=sys.stderr))
+    print(json.dumps(result, indent=2))
+
+
+def _cmd_scene_render_objects(a):
+    import json
+    from viki.synthesis import render_camera_objects
+    result=render_camera_objects(_episode(a.episode),a.layers,a.assets_json,frames=a.frames,
+        report=lambda **v:print(v,file=sys.stderr))
+    print(json.dumps(result,indent=2))
+
+
+def _cmd_scene_compose(a):
+    import json
+    from viki.synthesis import compose_camera_video
+    result = compose_camera_video(_episode(a.episode), a.layers, a.robot_run,
+        json.loads(Path(a.backgrounds_json).read_text()), object_run_id=a.object_run,
+        report=lambda **v: print(v, file=sys.stderr))
+    print(json.dumps(result, indent=2))
+
+
 def _build_parser() -> argparse.ArgumentParser:
     from viki.perception.profiles import (
         CLEAN_LANDMARKS_V1,
@@ -1089,6 +1124,37 @@ def _build_parser() -> argparse.ArgumentParser:
     train.add_argument("--resume-run")
     train.add_argument("--enqueue",action="store_true")
     train.set_defaults(func=_cmd_scene_train)
+
+    background = sub.add_parser('scene-background', help='restore one photographic background for a calibrated fixed camera')
+    background.add_argument('episode')
+    background.add_argument('--layers', type=Path, required=True, help='directory with layers.json, plate.png and holes.png')
+    background.add_argument('--backend', choices=['lama', 'migan', 'flux_klein'], required=True)
+    background.add_argument('--initial-background-run', help='start a refinement from this completed background')
+    background.add_argument('--edit-mask', type=Path, help='optional refinement mask inside original holes')
+    background.set_defaults(func=_cmd_scene_background)
+
+    robot_render = sub.add_parser('scene-render-robot', help='render calibrated layers from an archived robot plan')
+    robot_render.add_argument('episode')
+    robot_render.add_argument('--layers', type=Path, required=True)
+    robot_render.add_argument('--plan', required=True, help='named plan or exact retarget run')
+    robot_render.add_argument('--frames', type=int, nargs='+', help='preview indices; defaults to full episode')
+    robot_render.add_argument('--table-bounds-json', help='optional [[xmin,ymin],[xmax,ymax]] on world z=0 for proxy shadows')
+    robot_render.set_defaults(func=_cmd_scene_render_robot)
+
+    object_render=sub.add_parser('scene-render-objects',help='render supplied textured object meshes and explicit SE(3) tracks')
+    object_render.add_argument('episode')
+    object_render.add_argument('--layers',type=Path,required=True)
+    object_render.add_argument('--assets-json',type=Path,required=True)
+    object_render.add_argument('--frames',type=int,nargs='+')
+    object_render.set_defaults(func=_cmd_scene_render_objects)
+
+    compose = sub.add_parser('scene-compose', help='encode aligned local-restoration and object-substitution comparisons')
+    compose.add_argument('episode')
+    compose.add_argument('--layers', type=Path, required=True)
+    compose.add_argument('--robot-run', required=True)
+    compose.add_argument('--backgrounds-json', required=True, help='mapping of lama, migan and flux_klein to scene_background run IDs')
+    compose.add_argument('--object-run', required=True, help='completed textured object mesh render')
+    compose.set_defaults(func=_cmd_scene_compose)
 
     return p
 

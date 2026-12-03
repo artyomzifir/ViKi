@@ -3,4 +3,12 @@ from viki.synthesis.jobs import SceneJobStore
 from viki.synthesis.recipes import save_scene_recipe, list_scene_recipes
 from viki.synthesis.motion import scene_plan_motion
 
-__all__ = ["SceneJobStore", "save_scene_recipe", "list_scene_recipes", "scene_plan_motion"]
+__all__ = ["SceneJobStore", "save_scene_recipe", "list_scene_recipes", "scene_plan_motion", "load_plan_motion", "restore_camera_background", "render_camera_robot", "render_camera_objects", "compose_camera_video"]
+
+from viki.synthesis.background import restore_camera_background
+
+from viki.synthesis.motion import load_plan_motion
+from viki.synthesis.robot_layers import render_camera_robot
+
+from viki.synthesis.composite import compose_camera_video
+from viki.synthesis.object_layers import render_camera_objects

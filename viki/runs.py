@@ -32,7 +32,9 @@ _PACKAGES = ("numpy", "scipy", "h5py", "pin", "pin-pink", "qpsolvers", "osqp",
              "gsplat", "torchvision", "plyfile",
              "mediapipe", "onnxruntime", "onnxruntime-gpu", "torch", "sam2",
              "opencv-python-headless", "robot_descriptions", "rtmlib", "pyrealsense2",
-             "threadpoolctl", "xacrodoc", "trimesh", "pycollada")
+             "threadpoolctl", "xacrodoc", "trimesh", "pycollada", "open3d-cpu",
+             "imageio-ffmpeg", "diffusers", "transformers", "accelerate", "peft",
+             "huggingface-hub", "safetensors")
 
 
 def json_value(value: Any) -> Any:
