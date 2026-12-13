@@ -116,18 +116,95 @@ def _object_assets(path: Path):
 
 
 def _mesh_hashes(robot_visuals, object_declarations, object_root):
-    """Parse every mesh through the public CAD loader and hash each input."""
-    _, robot_inputs = load_visual_geometry(
-        robot_visuals, models_dir=str(WORKSPACE_ROOT / "models")
-    )
+    """Pin every mesh, material and texture input through the pure resolver."""
+    from viki.synthesis.meshes import collect_visual_inputs
+    robot_inputs = collect_visual_inputs(
+        robot_visuals, models_dir=str(WORKSPACE_ROOT / "models"))
     visuals = [
         {"parent_joint": index, "mesh_path": item["mesh"],
          "placement": item["T_track_mesh"], "scale": [1, 1, 1]}
         for index, item in enumerate(object_declarations)
     ]
-    _, object_inputs = load_visual_geometry(visuals, mesh_root=str(object_root))
+    object_inputs = collect_visual_inputs(visuals, mesh_root=str(object_root))
     paths = sorted({Path(path).resolve() for path in [*robot_inputs, *object_inputs]})
     return paths, {str(path): file_hash(path) for path in paths}
+
+
+def photographic_recipe_inputs(ep: Episode, config: PhotographicRecipeConfig) -> dict:
+    """Resolve and pin every input of a photographic recipe without rendering.
+
+    Uses the same public helpers and checks as :func:`save_photographic_recipe`
+    but neither allocates a run nor parses CAD through Open3D, so it is safe on
+    a CPU web worker that has no Torch/Warp/Open3D.
+    """
+    if not isinstance(ep, Episode):
+        raise TypeError("ep must be an Episode")
+    if not isinstance(config, PhotographicRecipeConfig):
+        raise ValueError("config must be a PhotographicRecipeConfig")
+    selected = plan_episode(ep, config.plan_id, require_current=True)
+    if selected.plan_run_dir is None:
+        raise ValueError("photographic recipes require a versioned named plan")
+    plan_run_id = selected.plan_run_dir.name
+    if freshness(ep, "retarget", plan_run_id)["state"] != "current":
+        raise ValueError("selected plan is not current")
+
+    inputs, world = [], None
+    backgrounds = {}
+    for camera_id, run_id in config.backgrounds.items():
+        camera, metadata, directory = _background_values(ep, camera_id, run_id)
+        if world is None:
+            world = metadata["coordinate_frame"]
+        elif metadata["coordinate_frame"] != world:
+            raise ValueError(
+                f"background {camera_id} world {metadata['coordinate_frame']!r} "
+                f"differs from {world!r}"
+            )
+        if camera.id in backgrounds:
+            raise ValueError(f"duplicate camera ID {camera.id!r}")
+        backgrounds[camera_id] = {
+            "run_id": run_id,
+            "camera": camera,
+            "frames": metadata["frames"],
+            "pins": [
+                {"path": str(directory / name), "sha256": file_hash(directory / name)}
+                for name in ("background.json", "background.png",
+                             "background_depth.npz", "layers.json")
+            ],
+        }
+        inputs += backgrounds[camera_id]["pins"]
+
+    assets_path = Path(config.object_assets_path)
+    assets, object_root, tracks_path, object_ids, declarations = _object_assets(assets_path)
+    mesh_paths, mesh_hashes = _mesh_hashes(
+        _require_recipe_motion_visuals(ep, plan_run_id, world), declarations, object_root)
+    inputs += [{"path": str(assets_path), "sha256": file_hash(assets_path)},
+               {"path": str(tracks_path), "sha256": file_hash(tracks_path)}]
+    inputs += [{"path": str(path), "sha256": mesh_hashes[str(path)]} for path in mesh_paths]
+
+    return {
+        "plan": {"requested": config.plan_id, "run_id": plan_run_id},
+        "inputs": inputs,
+        "backgrounds": {key: value["run_id"] for key, value in backgrounds.items()},
+        "upstream": (
+            [{"stage": "retarget", "run_id": plan_run_id}]
+            + [{"stage": "scene_background", "run_id": run_id}
+               for run_id in config.backgrounds.values()]
+        ),
+        "object_ids": list(object_ids),
+        "world_frame": world,
+        "details": {
+            "background_frames": {key: value["frames"]
+                                 for key, value in backgrounds.items()},
+            "mesh_hashes": mesh_hashes,
+        },
+    }
+
+
+def _require_recipe_motion_visuals(ep: Episode, plan_run_id: str, world: str):
+    motion = load_plan_motion(ep, plan_run_id, world)
+    if motion.plan_run_id != plan_run_id:
+        raise ValueError("named plan does not resolve to the pinned run")
+    return motion.robot_visuals
 
 
 def save_photographic_recipe(ep: Episode, config: PhotographicRecipeConfig) -> dict:

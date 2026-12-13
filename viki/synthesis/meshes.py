@@ -12,6 +12,30 @@ from pathlib import Path
 import numpy as np
 
 
+def collect_visual_inputs(visuals, *, models_dir='models', mesh_root=None):
+    """Resolve the mesh files a visual list depends on, without parsing them.
+
+    Same root containment, existence and companion-file rules as
+    :func:`load_visual_geometry`, but no Open3D import and no geometry
+    allocation.  Used by preflight/recipe pinning on machines without Open3D.
+    """
+    inputs = set()
+    for visual in visuals:
+        if not visual.get('mesh_path'):
+            continue
+        root = Path(mesh_root).resolve() if mesh_root else (Path(models_dir) / 'robot_descriptions').resolve()
+        path = (root / visual['mesh_path']).resolve()
+        if not path.is_relative_to(root):
+            raise ValueError('robot mesh escapes model root')
+        if not path.is_file():
+            raise ValueError(f'missing robot mesh: {path}')
+        inputs.add(path)
+        inputs.update(path.parent.glob('*.mtl'))
+        inputs.update(item for item in path.parent.iterdir()
+                      if item.suffix.lower() in {'.png', '.jpg', '.jpeg'})
+    return tuple(sorted(inputs))
+
+
 def load_visual_geometry(visuals, *, models_dir='models', mesh_root=None, material_overrides=()):
     """Parse visuals into renderer geometry tuples plus the exact mesh inputs.
 

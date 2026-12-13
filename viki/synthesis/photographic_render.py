@@ -384,6 +384,52 @@ def _render(ep: Episode, recipe: dict, directory: Path, *, report=None,
                 **manifest}
 
 
+def photographic_render_inputs(ep: Episode, recipe_run_id: str) -> dict:
+    """Pin a recipe run's manifest outputs and backgrounds before rendering.
+
+    Reads the published recipe through :func:`load_photographic_recipe` and
+    hashes every archived file it names, so a rewritten recipe, motion archive,
+    asset manifest or background fails the request before a render is admitted.
+    """
+    from viki.runs import file_hash, manifest_path
+
+    recipe = load_photographic_recipe(ep, recipe_run_id)
+    directory = manifest_path(ep, "scene_prepare", recipe_run_id).parent
+    inputs, names = [], ["manifest.json", "recipe.json", "motion.npz",
+                         "robot_visuals.json", "object_motion.npz",
+                         "object_visuals.json", "cameras.json", "backgrounds.json"]
+    for name in names:
+        path = directory / name
+        if not path.is_file():
+            raise ValueError(f"recipe run {recipe_run_id} is missing {name}")
+        inputs.append({"path": str(path), "sha256": file_hash(path)})
+    for path in sorted((recipe.get("mesh_inputs") or {})):
+        inputs.append({"path": str(path), "sha256": file_hash(Path(path))})
+    upstream = [{"stage": "scene_prepare", "run_id": recipe_run_id}]
+    for camera_id, reference in sorted((recipe.get("backgrounds") or {}).get("run_ids", {}).items()):
+        background_dir = manifest_path(ep, "scene_background", reference).parent
+        for name in ("background.json", "background.png",
+                     "background_depth.npz", "layers.json"):
+            path = background_dir / name
+            if not path.is_file():
+                raise ValueError(
+                    f"background {camera_id}/{reference} is missing {name}")
+            inputs.append({"path": str(path), "sha256": file_hash(path)})
+        upstream.append({"stage": "scene_background", "run_id": reference})
+    if recipe.get("diagnostics"):
+        from viki.benchmark import diagnostic_input_paths
+        for path in diagnostic_input_paths(ep, recipe, directory):
+            inputs.append({"path": str(path), "sha256": file_hash(Path(path))})
+    return {
+        "inputs": inputs,
+        "upstream": upstream,
+        "details": {
+            "camera_ids": list((recipe.get("cameras") or {}).get("camera_ids", ())),
+            "plan_run_id": recipe.get("plan_run_id"),
+        },
+    }
+
+
 def render_photographic_recipe(ep: Episode, recipe_run_id: str, *, report=None,
                                keep_frames=False) -> dict:
     """Render every saved action state for every selected recipe camera.
