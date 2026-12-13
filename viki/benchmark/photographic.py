@@ -224,8 +224,9 @@ def write_diagnostic_frames(ep: Episode, recipe: dict, directory: Path,
     source reference is read through :class:`RecordedSceneReader` from whichever
     capture episode its declared ``source_rgb`` belongs to, and its hash, clock,
     resized intrinsics and world frame are checked against the pinned
-    background.  Reference and rendered pixels both pass the fixed
-    ``legacy_jpeg96`` benchmark profile before labels are drawn.
+    background.  Only the reference RGB passes the fixed ``legacy_jpeg96``
+    benchmark profile; rendered PNG tiles stay lossless.  Labels are drawn on
+    real working copies of both.
     """
     with np.load(directory / "motion.npz", allow_pickle=False) as motion:
         frames = np.asarray(motion["source_frame_indices"], dtype=np.int64)
@@ -273,7 +274,6 @@ def write_diagnostic_frames(ep: Episode, recipe: dict, directory: Path,
                 _validate_registration(
                     camera_id, frame, source.background, recipe, tile.shape[:2])
                 original = cv2.cvtColor(frame.rgb, cv2.COLOR_RGB2BGR)
-                tile = _legacy_jpeg96(tile)
                 original = _legacy_jpeg96(original)
                 _label_camera_frame(
                     camera_id, index, len(stamps), stamp, stamps[0],
@@ -311,6 +311,7 @@ def write_diagnostic_frames(ep: Episode, recipe: dict, directory: Path,
         },
         "labelled_diagnostics": True,
         "core_rgb_outputs_compressed": False,
+        "rendered_tile_lossless": True,
     }
     (root / "diagnostic_profile.json").write_text(json.dumps(profile, indent=2))
     return folders
