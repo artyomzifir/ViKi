@@ -15,6 +15,11 @@ from __future__ import annotations
 
 from viki.benchmark.hocap import ImportResult, import_sequence, render_report
 from viki.benchmark.evaluate import evaluate_episode
+from viki.benchmark.photographic import (
+    DIAGNOSTIC_PROFILE,
+    diagnostic_input_paths,
+    write_diagnostic_frames,
+)
 from viki.benchmark.fixture import (
     FixtureError,
     FixtureFileResult,
@@ -35,4 +40,7 @@ __all__ = [
     "load_fixture",
     "sha256_file",
     "verify_fixture",
+    "DIAGNOSTIC_PROFILE",
+    "diagnostic_input_paths",
+    "write_diagnostic_frames",
 ]
