@@ -10,8 +10,8 @@
       "render_status": "data/rig_stack_full_20261203/render_status.json",
       "control_protocol": "data/full_shadow_20261203/control/protocol.json",
       "control_report": "data/full_shadow_20261203/control/report.json",
-      "frozen_prefix_candidate": "data/full_shadow_20261203/control/candidate_before_clearance_refinement.npz",
-      "frozen_prefix_report": "data/full_shadow_20261203/control/report_before_clearance_refinement.json",
+      "frozen_prefix_candidate": "data/fixed_camera_removal_20261202/view108/regression_control_20261203_collision_aware/candidate.npz",
+      "frozen_prefix_report": "data/fixed_camera_removal_20261202/view108/regression_control_20261203_collision_aware/report.json",
       "clearance_refinement": "data/full_shadow_20261203/control/clearance_refinement.json",
       "prefix_sha256": "4a979ab92ffc2e51164369171f1722eae5e569ab6e65dde994537821b0e11085",
       "frozen_prefix_frames": 190,
@@ -313,6 +313,10 @@
     {
       "path": "data/rig_stack_full_20261203/046122250168/background_depth.npz",
       "sha256": "f4ce5f180a9947833ce4a58bbf3ff42a38b2f91591f2401e5f30124345b29e69"
+    },
+    {
+      "path": "data/fixed_camera_removal_20261202/view108/regression_control_20261203_collision_aware/report.json",
+      "sha256": "d24d1fd4ae46dc72afce965b0da32f53f069f57a8128d36c87a0c90e16ec9ae4"
     }
   ]
 }

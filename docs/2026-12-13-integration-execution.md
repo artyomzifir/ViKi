@@ -20,7 +20,7 @@ The overall plan is **not complete**; this ledger records one task only.
   prints a JSON report and exits nonzero when verification fails. It never
   modifies the manifest, artifacts, or any baseline.
 - **Pinned descriptor** `viki/benchmark/fixtures/shadow-control-20261203.json`
-  (54 entries), created only after every expected hash in
+  (55 entries), created only after every expected hash in
   `data/full_shadow_20261203/control/protocol.json` inputs and
   `data/rig_stack_full_20261203/render_status.json` outputs (and the rig
   manifest outputs) was re-computed and agreed. Existing acceptance
@@ -283,3 +283,15 @@ implicit context. `docker/README.md` now states that `trimesh==4.7.4` and
 `pyproject.toml` and the effective GPU environment, and missing packages in an
 older runtime snapshot do not redefine the intended dependencies. No snapshot
 was edited.
+
+### Fixture lineage correction (2026-12-13)
+
+The pinned descriptor's `metadata.lineage.frozen_prefix_candidate` and
+`frozen_prefix_report` now point at the actual frozen prefix under
+`data/fixed_camera_removal_20261202/view108/regression_control_20261203_collision_aware/`
+(`candidate.npz`, `report.json`). The candidate SHA-256 is
+`4a979ab92ffc2e51164369171f1722eae5e569ab6e65dde994537821b0e11085` and
+`report.json`'s `source_sha256` is
+`84a870d67441c9257fc995ed23b801e2bb5d84aec3160cb43e540ccdb4ec7fc7`; the report
+file entry was added to `files` only because it was missing. All other hashes
+are unchanged; no baseline or data was modified.
