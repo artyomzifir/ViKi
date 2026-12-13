@@ -16,11 +16,12 @@ from typing import Mapping, Sequence
 import numpy as np
 
 from viki.contracts import Episode
-from viki.runs import artifact, atomic_json, digest, recording
+from viki.runs import artifact, atomic_json, digest, freshness, load_run, manifest_path, recording
 from viki.perception.recorded import RecordedSceneReader
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _FORMATS = ("ids_masks", "person")
+CAMERA_MASKS_SCHEMA = "viki_camera_masks_v1"
 
 
 def _file_sha256(path: Path) -> str:
@@ -29,6 +30,72 @@ def _file_sha256(path: Path) -> str:
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             h.update(block)
     return h.hexdigest()
+
+
+def _canonical_digest(ids: np.ndarray, masks: np.ndarray) -> str:
+    """Hash the exact canonical arrays, independent of NPZ container bytes."""
+    ids = np.ascontiguousarray(ids, dtype=np.int64)
+    masks = np.ascontiguousarray(masks, dtype=np.bool_)
+    h = hashlib.sha256()
+    h.update(ids.tobytes())
+    h.update(masks.tobytes())
+    return h.hexdigest()
+
+
+def _write_mask_frame(directory: Path, index: int, ids, masks):
+    """Shared canonical writer for imported and tracked camera mask revisions."""
+    ids = np.asarray(ids, dtype=np.int64)
+    masks = np.asarray(masks, dtype=np.bool_)
+    if ids.ndim != 1 or masks.ndim != 3 or masks.shape[0] != len(ids):
+        raise ValueError("canonical masks must be ids (N,) and masks (N,H,W)")
+    path = directory / f"{int(index):06d}.npz"
+    np.savez_compressed(path, ids=ids, masks=masks)
+    return path, _canonical_digest(ids, masks)
+
+
+def _readback_mask_frame(path: Path, *, height: int, width: int, expected_ids,
+                         expected_sha: str) -> None:
+    """Shared readback: exact keys, dtypes, IDs and canonical values."""
+    with np.load(path, allow_pickle=False) as saved:
+        if set(saved.files) != {"ids", "masks"}:
+            raise RuntimeError(f"mask readback keys differ: {path}")
+        ids = np.array(saved["ids"], copy=True)
+        masks = np.array(saved["masks"], copy=True)
+    expected_ids = np.asarray(expected_ids, dtype=np.int64)
+    if ids.dtype.kind not in "iu" or not np.array_equal(ids, expected_ids):
+        raise RuntimeError(f"mask IDs readback differs: {path}")
+    if masks.dtype != np.dtype(np.bool_) or masks.shape != (len(expected_ids), height, width):
+        raise RuntimeError(f"mask readback differs: {path}")
+    if _canonical_digest(ids, masks) != expected_sha:
+        raise RuntimeError(f"mask values readback differ: {path}")
+
+
+def camera_mask_revision(ep: Episode, run_id: str) -> dict:
+    """Read one completed, current ``camera_masks`` revision by its run ID.
+
+    Public neighbour API: validates the run ID, freshness and schema, then
+    returns the run path, canonical mask directory and metadata. It never
+    imports or exposes writer internals, and never certifies mask quality.
+    """
+    if not isinstance(run_id, str) or not run_id or Path(run_id).name != run_id \
+            or run_id in {".", ".."} or "\\" in run_id:
+        raise ValueError("invalid camera_masks run ID")
+    run = load_run(ep, "camera_masks", run_id)
+    check = freshness(ep, "camera_masks", run_id)
+    if check["state"] != "current":
+        raise ValueError(f"camera_masks run {run_id} is not current: {check['reasons']}")
+    directory = manifest_path(ep, "camera_masks", run_id).parent
+    metadata_path = directory / "camera_masks.json"
+    if not metadata_path.is_file():
+        raise FileNotFoundError(f"camera_masks metadata not found: {metadata_path}")
+    metadata = json.loads(metadata_path.read_text())
+    if metadata.get("schema") != CAMERA_MASKS_SCHEMA:
+        raise ValueError(f"unsupported camera_masks schema: {metadata.get('schema')!r}")
+    mask_dir = directory / "masks"
+    if not mask_dir.is_dir():
+        raise FileNotFoundError(f"camera_masks mask directory not found: {mask_dir}")
+    return {"run_id": run_id, "path": str(directory), "masks": str(mask_dir),
+            "metadata": metadata, "freshness": check}
 
 
 def _resolved_file(value, name):
@@ -294,12 +361,12 @@ def import_camera_masks(ep: Episode, *, camera, mask_directory, person_ids, obje
         for index, source_path in enumerate(mask_paths):
             ids, masks = _load_mask(source_path, mask_format=mask_format, width=width,
                                     height=height, declared=declared, single_id=single_id)
-            output = mask_dir / f"{index:06d}.npz"
-            np.savez_compressed(output, ids=ids, masks=masks)
+            output, canonical_sha = _write_mask_frame(mask_dir, index, ids, masks)
             output_paths.append(output)
             records.append({"frame": index, "source": str(source_path),
                             "source_sha256": hashes[source_path],
                             "ids": ids.tolist(),
+                            "canonical_sha256": canonical_sha,
                             "mask_fraction": float(masks.mean()),
                             "timestamp_us": timestamps[index]})
         if prompts_bytes is not None:
@@ -309,7 +376,7 @@ def import_camera_masks(ep: Episode, *, camera, mask_directory, person_ids, obje
             output_paths.append(run.directory / "prompts.json")
 
         metadata = {
-            "schema": "viki_camera_masks_v1",
+            "schema": CAMERA_MASKS_SCHEMA,
             "backend": "reviewed_import",
             "mask_source": "original_npz_bytes",
             "regeneration": "not_performed",
@@ -347,25 +414,22 @@ def import_camera_masks(ep: Episode, *, camera, mask_directory, person_ids, obje
         # mask load, not only with the shapes or ID lists we wrote.
         for index, (output, source_path) in enumerate(
                 zip(output_paths[:len(mask_paths)], mask_paths)):
-            with np.load(output, allow_pickle=False) as saved:
-                if set(saved.files) != {"ids", "masks"}:
-                    raise RuntimeError(f"mask readback keys differ: {output}")
-                ids = np.array(saved["ids"], copy=True)
-                masks = np.array(saved["masks"], copy=True)
+            record = records[index]
+            _readback_mask_frame(output, height=height, width=width,
+                                 expected_ids=np.asarray(record["ids"], dtype=np.int64),
+                                 expected_sha=record["canonical_sha256"])
             original_ids, original_masks = _load_mask(
                 source_path, mask_format=mask_format, width=width, height=height,
                 declared=declared, single_id=single_id)
-            record = records[index]
-            if ids.dtype.kind not in "iu" or list(map(int, ids)) != record["ids"]:
-                raise RuntimeError(f"mask IDs readback differs: {output}")
-            if masks.dtype != np.dtype(np.bool_) or masks.shape != (len(ids), height, width):
-                raise RuntimeError(f"mask readback differs: {output}")
+            with np.load(output, allow_pickle=False) as saved:
+                ids = np.array(saved["ids"], copy=True)
+                masks = np.array(saved["masks"], copy=True)
             if not np.array_equal(np.asarray(ids, dtype=np.int64), original_ids):
                 raise RuntimeError(f"mask IDs differ from source: {output}")
             if not np.array_equal(masks, original_masks):
                 raise RuntimeError(f"mask values differ from source: {output}")
         readback = json.loads(metadata_path.read_text())
-        if (readback.get("schema") != "viki_camera_masks_v1"
+        if (readback.get("schema") != CAMERA_MASKS_SCHEMA
                 or readback.get("frames") != frames
                 or readback.get("roles") != metadata["roles"]
                 or readback.get("source_inputs") != metadata["source_inputs"]

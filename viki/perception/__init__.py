@@ -23,7 +23,12 @@ from viki.contracts import (  # noqa: F401
 from viki.perception.backends import HandPoseBackend, load_backend  # noqa: F401
 from viki.perception.profiles import get_profile
 from viki.perception.recorded import RecordedSceneReader, inspect_recording
-from viki.perception.masks import import_camera_masks  # noqa: F401
+from viki.perception.masks import camera_mask_revision, import_camera_masks  # noqa: F401
+from viki.perception.mask_tracking import (  # noqa: F401
+    CameraMaskTrackingConfig,
+    parse_camera_mask_tracking_config,
+    track_camera_masks,
+)
 from viki.perception.object_tracks import (
     inspect_object_tracks,
     load_object_pose_batch,
@@ -54,6 +59,10 @@ __all__ = ["load_fitted_hand_joints",
     "RecordedSceneReader", "extract_episode",
     "inspect_recording",
     "import_camera_masks",
+    "camera_mask_revision",
+    "CameraMaskTrackingConfig",
+    "parse_camera_mask_tracking_config",
+    "track_camera_masks",
     "get_profile",
     "LM",
     "PreparedFrame",

@@ -229,6 +229,9 @@ an inverse-transform reconstruction. Stored `hand_fit_model_nq` must be an
 integer equal to the rebuilt model's `nq`. The model stays internal: only the
 DTO and these two functions are public, read-only, and Pinocchio is imported
 lazily.
+- `track_camera_masks(ep, config, report=None)` propagates explicit frame-0 boxes/points, or a reviewed `camera_masks` seed revision, across all frames of one source camera with SAM 2.1 and writes the same versioned `camera_masks` contract as the importer. `parse_camera_mask_tracking_config` is the strict JSON factory; the profile is `sam2-whole-video-v1` (whole video, CPU-offloaded state, JPEG 96, no chunking, no CPU fallback). `CameraMaskTrackingConfig` is frozen and pins the small checkpoint SHA-256 from the SAM registry.
+- Tracking records `backend='sam2_whole_video'`, `regeneration='performed'`, `reviewed_input='not_provided'` and `mask_quality='unverified'`. A seed revision is an explicit reference: the run records `reference_provided=true` and does not claim independent estimation.
+- `camera_mask_revision(ep, run_id)` is the public read API for a completed, current revision: it returns the run path, mask directory and metadata after validating the run ID, freshness and `viki_camera_masks_v1`. Neighbours must use it instead of importing `viki.perception.masks` internals.
 - `import_camera_masks` is the public entry point for importing externally produced camera masks; call it through `viki.perception`, never a private module.
 - Imported masks are keyed by `filename_prefix` plus the `person` field, so a revision is identified by both the file series and the tracked person.
 - Import is strict: every expected frame must be present and each mask file is hash-checked against the recorded digest.

@@ -14,7 +14,6 @@ import numpy as np
 from viki.contracts import Episode
 from viki.perception import RecordedSceneReader
 from viki.reconstruction import reconstruction_artifact,temporal_medoid_plate
-from viki.reconstruction.resources import scene_gpu_lease
 from viki.runs import atomic_json, artifact
 
 CAMERA = '117222250549'
@@ -59,22 +58,26 @@ def main():
             if i % 100 == 0:
                 print(json.dumps({'stage': 'decode', 'frame': i, 'total': len(rows)}), flush=True)
     elif args.stage == 'track':
-        import torch
-        from sam2.build_sam import build_sam2_video_predictor
-        with scene_gpu_lease(), torch.inference_mode(), torch.autocast('cuda', dtype=torch.bfloat16):
-            model = build_sam2_video_predictor('configs/sam2.1/sam2.1_hiera_s.yaml',
-                'models/reconstruction/sam2.1_hiera_small.pt', device='cuda', apply_postprocessing=False)
-            state = model.init_state(str(images), offload_video_to_cpu=True, offload_state_to_cpu=True)
-            for object_id, prompt in prompts.items():
-                points = prompt.get('points')
-                model.add_new_points_or_box(state, frame_idx=0, obj_id=object_id,
-                    box=np.array(prompt['box']), points=np.array(points) if points else None,
-                    labels=np.ones(len(points), np.int32) if points else None)
-            for index, ids, logits in model.propagate_in_video(state):
-                values = (logits[:, 0] > 0).cpu().numpy()
-                np.savez_compressed(masks / f'{index:06d}.npz', ids=np.array(ids), masks=values)
-                if index % 100 == 0:
-                    print(json.dumps({'stage': 'sam2_tracking', 'frame': index, 'total': len(rows)}), flush=True)
+        import shutil
+        from viki.perception import parse_camera_mask_tracking_config, track_camera_masks
+        roles = {key: 'person' if 'person' in str(value.get('label', '')) else 'object'
+                 for key, value in prompts.items()}
+        tracking = parse_camera_mask_tracking_config({
+            'camera': camera,
+            'person_ids': sorted(key for key, role in roles.items() if role == 'person'),
+            'object_ids': sorted(key for key, role in roles.items() if role == 'object'),
+            'source_episode': str(ep.root),
+            'prompts_json': str((args.out / 'prompts.json').resolve()),
+            'provenance': 'legacy manual first-frame boxes/points (117222250549 preset)',
+            'max_width': 640,
+            'checkpoint': 'models/reconstruction/sam2.1_hiera_small.pt',
+        }, ep=ep)
+        result = track_camera_masks(ep, tracking)
+        # The historical plate stage reads args.out/masks; keep that path as a
+        # thin view over the versioned run's canonical masks.
+        shutil.copytree(result['masks'], masks, dirs_exist_ok=True)
+        print(json.dumps({'stage': 'camera_masks_tracking', 'run_id': result['run_id'],
+                          'masks': result['masks']}), flush=True)
     else:
         h, w = metadata['cameras'][0]['height'], metadata['cameras'][0]['width']
         with tempfile.TemporaryDirectory(dir=args.out, prefix='plate-') as working:
