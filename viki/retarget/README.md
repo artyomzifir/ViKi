@@ -56,6 +56,36 @@ historical result solely for being computed by an older implementation.
 
 `trajectory_constraint_margins(..., workers=N)` keeps the exact joint, velocity, floor and mesh-collision checks. For `N>1` it partitions independent frames across forked CPU processes, each with private mutable Pinocchio data; `workers=1` retains the original serial path. This is for offline Unix/Linux callers, not a threaded web worker. The Tesollo 190-frame experiment defaults to up to 8 processes and accepts `--constraint-workers N`; use `1` for a serial reference. CUDA is not used for these exact hpp-fcl mesh distances.
 
+## Validated multi-joint command timing
+
+`viki.retarget.timing` is the canonical retiming path for saved arm and hand
+commands. `experiments/shadow_timing.py` is a compatibility re-export only, so
+existing experiment imports and the required retarget path share one
+implementation.
+
+```python
+from viki.retarget.timing import retime_commands, command_velocity_margin
+action_times_us, margin = retime_commands(source_times_us, commands, limits)
+```
+
+`retime_commands` validates before converting: timestamps must be strict
+integers in increasing order, `commands` a finite `(N, D)` array and `limits`
+positive, finite and one per command column. Each segment keeps its original
+source duration as the minimum, but is stretched to
+`ceil(1.02 * max_d(|Δq_d| / limit_d) * 1e6)` microseconds, retaining the 1.02
+velocity reserve. The margin is computed from each actual segment `Δt` over
+**all** channels, not a nominal frame rate. Int64 duration and span overflow are
+rejected rather than wrapped. `command_velocity_margin(action_times_us, commands,
+limits)` performs the same validation independently and returns the minimum
+speed reserve.
+
+`viki.contracts.CommandTimeline` carries the explicit source→action mapping:
+`source_timestamps_us`, `action_timestamps_us` and `source_frame_indices`.
+All are aligned, non-empty, strictly increasing int64 arrays (frame indices also
+non-negative), validated in `__post_init__` and stored as immutable copies.
+Retiming changes action times only; source timestamps and frame indices remain
+the recording clock.
+
 ## Experimental object-aware cube grasp
 
 ### HO-Cap single-object side-grasp pilot

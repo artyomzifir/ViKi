@@ -34,6 +34,88 @@ Hand = Literal["left", "right"]
 Outcome = Literal["good", "bad", "unrated"]
 Verdict = Literal["pass", "reject", "dry-run", "unverified"]
 
+_INT64_MAX = int(np.iinfo(np.int64).max)
+
+
+def strict_int64_vector(values, *, name: str = "values") -> np.ndarray:
+    """Return an immutable int64 copy, rejecting bools and fractional input.
+
+    Integer dtypes are converted without loss; unsigned values above
+    ``int64`` are rejected. Booleans, floats, complex values, strings and
+    object arrays are rejected rather than silently truncated.
+    """
+    arr = np.asarray(values)
+    if arr.ndim != 1:
+        raise ValueError(f"{name} must be one-dimensional")
+    if arr.size == 0:
+        raise ValueError(f"{name} must not be empty")
+    kind = arr.dtype.kind
+    if kind == "b":
+        raise ValueError(f"{name} must contain integers, not booleans")
+    if kind in "fc":
+        raise ValueError(f"{name} must contain integers, not floating point")
+    if kind not in "iu":
+        raise ValueError(f"{name} must contain integers, not {arr.dtype}")
+    if kind == "u" and int(arr.max()) > _INT64_MAX:
+        raise ValueError(f"{name} does not fit int64")
+    out = np.array(arr, dtype=np.int64, copy=True)
+    out.setflags(write=False)
+    return out
+
+
+def validate_command_timeline(
+    source_timestamps_us,
+    action_timestamps_us,
+    source_frame_indices,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Validate source→action timing correspondence for multi-joint commands.
+
+    The three vectors must be non-empty, aligned, strictly increasing and
+    exactly integral. Frame indices are additionally non-negative. Returned
+    arrays are immutable copies, so callers cannot mutate the DTO inputs.
+    """
+    source = strict_int64_vector(source_timestamps_us, name="source_timestamps_us")
+    action = strict_int64_vector(action_timestamps_us, name="action_timestamps_us")
+    frames = strict_int64_vector(source_frame_indices, name="source_frame_indices")
+    if not (source.shape == action.shape == frames.shape):
+        raise ValueError("timeline arrays must be aligned and non-empty")
+    if np.any(np.diff(source) <= 0):
+        raise ValueError("source timestamps must be strictly increasing")
+    if np.any(np.diff(action) <= 0):
+        raise ValueError("action timestamps must be strictly increasing")
+    if np.any(frames < 0):
+        raise ValueError("source frame indices must be non-negative")
+    if np.any(np.diff(frames) <= 0):
+        raise ValueError("source frame indices must be strictly increasing")
+    return source, action, frames
+
+
+@dataclass(frozen=True)
+class CommandTimeline:
+    """Explicit source recording clock and the action clock used by commands.
+
+    ``source_timestamps_us`` is the recording clock; ``action_timestamps_us``
+    is the (possibly retimed) command execution clock. ``source_frame_indices``
+    maps every command row back to its recording frame. Retiming changes the
+    action times only: source timestamps and frame indices are preserved. All
+    arrays are int64 microseconds or integer frame indices, strictly increasing
+    and immutable after construction.
+    """
+
+    source_timestamps_us: np.ndarray
+    action_timestamps_us: np.ndarray
+    source_frame_indices: np.ndarray
+
+    def __post_init__(self) -> None:
+        source, action, frames = validate_command_timeline(
+            self.source_timestamps_us,
+            self.action_timestamps_us,
+            self.source_frame_indices,
+        )
+        object.__setattr__(self, "source_timestamps_us", source)
+        object.__setattr__(self, "action_timestamps_us", action)
+        object.__setattr__(self, "source_frame_indices", frames)
+
 
 @dataclass(frozen=True)
 class RecordedRGBD:

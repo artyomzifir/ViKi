@@ -256,6 +256,19 @@ object-grasp параметры, `approach_sec`, веса `BatchWeights`, опц
 `rotation_rig (T,3,3)`, `confidence (T,)`, `valid (T,)`,
 `gripper_opening (T,)`, `fps`, `pose_source`, `position_anchor`.
 
+`CommandTimeline` (`contracts.py`) — explicit source→action correspondence for
+multi-joint commands: `source_timestamps_us`, `action_timestamps_us`,
+`source_frame_indices`. All three are aligned, non-empty, strictly increasing
+int64 arrays; frame indices are non-negative. `__post_init__` calls
+`validate_command_timeline`, rejects bool/fractional input without truncation,
+checks int64 fit, and stores immutable copies, so historical source times are
+never silently replaced by retimed action times. `viki.retarget.timing`
+(`retime_commands`, `command_velocity_margin`) is the canonical retiming API:
+it validates integer increasing timestamps, finite `NxD` commands and positive
+finite per-column limits before conversion, keeps the 1.02 reserve and whole
+microseconds, uses each actual segment `Δt` for every channel, and rejects
+int64 duration/span overflow. `experiments/shadow_timing.py` only re-exports it.
+
 `plan.h5` — плоский HDF5, `schema="viki_trajectory_hdf5_v1"`, ключи — `PLAN_KEYS`
 (`contracts.py:551`). Главные группы:
 
