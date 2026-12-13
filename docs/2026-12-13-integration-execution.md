@@ -821,3 +821,40 @@ baseline or v9 writer change.
   test image, full pipeline run, synthesis, export or viewer integration was
   performed. Root real serialization rerun under this final code is still
   pending, so the archive result above is a prior-code measurement.
+
+---
+
+# Integration execution ledger — M3 computed-control writer entry
+
+Date: 2026-12-13. Small serializer hook for a future computed control: no solver
+orchestration, default model, data or v9 writer change.
+
+## Completed
+
+- `control_plan_archive(..., origin='imported_control'|'computed_control')`.
+  The default stays the external-import path: inherited validation,
+  `solver_status='imported_control'`, unchanged output. `computed_control`
+  requires an accepted `validate_articulated_commands` report for the same
+  arrays (velocity, all-joint position limits, floor, self-collision, pose all
+  passed) and compares `validation_report['control_fingerprint']` against the
+  current control; a missing, failed, foreign or stale report is refused and
+  never re-labelled imported. It archives `solver_status='framewise_complete'`,
+  `command_source='computed_control'`, the checked constraints and the nested
+  report, with optimizer convergence, task and physics explicitly unverified.
+  The imported path refuses a passed `validation_report`.
+- `retarget.validation.control_fingerprint(commands, timestamps,
+  target_positions, target_rotations)` hashes canonical little-endian
+  `float64`/`int64` arrays with dtype/shape headers; the validator puts it in
+  `report['control_fingerprint']`. Exported from `viki.retarget`.
+- The serializer now requires `commands` dtype `float32` for this profile and
+  raises a clear error for `float64` instead of downcasting silently. Focused
+  tests use float32 fixtures plus one explicit rejected-float64 case;
+  `test_validation.py` covers fingerprint determinism, dtype stability and
+  rejection. Docs updated in `viki/retarget/README.md`.
+
+## Limitations / root verification
+
+- No pytest suite or Docker build run here. Root re-runs the unchanged real
+  external import of `data/full_shadow_20261203/control/candidate.npz`, then a
+  computed acceptance through the same report and a refusal after mutating one
+  checked command (expected: fingerprint mismatch, no file written).

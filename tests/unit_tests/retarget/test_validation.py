@@ -16,6 +16,7 @@ from viki.retarget import (
     KINEMATIC_VALIDATION_PROFILES,
     SHADOW_KINEMATIC_VALIDATION_V1,
     KinematicValidationProfile,
+    control_fingerprint,
     get_kinematic_validation_profile,
     validate_articulated_commands,
 )
@@ -199,3 +200,77 @@ def test_unregistered_profile_copy_is_refused():
 def test_non_kinematic_arguments_raise():
     with pytest.raises(TypeError):
         _validate(KinematicValidationProfile)  # no set_frame/pose
+
+
+def test_report_fingerprint_identifies_exactly_the_checked_arrays():
+    values = _inputs()
+    report, _ = _validate(**values)
+    expected = control_fingerprint(
+        values["commands"],
+        values["timestamps"],
+        values["target_positions"],
+        values["target_rotations"],
+    )
+    assert report["control_fingerprint"] == expected
+    assert len(expected) == 64 and int(expected, 16) >= 0
+
+
+def test_fingerprint_is_stable_across_equal_dtypes_and_moves_with_values():
+    values = _inputs()
+    fp32 = control_fingerprint(
+        values["commands"],
+        values["timestamps"],
+        values["target_positions"],
+        values["target_rotations"],
+    )
+    # The saved float32 control and its float64 upcast are the same values.
+    fp64 = control_fingerprint(
+        values["commands"].astype(np.float64),
+        values["timestamps"].astype(np.int64),
+        values["target_positions"].astype(np.float64),
+        values["target_rotations"].astype(np.float64),
+    )
+    assert fp32 == fp64
+    mutated = values["commands"].copy()
+    mutated[1, 0] = np.float32(1e-6)
+    assert control_fingerprint(
+        mutated,
+        values["timestamps"],
+        values["target_positions"],
+        values["target_rotations"],
+    ) != fp32
+    moved_targets = values["target_positions"].copy()
+    moved_targets[2, 2] = 1e-9
+    assert control_fingerprint(
+        values["commands"],
+        values["timestamps"],
+        moved_targets,
+        values["target_rotations"],
+    ) != fp32
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"commands": np.zeros((3, 4), dtype=bool)},
+        {"commands": np.zeros((3, 4), dtype=int)},
+        {"timestamps": np.arange(3, dtype=float)},
+        {"target_positions": np.zeros((2, 3))},
+        {"target_rotations": np.zeros((3, 3))},
+    ],
+)
+def test_fingerprint_rejects_non_canonical_inputs(overrides):
+    values = {
+        "commands": np.zeros((3, 4), dtype=np.float32),
+        "timestamps": np.arange(3, dtype=np.int64),
+        "target_positions": np.zeros((3, 3)),
+        "target_rotations": np.tile(np.eye(3), (3, 1, 1)),
+    }
+    values.update(overrides)
+    with pytest.raises(ValueError):
+        control_fingerprint(
+            values["commands"],
+            values["timestamps"],
+            values["target_positions"],
+            values["target_rotations"],
+        )

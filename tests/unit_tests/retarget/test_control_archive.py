@@ -1,8 +1,8 @@
-"""Focused tests for the imported-control plan serializer.
+"""Focused tests for the imported/computed-control plan serializer.
 
 The validation cases run without the robotics stack; the forward-kinematics
-cases skip when Pinocchio/Pink or the vendor assembly are unavailable.  These
-tests were written but not executed in this task.
+cases skip when Pinocchio/Pink or the vendor assembly are unavailable.  Root
+executes these cases.
 """
 
 import json
@@ -18,6 +18,7 @@ from viki.retarget.control_archive import (
     control_plan_archive,
 )
 from viki.retarget.robots import normalize_robot
+from viki.retarget.validation import control_fingerprint
 
 ARM = tuple(normalize_robot("ur10").joint_names)
 HAND = SHADOW_HAND_WRIST_JOINTS
@@ -30,7 +31,9 @@ def _control(frames=5, *, hand_order=HAND, names=None, times=None):
         times = np.arange(frames, dtype=np.int64) * 33333
     rotations = np.repeat(np.eye(3, dtype=np.float64)[None], frames, axis=0)
     return {
-        "commands": np.zeros((frames, len(names)), dtype=np.float64),
+        # The saved-control profile writes float32 commands; the serializer
+        # refuses to coerce any other dtype.
+        "commands": np.zeros((frames, len(names)), dtype=np.float32),
         "joint_names": np.asarray(names),
         "timestamps": np.asarray(times, dtype=np.int64),
         "source_timestamps": np.asarray(times, dtype=np.int64) - 1000,
@@ -106,7 +109,7 @@ def test_misaligned_rows_and_fractional_clocks_are_rejected():
             control, urdf_path="unused.urdf", coordinate_frame="w", source_metadata={}
         )
     control = _control()
-    control["commands"] = np.zeros((5, 29))
+    control["commands"] = np.zeros((5, 29), dtype=np.float32)
     with pytest.raises(ValueError, match="one column per joint name"):
         control_plan_archive(
             control, urdf_path="unused.urdf", coordinate_frame="w", source_metadata={}
@@ -379,3 +382,110 @@ def test_achieved_pose_residuals_match_archived_fk():
     assert plan["robot_joint_placements_calibration"].shape[0] == 3
     assert plan["solver_status"] == "imported_control"
     assert plan["source_pose"] == "imported_control"
+
+
+def _accepted_report(control, **overrides):
+    """A minimal accepted full-path report for the refusal cases."""
+    report = {
+        "schema": "viki_articulated_command_validation_v1",
+        "profile": "shadow-kinematic-validation-v1",
+        "accepted_kinematic_control": True,
+        "control_fingerprint": control_fingerprint(
+            control["commands"],
+            control["timestamps"],
+            control["target_positions"],
+            control["target_rotations"],
+        ),
+        "policy": {"constraint_tolerance": 1e-7},
+        "failure_reasons": [],
+        "checks": {
+            "velocity": {"passed": True},
+            "position_limits": {"passed": True},
+            "floor": {"passed": True},
+            "collision": {"passed": True},
+            "pose": {"all": {"passed": True}, "carry": {"passed": True}},
+        },
+    }
+    report.update(overrides)
+    return report
+
+
+def test_float64_commands_are_rejected_not_silently_coerced():
+    control = _control()
+    control["commands"] = control["commands"].astype(np.float64)
+    with pytest.raises(ValueError, match="float32"):
+        control_plan_archive(
+            control, urdf_path="unused.urdf", coordinate_frame="w", source_metadata={}
+        )
+
+
+def test_computed_origin_must_not_fall_back_to_the_imported_path():
+    control = _control()
+    with pytest.raises(ValueError, match="requires validation_report"):
+        control_plan_archive(
+            control, urdf_path="unused.urdf", coordinate_frame="w",
+            source_metadata={}, origin="computed_control",
+        )
+    with pytest.raises(ValueError, match="only consumed with origin"):
+        control_plan_archive(
+            control, urdf_path="unused.urdf", coordinate_frame="w",
+            source_metadata={}, validation_report=_accepted_report(control),
+        )
+    with pytest.raises(ValueError, match="origin must be one of"):
+        control_plan_archive(
+            control, urdf_path="unused.urdf", coordinate_frame="w",
+            source_metadata={}, origin="solved_control",
+        )
+
+
+def test_computed_origin_refuses_a_failed_or_foreign_report():
+    control = _control()
+    failed = _accepted_report(
+        control, accepted_kinematic_control=False, failure_reasons=["floor margin"]
+    )
+    with pytest.raises(ValueError, match="did not accept"):
+        control_plan_archive(
+            control, urdf_path="unused.urdf", coordinate_frame="w",
+            source_metadata={}, origin="computed_control", validation_report=failed,
+        )
+    wrong_schema = _accepted_report(control, schema="viki_something_else")
+    with pytest.raises(ValueError, match="schema"):
+        control_plan_archive(
+            control, urdf_path="unused.urdf", coordinate_frame="w",
+            source_metadata={}, origin="computed_control",
+            validation_report=wrong_schema,
+        )
+    unpassed = _accepted_report(control)
+    unpassed["checks"]["floor"]["passed"] = False
+    with pytest.raises(ValueError, match="floor"):
+        control_plan_archive(
+            control, urdf_path="unused.urdf", coordinate_frame="w",
+            source_metadata={}, origin="computed_control",
+            validation_report=unpassed,
+        )
+    foreign = _accepted_report(control, control_fingerprint="0" * 64)
+    with pytest.raises(ValueError, match="does not match the current control"):
+        control_plan_archive(
+            control, urdf_path="unused.urdf", coordinate_frame="w",
+            source_metadata={}, origin="computed_control",
+            validation_report=foreign,
+        )
+
+
+def test_computed_origin_refuses_a_control_changed_after_validation():
+    control = _control(frames=3)
+    report = _accepted_report(control)
+    mutated = {key: value for key, value in control.items()}
+    mutated["commands"] = control["commands"].copy()
+    mutated["commands"][1, 0] = np.float32(1e-3)
+    with pytest.raises(ValueError, match="does not match the current control"):
+        control_plan_archive(
+            mutated, urdf_path="unused.urdf", coordinate_frame="w",
+            source_metadata={}, origin="computed_control", validation_report=report,
+        )
+    # The unchanged control passes the report gate and reaches the URDF check.
+    with pytest.raises(ValueError, match="urdf_path does not exist"):
+        control_plan_archive(
+            control, urdf_path="unused.urdf", coordinate_frame="w",
+            source_metadata={}, origin="computed_control", validation_report=report,
+        )

@@ -29,6 +29,7 @@ segments; it says nothing about swept volume, contact, task success or physics.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
@@ -43,6 +44,7 @@ __all__ = [
     "KINEMATIC_VALIDATION_PROFILES",
     "SHADOW_KINEMATIC_VALIDATION_V1",
     "KinematicValidationProfile",
+    "control_fingerprint",
     "get_kinematic_validation_profile",
     "validate_articulated_commands",
 ]
@@ -267,6 +269,89 @@ def _minimum(values: np.ndarray) -> float | None:
     return float(np.min(values)) if values.size else None
 
 
+_FINGERPRINT_VALUE_DTYPE = np.dtype("<f8")
+_FINGERPRINT_CLOCK_DTYPE = np.dtype("<i8")
+
+
+def _fingerprint_values(
+    values: object, label: str, shape: tuple[int, ...] | None
+) -> np.ndarray:
+    """Canonical little-endian float64 copy of a checked real-valued array."""
+    raw = np.asarray(values)
+    if raw.dtype.kind != "f":
+        raise ValueError(
+            f"{label} must be a real floating-point array for the control "
+            f"fingerprint, got dtype {raw.dtype}"
+        )
+    array = np.ascontiguousarray(raw, dtype=_FINGERPRINT_VALUE_DTYPE)
+    if shape is not None and array.shape != shape:
+        raise ValueError(
+            f"{label} must have shape {shape} for the control fingerprint, "
+            f"got {array.shape}"
+        )
+    if array.ndim == 0 or not np.isfinite(array).all():
+        raise ValueError(f"{label} must be a finite non-scalar array")
+    return array
+
+
+def control_fingerprint(
+    commands: object,
+    timestamps: object,
+    target_positions: object,
+    target_rotations: object,
+) -> str:
+    """Return a deterministic SHA-256 of exactly the checked control arrays.
+
+    The digest covers the full saved ``(N, D)`` command matrix, both the
+    integer action clock and the rigid targets.  Every array is canonicalized
+    to a fixed dtype, shape and row-major byte order, so equal values produce
+    equal digests regardless of the input dtype (``float32`` commands and a
+    ``float64`` upcast of them agree) and array object identity.  The shape of
+    each array is part of the digest, so a reshaped or truncated array cannot
+    collide with the checked one.
+
+    This is an identity check only: it certifies that the values being written
+    are the values that were validated, not that the trajectory is feasible.
+    """
+    command_array = _fingerprint_values(commands, "commands", None)
+    if command_array.ndim != 2:
+        raise ValueError(
+            f"commands must be a 2-D (N, D) array for the control fingerprint, "
+            f"got shape {command_array.shape}"
+        )
+    frames, columns = command_array.shape
+    if frames < 2 or columns < 1:
+        raise ValueError(
+            "commands must have at least two rows and one column for the "
+            f"control fingerprint, got shape {command_array.shape}"
+        )
+    clock = strict_int64_vector(timestamps, name="timestamps")
+    if clock.size != frames:
+        raise ValueError(
+            f"timestamps must align with commands ({frames} rows), got {clock.size}"
+        )
+    positions = _fingerprint_values(
+        target_positions, "target_positions", (frames, 3)
+    )
+    rotations = _fingerprint_values(
+        target_rotations, "target_rotations", (frames, 3, 3)
+    )
+    digest = hashlib.sha256()
+    clock_array = np.ascontiguousarray(
+        clock.astype(_FINGERPRINT_CLOCK_DTYPE, copy=True)
+    )
+    for label, array in (
+        ("commands", command_array),
+        ("timestamps", clock_array),
+        ("target_positions", positions),
+        ("target_rotations", rotations),
+    ):
+        header = f"{label}|{array.dtype.str}|{array.shape}|".encode("ascii")
+        digest.update(header)
+        digest.update(array.tobytes(order="C"))
+    return digest.hexdigest()
+
+
 def validate_articulated_commands(
     kinematics: Any,
     commands: object,
@@ -287,8 +372,9 @@ def validate_articulated_commands(
     active ``q`` vector passed to the kinematics.  All ``D`` columns are still
     checked against ``position_limits`` and ``speed_limits``.
 
-    Returns ``(report, traces)``.  The report is finite JSON-compatible data and
-    the traces are per-frame ``position_error_m`` / ``orientation_error_rad`` /
+    Returns ``(report, traces)``.  The report is finite JSON-compatible data,
+    carries ``control_fingerprint`` (see :func:`control_fingerprint`) over the
+    arrays it checked, and the traces are per-frame ``position_error_m`` / ``orientation_error_rad`` /
     ``floor_margin_m`` / ``collision_margin_m`` plus per-frame minimum joint
     position margin and per-segment minimum velocity margin.  Empty geometry
     traces mean the corresponding constraint was unavailable and fail the
@@ -432,6 +518,11 @@ def validate_articulated_commands(
         "command_dimensions": int(columns),
         "active_indices": list(indices),
         "active_joint_count": int(nq),
+        # Identity of exactly the arrays this report checked.  A serializer that
+        # writes a computed control compares this digest with its own arrays.
+        "control_fingerprint": control_fingerprint(
+            stored, times, target_p, target_r
+        ),
         "timestamps": {
             "first_us": int(times[0]),
             "last_us": int(times[-1]),

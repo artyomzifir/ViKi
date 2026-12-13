@@ -45,6 +45,7 @@ from viki.retarget.validation import (  # noqa: F401
     KINEMATIC_VALIDATION_PROFILES,
     SHADOW_KINEMATIC_VALIDATION_V1,
     KinematicValidationProfile,
+    control_fingerprint,
     get_kinematic_validation_profile,
     validate_articulated_commands,
 )
@@ -97,6 +98,7 @@ __all__ = [
     "KINEMATIC_VALIDATION_PROFILES",
     "SHADOW_KINEMATIC_VALIDATION_V1",
     "KinematicValidationProfile",
+    "control_fingerprint",
     "get_kinematic_validation_profile",
     "validate_articulated_commands",
     "HUMAN_FROM_SHADOW",

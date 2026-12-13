@@ -242,6 +242,26 @@ rotations, both clocks through `viki.contracts.CommandTimeline`, and an
 existing vendor `.urdf`. `source_metadata` carries caller provenance (URDF and
 mesh hashes) and may not override structural plan fields.
 
+`origin` selects the archived provenance and defaults to `imported_control`,
+which keeps the inherited external validation and `solver_status`
+`imported_control`. `origin='computed_control'` is the framewise-solver path:
+it requires the accepted `validation_report` from
+`validate_articulated_commands` for **these exact arrays**, compared through
+`validation.control_fingerprint`. The report must show velocity, all-joint
+position limits, floor, self-collision and pose checks passed. A missing,
+failed, foreign or stale-by-one-value report is refused; the serializer never
+falls back to the imported label. The computed plan records
+`solver_status='framewise_complete'`, the checked constraints and the nested
+report, while optimizer convergence, task success and physics stay unverified.
+The imported path refuses a `validation_report` rather than mislabel itself.
+
+**Command dtype.** This saved-control profile requires `commands` to already
+be `float32` (the format of the real candidate fixture and of the future
+solver writer). A `float64` matrix is rejected with a clear error instead of
+being silently downcast, so archived FK, targets and fingerprint describe
+exactly the checked values. Geometry stays `float64`, clocks `int64`, v9
+writers are untouched.
+
 `PinocchioKinematics` is used inside `viki.retarget` (with lazy robotics
 imports) to archive FK placements, link points, visual descriptors and the
 achieved `rh_palm` pose for the passed complete vendor URDF. Arm and hand
@@ -592,6 +612,13 @@ per-frame error/floor/collision traces and offending frame or segment indices;
 malformed shapes, clocks, limits, rotations or profiles raise. The check covers
 sampled saved states and command segments only and explicitly reports task,
 contact, swept-volume and physics as unverified.
+
+`report['control_fingerprint']` is `control_fingerprint(commands, timestamps,
+target_positions, target_rotations)`: a deterministic SHA-256 over canonical
+little-endian `float64`/`int64` arrays including dtype, shape and row-major
+bytes. `float32` commands and their `float64` upcast agree; any changed value,
+shape or clock changes the digest. A serializer that writes a computed
+control compares it and refuses a mismatch.
 
 `tests/unit_tests/retarget/test_validation.py` was authored with this
 extraction; it was not run by Goose.

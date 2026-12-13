@@ -1,12 +1,14 @@
-"""Archive an externally checked imported Shadow control as a standard plan.
+"""Archive an externally checked Shadow control as a standard plan.
 
 This module is a **serializer**, not a solver.  It accepts a control that was
-already produced and checked outside this repository, validates its declared
-structure, recomputes forward kinematics from the caller's full vendor URDF, and
-returns a plan dictionary in the canonical ``PLAN_V10_KEYS`` layout.  It never
-runs IK, never runs the sequential baseline, never substitutes a default
-gripper template, and never claims that the imported control is a newly solved
-or physically successful grasp.
+either produced and checked outside this repository (``origin=
+"imported_control"``, the default) or computed by the framewise solver and
+accepted by the full-path kinematic checker (``origin="computed_control"``),
+validates its declared structure, recomputes forward kinematics from the
+caller's full vendor URDF, and returns a plan dictionary in the canonical
+``PLAN_V10_KEYS`` layout.  It never runs IK, never runs the sequential baseline,
+never substitutes a default gripper template, and never claims that the control
+is newly solved, converged or physically successful.
 
 The mapping layout matches ``data/full_shadow_20261203/control/candidate.npz``:
 ``commands (T, D)``, ``joint_names (D,)``, ``timestamps (T,)`` in action
@@ -69,6 +71,13 @@ EE_FRAME = "rh_palm"
 # fixed joint.  Its transform is resolved from the passed URDF, never assumed.
 MOUNT_PARENT_FRAME = "tool0"
 MOUNT_CHILD_FRAME = "rh_forearm"
+
+ORIGINS: tuple[str, ...] = ("imported_control", "computed_control")
+
+#: ``solver_status`` written for a computed control whose exact arrays passed
+#: the full-path kinematic check.  It names the scope of that check, not a
+#: convergence or physical-success claim.
+COMPUTED_SOLVER_STATUS = "framewise_complete"
 
 CONTROL_KEYS: tuple[str, ...] = (
     "commands",
@@ -179,6 +188,14 @@ def _validate_control(control: Mapping[str, Any]) -> _ValidatedControl:
         raise ValueError(f"control has unexpected keys that would be dropped: {unexpected}")
 
     names = _joint_names(control["joint_names"])
+    saved = np.asarray(control["commands"])
+    if saved.dtype != np.float32:
+        raise ValueError(
+            "commands must be saved as float32 for this control-archive profile; "
+            f"got dtype {saved.dtype}.  Refusing to coerce silently: the archived "
+            "FK, targets and fingerprint must describe exactly the values that "
+            "were checked, not a converted copy."
+        )
     commands = _finite_matrix(control["commands"], "commands")
     frames, channels = commands.shape
     if frames < 2:
@@ -365,13 +382,99 @@ def _validate_metadata(source_metadata: object) -> dict:
     return metadata
 
 
+_COMPUTED_CHECKS: tuple[tuple[str, ...], ...] = (
+    ("velocity",),
+    ("position_limits",),
+    ("floor",),
+    ("collision",),
+    ("pose", "all"),
+)
+
+
+def _require_computed_validation(
+    report: object, values: _ValidatedControl
+) -> tuple[dict, str]:
+    """Return the checked report copy and fingerprint, or refuse to archive.
+
+    A computed control is only archived on the strength of a full-path report
+    that accepted **these exact arrays**.  A missing, failed, foreign or
+    stale-by-one-value report is a refusal, never a fallback to the imported
+    path.
+    """
+    import json
+
+    from viki.retarget.validation import control_fingerprint
+
+    if report is None:
+        raise ValueError(
+            "origin='computed_control' requires validation_report from "
+            "validate_articulated_commands; a computed control is never "
+            "archived unchecked"
+        )
+    if not isinstance(report, Mapping):
+        raise ValueError(
+            "validation_report must be the mapping returned by "
+            f"validate_articulated_commands, got {type(report).__name__}"
+        )
+    if report.get("schema") != "viki_articulated_command_validation_v1":
+        raise ValueError(
+            "validation_report must have schema "
+            f"'viki_articulated_command_validation_v1', got {report.get('schema')!r}"
+        )
+    accepted = report.get("accepted_kinematic_control")
+    if accepted is not True:
+        raise ValueError(
+            "validation_report did not accept the control "
+            f"(accepted_kinematic_control={accepted!r}, "
+            f"failure_reasons={report.get('failure_reasons')!r}); refusing to "
+            "archive a failed computed control"
+        )
+    checks = report.get("checks")
+    if not isinstance(checks, Mapping):
+        raise ValueError(
+            "validation_report.checks must be a mapping of constraint results"
+        )
+    for path in _COMPUTED_CHECKS:
+        node: Any = checks
+        for key in path:
+            node = node.get(key) if isinstance(node, Mapping) else None
+        if not isinstance(node, Mapping) or node.get("passed") is not True:
+            raise ValueError(
+                "validation_report does not report a passed "
+                f"{'.'.join(path)} check; refusing to archive the computed control"
+            )
+    expected = control_fingerprint(
+        values.commands,
+        values.timeline.action_timestamps_us,
+        values.target_positions,
+        values.target_rotations,
+    )
+    reported = report.get("control_fingerprint")
+    if not isinstance(reported, str) or reported != expected:
+        raise ValueError(
+            "validation_report.control_fingerprint does not match the current "
+            f"control arrays (report={reported!r}, current={expected}); refusing "
+            "to archive a control that differs from the one that was checked"
+        )
+    nested = dict(report)
+    try:
+        json.dumps(nested, sort_keys=True, allow_nan=False)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"validation_report must be finite JSON-serializable data: {exc}"
+        ) from exc
+    return nested, expected
+
+
 def control_plan_archive(
     control: Mapping[str, Any],
     *,
     urdf_path: object,
     coordinate_frame: str,
     source_metadata: Mapping[str, Any],
-    source_pose: str = "imported_control",
+    source_pose: str | None = None,
+    origin: str = "imported_control",
+    validation_report: Mapping[str, Any] | None = None,
 ):
     """Return a ``PLAN_V10_KEYS`` plan dict for an already checked control.
 
@@ -382,9 +485,19 @@ def control_plan_archive(
     ``source_metadata`` carries caller provenance (URDF and mesh hashes); it may
     not override any structural plan field.
 
+    ``origin`` selects the provenance that is archived.  The default
+    ``"imported_control"`` is the external-import path: the control was checked
+    outside this repository and only the inherited residuals are recorded.
+    ``"computed_control"`` requires ``validation_report``, the report returned
+    by :func:`viki.retarget.validation.validate_articulated_commands` for these
+    exact arrays (compared by ``control_fingerprint``); the report must show
+    every full-path check passed.  The computed plan then records
+    ``solver_status="framewise_complete"``, the checked floor, self-collision
+    and all-joint constraints, and the nested report, while optimizer
+    convergence, task and physics stay explicitly unverified.
+
     The returned dict is not written anywhere and contains no solver output:
-    ``solver_status`` is ``"imported_control"`` and the success and hardware
-    flags stay unverified.
+    the success and hardware flags stay unverified on both paths.
     """
     import json
 
@@ -399,12 +512,30 @@ def control_plan_archive(
     )
     from viki.retarget.robots import normalize_robot
 
+    if origin not in ORIGINS:
+        raise ValueError(f"origin must be one of {list(ORIGINS)}, got {origin!r}")
     values = _validate_control(control)
     metadata = _validate_metadata(source_metadata)
-    if source_pose not in {"imported_control", "hand_fit", "landmarks"}:
+    computed = origin == "computed_control"
+    solver_status = COMPUTED_SOLVER_STATUS if computed else "imported_control"
+    if source_pose is None:
+        source_pose = origin
+    if source_pose not in {origin, "hand_fit", "landmarks"}:
         raise ValueError(
-            "source_pose must be imported_control, hand_fit or landmarks; "
-            f"got {source_pose!r}"
+            f"source_pose for origin {origin!r} must be {origin!r}, hand_fit or "
+            f"landmarks; got {source_pose!r}"
+        )
+    checked_report = None
+    fingerprint = None
+    if computed:
+        checked_report, fingerprint = _require_computed_validation(
+            validation_report, values
+        )
+    elif validation_report is not None:
+        raise ValueError(
+            "validation_report is only consumed with origin='computed_control'; "
+            "the imported path keeps its inherited external validation and "
+            "would otherwise be mislabelled"
         )
     if not isinstance(coordinate_frame, str) or not coordinate_frame.strip():
         raise ValueError("coordinate_frame must be a non-empty declared frame name")
@@ -494,33 +625,47 @@ def control_plan_archive(
     joint_velocity = np.gradient(values.arm, values.action_seconds, axis=0)
     joint_acceleration = np.gradient(joint_velocity, values.action_seconds, axis=0)
 
-    not_available = "The imported control archives no sequential-baseline run; " \
-        "no baseline is invented or copied from another plan."
-    metrics = {
-        "command_source": "imported_control",
-        "solved_in_this_repository": False,
-        "solver_status": "imported_control",
-        "grasp_success": "unverified",
-        "hardware_ready": False,
-        "physical_success": False,
-        "object_collision_checked": False,
-        "self_collision_checked": False,
-        "frames": frames,
-        "joint_command_columns": len(values.names),
-        "arm_command_columns": len(robot.joint_names),
-        "hand_command_columns": len(values.hand_names),
-        "hand_command_names": list(values.hand_names),
-        "imported_control": {
+    not_available = (
+        f"The {'computed' if computed else 'imported'} control archives no "
+        "sequential-baseline run; no baseline is invented or copied from another "
+        "plan."
+    )
+    source_layout = {
+        "targets_saved_frame": "robot_base",
+        "targets_converted_to_declared_world": 1,
+        "declared_world_frame": frame_name,
+        "base_transform_source": "control base_position/base_rpy_deg",
+        "action_clock": "timestamps (microseconds)",
+        "source_clock": "source_timestamps (microseconds)",
+        "source_frame_indices": "arange(frames)",
+        "derivative_clock": "actual relative action timestamps",
+        "source_metadata": metadata,
+    }
+    if computed:
+        source_section = {
+            "description": "Control computed by the framewise solver and archived "
+            "only because validate_articulated_commands accepted exactly these "
+            "arrays through the vendor URDF; no optimizer convergence, physical "
+            "or task success is claimed here.",
+            **source_layout,
+            "solver_status": COMPUTED_SOLVER_STATUS,
+            "constraints_checked": {
+                "self_collision": True,
+                "floor": True,
+                "all_joint_position_limits": True,
+                "command_velocity": True,
+                "palm_pose_all_states": True,
+            },
+            "constraint_tolerance": checked_report["policy"]["constraint_tolerance"],
+            "validation_profile": checked_report["profile"],
+            "control_fingerprint": fingerprint,
+            "validation_report": checked_report,
+        }
+    else:
+        source_section = {
             "description": "Externally produced and checked control archived "
             "unchanged; no IK, optimisation or constraint solve ran here.",
-            "targets_saved_frame": "robot_base",
-            "targets_converted_to_declared_world": 1,
-            "declared_world_frame": frame_name,
-            "base_transform_source": "control base_position/base_rpy_deg",
-            "action_clock": "timestamps (microseconds)",
-            "source_clock": "source_timestamps (microseconds)",
-            "source_frame_indices": "arange(frames)",
-            "derivative_clock": "actual relative action timestamps",
+            **source_layout,
             "imported_position_error_rmse_mm": float(
                 np.sqrt(np.mean(values.imported_position_error_m ** 2)) * 1000.0
             ),
@@ -534,8 +679,22 @@ def control_plan_archive(
             "imported_orientation_error_rad": values.imported_orientation_error_rad.tolist(),
             "imported_residuals_meaning": "Inherited checks against the imported "
             "control's own targets; they are not a new success certificate.",
-            "source_metadata": metadata,
-        },
+        }
+    metrics = {
+        "command_source": origin,
+        "solved_in_this_repository": False,
+        "solver_status": solver_status,
+        "grasp_success": "unverified",
+        "hardware_ready": False,
+        "physical_success": False,
+        "object_collision_checked": False,
+        "self_collision_checked": bool(computed),
+        "frames": frames,
+        "joint_command_columns": len(values.names),
+        "arm_command_columns": len(robot.joint_names),
+        "hand_command_columns": len(values.hand_names),
+        "hand_command_names": list(values.hand_names),
+        origin: source_section,
         "archived_fk": {
             "urdf_path": str(urdf),
             "ee_frame": EE_FRAME,
@@ -592,8 +751,21 @@ def control_plan_archive(
             "for this v10 plan; same-world loads are unaffected",
         },
     }
+    if computed:
+        # The serializer did not solve, converge or certify the task; it only
+        # writes arrays that the full-path checker accepted.
+        metrics["optimizer_convergence"] = "unverified"
+        metrics["task_unverified"] = True
+        metrics["physics_unverified"] = True
+        metrics["unverified_claims"] = [
+            "optimizer convergence or optimality",
+            "swept volume between saved states",
+            "contact or grasp stability",
+            "task success",
+            "hardware or physics feasibility",
+        ]
     config = {
-        "archive": "imported_control",
+        "archive": origin,
         "robot": robot.description,
         "robot_key": ROBOT_KEY,
         "urdf_path": str(urdf),
@@ -609,7 +781,7 @@ def control_plan_archive(
             int(values.timeline.source_timestamps_us[0]),
             int(values.timeline.source_timestamps_us[-1]),
         ],
-        "source_metadata_location": "metrics_json.imported_control.source_metadata",
+        "source_metadata_location": f"metrics_json.{origin}.source_metadata",
         "adapter_mount": {
             "parent_frame": MOUNT_PARENT_FRAME,
             "child_frame": MOUNT_CHILD_FRAME,
@@ -621,8 +793,18 @@ def control_plan_archive(
         "rig_alignment_available": False,
         "rig_alignment_source": "unavailable placeholder for the imported named world",
         "geometry_dtype": "float64 for archived world/robot poses and errors",
-        "command_dtype": "float32 imported command matrix (q, gripper_command)",
+        "command_dtype": f"float32 "
+        f"{'computed' if computed else 'imported'} command matrix (q, gripper_command)",
     }
+    if computed:
+        config["validation_report_schema"] = checked_report["schema"]
+        config["validation_profile"] = checked_report["profile"]
+        config["control_fingerprint"] = fingerprint
+        config["checked_constraints"] = ("floor", "self_collision",
+                                         "all_joint_position_limits",
+                                         "command_velocity", "palm_pose")
+        config["optimizer_convergence_claimed"] = False
+        config["task_or_physics_verified"] = False
 
     hand_values = values.hand.astype(np.float32)
     plan = {
@@ -644,7 +826,7 @@ def control_plan_archive(
         "T_calibration_rig": np.eye(4, dtype=np.float64),
         "base_position_calibration": values.base_position.copy(),
         "base_rpy_deg_calibration": values.base_rpy_deg.copy(),
-        "target_position_anchor": "imported_control",
+        "target_position_anchor": origin,
         "q": values.arm.astype(np.float32),
         "q_approach": np.empty((0, len(robot.joint_names)), dtype=np.float32),
         "joint_velocity": joint_velocity.astype(np.float32),
@@ -666,7 +848,7 @@ def control_plan_archive(
         "omega": np.full(frames, np.nan, dtype=np.float32),
         # v10 preserves float64 for world/robot poses and errors: FK is
         # computed in float64 and the renderer converts transforms itself.
-        # Imported commands stay float32 and clocks stay int64.
+        # Saved commands stay float32 and clocks stay int64.
         "target_position_calibration": target_position_calibration,
         "target_rotation_calibration": target_rotation_calibration,
         "target_position_robot": values.target_positions,
@@ -689,7 +871,7 @@ def control_plan_archive(
         "link_positions_calibration": positions_calibration,
         "robot_joint_placements_calibration": placements_calibration,
         "robot_visuals_json": json.dumps(kinematics.visual_geometries()),
-        "solver_status": "imported_control",
+        "solver_status": solver_status,
         "config_json": json.dumps(config, sort_keys=True),
         "metrics_json": json.dumps(metrics, sort_keys=True),
         "source_pose": source_pose,
