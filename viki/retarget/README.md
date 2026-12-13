@@ -547,3 +547,36 @@ caller must revalidate every state and retime the adjacent segments.
 `tests/unit_tests/retarget/test_refinement.py` fixes the objective, bounds,
 guards, float32 cast and prior chain. It was authored with the extraction and
 is executed by root.
+
+## Saved articulated-command validation
+
+`viki.retarget.validation` exports
+`validate_articulated_commands(kinematics, commands, *, active_indices,
+timestamps, speed_limits, position_limits, target_positions, target_rotations,
+carry_mask, profile=...)`, returning `(report, traces)`. It checks an already
+saved full `(N, D)` command matrix without solving, retiming or writing files.
+
+The active `q` row is derived from the checked, unique `active_indices` (their
+length must equal `kinematics.nq`); the caller cannot pass a second, potentially
+divergent `q`. The public `command_velocity_margin` is used over **all** `D`
+channels and actual segment durations, and `position_limits` cover **all** `D`
+joints. Every saved state is measured with `set_frame(i)`: exact floor and
+self-collision margins from the caller's kinematics plus palm position and
+rotation residuals against the supplied rigid targets.
+
+The immutable registered profile `shadow-kinematic-validation-v1` freezes the
+acceptance policy: margin tolerance `1e-7`, all-state position max `0.02 m`,
+carry position `0.0015 m`, carry orientation `1 deg`, and a reported self
+clearance policy of `0.001 m`. The enforceable self clearance is the one
+configured on the caller's kinematics. Floor acceptance is a non-negative
+signed margin; the solver's `0.003 m` reserve is not reported as an achieved
+guarantee. Empty or non-finite floor/collision results fail rather than pass.
+
+A numerical failure returns `accepted_kinematic_control=False` with finite
+per-frame error/floor/collision traces and offending frame or segment indices;
+malformed shapes, clocks, limits, rotations or profiles raise. The check covers
+sampled saved states and command segments only and explicitly reports task,
+contact, swept-volume and physics as unverified.
+
+`tests/unit_tests/retarget/test_validation.py` was authored with this
+extraction; it was not run by Goose.

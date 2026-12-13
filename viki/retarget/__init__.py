@@ -41,6 +41,13 @@ from viki.retarget.refinement import (  # noqa: F401
     get_clearance_refinement_profile,
     refine_clearance_frames,
 )
+from viki.retarget.validation import (  # noqa: F401
+    KINEMATIC_VALIDATION_PROFILES,
+    SHADOW_KINEMATIC_VALIDATION_V1,
+    KinematicValidationProfile,
+    get_kinematic_validation_profile,
+    validate_articulated_commands,
+)
 from viki.retarget.object_targets import (  # noqa: F401
     OBJECT_LIFT_RELATIVE_V1,
     OBJECT_TARGET_PROFILES,
@@ -87,6 +94,11 @@ __all__ = [
     "ClearanceRefinementProfile",
     "get_clearance_refinement_profile",
     "refine_clearance_frames",
+    "KINEMATIC_VALIDATION_PROFILES",
+    "SHADOW_KINEMATIC_VALIDATION_V1",
+    "KinematicValidationProfile",
+    "get_kinematic_validation_profile",
+    "validate_articulated_commands",
     "HUMAN_FROM_SHADOW",
     "HAND_FIT_PROFILES",
     "HandFitProfile",

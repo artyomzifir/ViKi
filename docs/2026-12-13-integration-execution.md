@@ -708,3 +708,51 @@ method was changed.
   190-frame prefix and compare the commands with the archived original. This
   extraction makes no numerical-equality, whole-path acceptance, collision
   success or hardware claim; retiming and certification remain outside.
+
+---
+
+# Integration execution ledger — M3e saved articulated-command validation
+
+Date: 2026-12-13. New checker only; no solver, retiming, file writer, default
+model or config change.
+
+## Completed (review pending)
+
+- New public `viki.retarget.validation.validate_articulated_commands(...)`,
+  exported from `viki/retarget/__init__.py`. It accepts the mutable caller
+  kinematics and the saved full `(N, D)` `float32` commands, derives active `q`
+  from checked unique `active_indices` matching `kin.nq`, and never accepts an
+  independent `q` array. It does not mutate `commands`, solve, retime or write.
+- The immutable registered profile `shadow-kinematic-validation-v1` freezes
+  margin tolerance `1e-7`, all-state position max `0.02 m`, carry `0.0015 m` /
+  `1 deg`, and reported self-clearance policy `0.001 m`. The floor check is
+  non-negative actual margin; the `0.003 m` solve reserve is marked as not an
+  achieved guarantee.
+- Speed comes from public `command_velocity_margin` over all `D` channels and
+  actual segments. Position limits cover all `D` joints. Every saved state is
+  measured with `set_frame(i)`, exact floor/collision margins and palm pose
+  residuals. Empty/non-finite geometry cannot pass. Constraint failures return
+  a finite failed report plus separate per-frame error/floor/collision traces;
+  malformed inputs raise.
+- Focused cases in `tests/unit_tests/retarget/test_validation.py` were written
+  but **not run** by Goose; no full suite was run.
+
+## Root verification (executed in `viki-runtime`)
+
+- All **831** archived `candidate.npz` states: accepted, no offending frame or
+  segment. Velocity `0.03921694505412665`, floor `0.002959462317720138 m`,
+  collision `9.822680504278838e-06 m` and all pose RMS/max values are bitwise
+  identical to `report.json`. The validator's all-D joint minimum is
+  `9.006836276803654e-08`; the original active-8 gate independently recomputed
+  from `kin.q_min/q_max` is the source `9.448425350444545e-08`.
+- `candidate_before_clearance_refinement.npz`: rejected, collision offending
+  frames exactly `[667]`, collision `-2.3781324115749276e-05 m`; frame 667
+  before refinement also had floor `0.002997912253400958 m`, position
+  `0.000205403 m`, orientation `0.437870 deg`. After refinement frame 667 has
+  floor `0.0030000189499614915 m`, collision `1.0000020527855917e-05 m`,
+  position `5.22427108581872e-07 m`, orientation `0.000804982 deg`.
+
+## Limitations
+
+- Sampled saved states and command segments only; no swept-volume, contact,
+  task-success, hardware or physics claim. No full pytest suite or Docker build.
