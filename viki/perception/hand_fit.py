@@ -1188,7 +1188,9 @@ def _refine_cln_inplace(ep, cfg=None, report=None) -> str:
     :func:`fit_hand_episode` instead.
     """
     report = report or (lambda **_k: None)
-    fc = FitConfig.from_config(cfg)
+    # Durable callers pass a _FitScope carrying the exact stored FitConfig.
+    # Legacy module/dict callers keep the original from_config resolution.
+    fc = cfg._fit_config if hasattr(cfg, "_fit_config") else FitConfig.from_config(cfg)
     cln_path = Path(ep.cln_npz)
     with np.load(cln_path, allow_pickle=True) as archive:
         data = {key: archive[key] for key in archive.files}
@@ -1316,39 +1318,70 @@ def _fit_config(cfg=None) -> FitConfig:
 
     A normalized request stores ``{"fit": {...}, "cloud": {...}}``.  Execution
     must use those exact values rather than silently re-reading defaults.
+    Unknown nested fields are rejected instead of being dropped.
     """
+    if hasattr(cfg, "_fit_config"):
+        return cfg._fit_config
     if hasattr(cfg, "get") and isinstance(cfg.get("fit"), Mapping):
+        unknown_top = set(cfg) - {"fit", "cloud"}
+        if unknown_top:
+            raise ValueError(f"unknown hand_fit config field(s): {', '.join(sorted(unknown_top))}")
+        fit = dict(cfg["fit"])
         allowed = {spec.name for spec in dataclass_fields(FitConfig)}
-        return FitConfig(**{key: value for key, value in cfg["fit"].items()
-                            if key in allowed})
+        unknown = sorted(set(fit) - allowed)
+        if unknown:
+            raise ValueError(f"unknown hand_fit fit field(s): {', '.join(unknown)}")
+        return FitConfig(**fit)
     return FitConfig.from_config(cfg)
 
 
 def _scoped_cloud() -> dict:
+    """Every known ``CLOUD_*`` setting currently in the global config."""
     from viki import config as global_cfg
     return {key: getattr(global_cfg, key) for key in dir(global_cfg)
             if key.isupper() and key.startswith("CLOUD_")}
 
 
+def _cloud_values(cfg=None) -> dict:
+    """The exact normalized cloud settings, validated against the known shape.
+
+    A requested cloud block must name every known ``CLOUD_*`` value: silently
+    replacing a missing key with the current global would let a queued request
+    run under different settings than the ones it pinned.
+    """
+    known = _scoped_cloud()
+    if hasattr(cfg, "get") and "cloud" in cfg:
+        cloud = cfg["cloud"]
+        if not isinstance(cloud, Mapping):
+            raise ValueError("hand_fit cloud config must be a mapping")
+        unknown = sorted(set(cloud) - set(known))
+        missing = sorted(set(known) - set(cloud))
+        if unknown or missing:
+            raise ValueError(
+                "hand_fit cloud config must hold exactly the known CLOUD_* keys "
+                f"(unknown: {unknown}, missing: {missing})")
+        return dict(cloud)
+    return known
+
+
 def _fit_config_json(cfg=None) -> dict:
     from viki.runs import json_value
-    return {"fit": asdict(_fit_config(cfg)), "cloud": json_value(_scoped_cloud())}
+    return {"fit": asdict(_fit_config(cfg)), "cloud": json_value(_cloud_values(cfg))}
 
 
 class _FitScope:
-    """Module-like view carrying exactly the values a normalized request pinned.
+    """View carrying exactly the FitConfig and cloud values a request pinned.
 
-    ``_refine_cln_inplace`` accepts the historical config module.  This adapter
-    maps FitConfig fields back to ``PERCEPTION_HAND_FIT_*`` names and adds the
-    global ``CLOUD_*`` values, so the fitter sees the same effective settings
-    that preflight recorded.
+    ``_refine_cln_inplace`` reads ``_fit_config`` directly when present, so the
+    stored dataclass values reach the optimizer without a lossy round-trip
+    through ``PERCEPTION_HAND_FIT_*`` names (which miss ``calib_frames``,
+    ``outer_step_tol`` and spell Huber as ``HUBER_M``).  The cloud attributes
+    preserve the legacy ``getattr(active_cfg, "CLOUD_*")`` reads.
     """
 
-    def __init__(self, fit: FitConfig):
-        for spec in dataclass_fields(FitConfig):
-            setattr(self, f"PERCEPTION_HAND_FIT_{spec.name.upper()}",
-                    getattr(fit, spec.name))
-        for key, value in _scoped_cloud().items():
+    def __init__(self, fit: FitConfig, cloud: Mapping | None = None):
+        self._fit_config = fit
+        for key, value in (cloud if cloud is not None else _scoped_cloud()).items():
             setattr(self, key, value)
 
 
@@ -1416,8 +1449,9 @@ def fit_hand_input_preflight(ep, cfg=None) -> dict:
         if depth_dir.is_dir():
             inputs.append({"name": f"depth:{dev}", **artifact(ep, depth_dir)})
 
+    cloud = _cloud_values(cfg)
     preset = meta.get("calibration_preset")
-    if preset and bool(getattr(_FitScope(_fit_config(cfg)), "CLOUD_BG_SUBTRACT", True)):
+    if preset and bool(cloud.get("CLOUD_BG_SUBTRACT", True)):
         from viki.calibration import presets
         preset_file = Path(presets.preset_path(preset))
         if preset_file.is_file():
@@ -1462,6 +1496,17 @@ def refine_cln(ep, cfg=None, report=None) -> str:
     return _refine_cln_inplace(ep, cfg=cfg, report=report)
 
 
+def _has_extrinsic(raw: Path, dev: str) -> bool:
+    """Whether the fitter's camera enumeration would include ``dev``."""
+    path = raw / "extrinsics.json"
+    if not path.is_file():
+        return False
+    try:
+        return dev in json.loads(path.read_text())
+    except (OSError, ValueError):
+        return False
+
+
 def fit_hand_episode(ep, cfg=None, report=None) -> str:
     """Durably fit one episode into an immutable run, then publish atomically.
 
@@ -1481,7 +1526,7 @@ def fit_hand_episode(ep, cfg=None, report=None) -> str:
 
     report = report or (lambda **_k: None)
     fit_cfg = _fit_config(cfg)
-    scope = _FitScope(fit_cfg)
+    scope = _FitScope(fit_cfg, _cloud_values(cfg))
     preflight = fit_hand_input_preflight(ep, cfg)
 
     original = Path(ep.cln_npz)
@@ -1499,6 +1544,9 @@ def fit_hand_episode(ep, cfg=None, report=None) -> str:
         inputs_dir.mkdir(parents=True, exist_ok=True)
         snapshot = inputs_dir / "cln.npz"
         shutil.copy2(original, snapshot)
+        if file_hash(snapshot) != original_hash:
+            raise RuntimeError(
+                f"hand_fit {ep.id}: cln.npz changed while it was being snapshotted")
         run.add_inputs([snapshot])
 
         work = run.directory / "work"
@@ -1522,22 +1570,54 @@ def fit_hand_episode(ep, cfg=None, report=None) -> str:
                 "(no usable depth/calibration, or the fit was a no-op)")
 
         def publish(owner, paths):
-            # Runs after worker cancellation and input/output verification.
+            # Runs after the worker cancellation gate and output verification.
             if file_hash(original) != original_hash:
                 raise RuntimeError(
                     f"hand_fit {ep.id}: active cln.npz changed during the fit; "
                     "refusing to overwrite it")
+            # Run does not hash the stat-pinned RGB enumeration, so recheck it
+            # and the camera set here, before any public alias is replaced.
+            expected = {entry["name"]: entry["sha256"]
+                        for entry in owner.value["scoped_inputs"]
+                        if entry.get("pin") == "stat"}
+            current_mp4 = {f"rgb:{mp4.stem}" for mp4 in sorted(Path(ep.raw_dir).glob("*.mp4"))
+                           if _has_extrinsic(Path(ep.raw_dir), mp4.stem)}
+            if current_mp4 != set(expected):
+                raise RuntimeError(
+                    f"hand_fit {ep.id}: source camera enumeration changed during the fit")
+            for name, pin in expected.items():
+                path = next(Path(entry["path"]) for entry in owner.value["scoped_inputs"]
+                            if entry.get("name") == name)
+                if _stat_pin(path, name)["sha256"] != pin:
+                    raise RuntimeError(
+                        f"hand_fit {ep.id}: source file changed during the fit: {path}")
+
+            staged_hash = file_hash(paths[0])
             destination = Path(ep.cln_npz)
             fd, temporary = tempfile.mkstemp(
                 prefix=f".{destination.name}.", dir=destination.parent)
             os.close(fd)
             try:
                 shutil.copy2(paths[0], temporary)
+                if file_hash(temporary) != staged_hash:
+                    raise RuntimeError(
+                        f"hand_fit {ep.id}: publication copy differs from the fit")
                 # Replaces a symlink itself rather than writing through it.
                 os.replace(temporary, destination)
+                if file_hash(destination) != staged_hash:
+                    raise RuntimeError(
+                        f"hand_fit {ep.id}: active cln.npz does not hold the fit bytes")
             finally:
                 Path(temporary).unlink(missing_ok=True)
-            return [destination]
+            # The active path is a publication alias; the immutable result under
+            # the run directory remains the Run's output so later fits cannot
+            # make this run stale.
+            owner.value["publication"] = {
+                "alias": str(destination), "sha256": staged_hash,
+                "target": str(paths[0]),
+            }
+            owner.save()
+            return [paths[0]]
 
         run.complete([result], publish=publish)
 

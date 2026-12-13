@@ -41,6 +41,29 @@ def test_fit_hand_episode_no_fit_raises_and_preserves_source(tmp_path):
     assert "hand_fit_joint_angles" not in np.load(ep.cln_npz).files
 
 
+def test_preflight_rejects_unknown_nested_and_cloud_keys(tmp_path):
+    ep = _episode(tmp_path)
+    with pytest.raises(ValueError, match="unknown hand_fit fit field"):
+        hf.fit_hand_input_preflight(ep, {"fit": {"not_a_setting": 1}, "cloud": {}})
+    with pytest.raises(ValueError, match="exactly the known CLOUD"):
+        hf.fit_hand_input_preflight(ep, {"fit": {}, "cloud": {"CLOUD_BG_SUBTRACT": False}})
+
+
+def test_no_fit_leaves_symlinked_source_target_untouched(tmp_path):
+    ep = _episode(tmp_path)
+    target = tmp_path / "external-cln.npz"
+    target.write_bytes(ep.cln_npz.read_bytes())
+    ep.cln_npz.unlink()
+    ep.cln_npz.symlink_to(target)
+    before = target.read_bytes()
+
+    with pytest.raises(hf.HandFitNoFitError):
+        hf.fit_hand_episode(ep)
+
+    assert target.read_bytes() == before
+    assert ep.cln_npz.is_symlink()
+
+
 def test_fit_hand_episode_cancel_gate_does_not_publish(tmp_path, monkeypatch):
     from viki.runs import execution_hooks
 
