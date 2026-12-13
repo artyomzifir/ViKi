@@ -1286,13 +1286,17 @@ def _execute_cloud(ep, config, plan, report):
 
 
 def _normalize_hand_fit(ep, config, options) -> dict:
-    raw = _strict_keys(config, frozenset(), "hand_fit")
-    return _block(raw, _no_plan(), [_pin(ep.cln_npz, "cln_npz")], [])
+    from viki.perception import fit_hand_input_preflight
+
+    raw = _strict_keys(config, frozenset({"fit", "cloud"}), "hand_fit")
+    preflight = fit_hand_input_preflight(ep, raw or None)
+    return _block(preflight["config"], _no_plan(), preflight["inputs"], [])
 
 
 def _execute_hand_fit(ep, config, plan, report):
-    from viki.perception import refine_cln
-    return refine_cln(ep)
+    from viki.perception import fit_hand_episode
+
+    return fit_hand_episode(ep, config, report=report)
 
 
 # ───────────────────────────── legacy retarget ────────────────────────────

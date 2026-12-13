@@ -948,7 +948,7 @@ def prepare_episode(
     )
     if hand_fit:
         try:
-            from viki.perception.hand_fit import refine_cln
+            from viki.perception import refine_cln
 
             refine_cln(ep, report=report)
             from viki.prepare.checkpoints import atomic_savez, write_comparison
