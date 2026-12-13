@@ -135,6 +135,10 @@ class PromptBody(BaseModel):
     source_episode: str | None = None
     max_width: int = Field(default=640, ge=1, le=640)
     provenance: dict | str = "manual_annotation"
+    # UI obtains this from GET /api/offline/prompt-frame/meta. Required so
+    # coordinates can never bind to a frame the client did not display.
+    first_rgb_sha256: str = Field(min_length=64, max_length=64,
+                                  pattern=r"^[0-9a-f]{64}$")
 
 
 def _normalize(body: OperationBody):
@@ -340,7 +344,8 @@ def create_prompts(body: PromptBody):
         save_camera_mask_prompts, ep, camera=body.camera,
         person_ids=body.person_ids, object_ids=body.object_ids,
         prompts=body.prompts, source_episode=source,
-        max_width=body.max_width, provenance=body.provenance)
+        max_width=body.max_width, provenance=body.provenance,
+        expected_first_rgb_sha256=body.first_rgb_sha256)
     return {"schema": CAMERA_PROMPTS_SCHEMA,
             "run_id": result["run_id"], "path": result["path"],
             "prompts_json": result["prompts_json"], "roles": result["roles"]}

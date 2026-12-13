@@ -228,7 +228,8 @@ def parse_camera_mask_tracking_config(value, *, ep: Episode) -> CameraMaskTracki
 
 def _load_prompts(path: Path, declared: Sequence[int], width: int, height: int, *,
                   camera: str, frames: int, timestamps: Sequence[int], world: str,
-                  K: np.ndarray, T: np.ndarray, first_rgb_sha256: str):
+                  K: np.ndarray, T: np.ndarray, first_rgb_sha256: str,
+                  expected_roles: Mapping[int, str] | None = None):
     """Load prompts and return ``(normalized, provenance_record)``.
 
     A versioned ``camera_prompts`` seed is bound to the exact capture before
@@ -241,7 +242,8 @@ def _load_prompts(path: Path, declared: Sequence[int], width: int, height: int, 
         normalized = validate_camera_prompts_seed(
             payload, declared=declared, camera=camera, frames=frames,
             timestamps=timestamps, world=world, K=K, T=T,
-            first_rgb_sha256=first_rgb_sha256, width=width, height=height)
+            first_rgb_sha256=first_rgb_sha256, width=width, height=height,
+            expected_roles=expected_roles)
         return normalized, {
             "kind": "camera_prompts_seed", "run_id": payload.get("run_id"),
             "path": str(path), "sha256": _file_sha256(path),
@@ -507,7 +509,8 @@ def track_camera_masks(ep: Episode, config: CameraMaskTrackingConfig | Mapping |
                 _load_prompts(config.prompts_json, declared, width, height,
                               camera=config.camera, frames=frames,
                               timestamps=timestamps, world=world, K=K, T=T,
-                              first_rgb_sha256=rgb_hashes[0])
+                              first_rgb_sha256=rgb_hashes[0],
+                              expected_roles=config.roles())
                 if config.prompts_json is not None else ({}, None))
             seed, seed_revision = _seed_masks(
                 ep, config, width, height, timestamps, world, K, T, rgb_hashes[0]) \

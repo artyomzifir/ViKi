@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -37,6 +38,7 @@ CAMERA_PROMPTS_SCHEMA = "viki_camera_prompts_v1"
 PROMPT_FRAME = 0
 LINEAGE_BOUND = "source_rgb_frame0_bound"
 LINEAGE_LEGACY = "unknown"
+_SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
 def _prompt_mapping(payload):
@@ -48,6 +50,37 @@ def _prompt_mapping(payload):
             raise ValueError("prompts JSON 'objects' must be an object keyed by ID")
         return nested
     return payload
+
+
+def _strict_int(value, what: str) -> int:
+    """Non-bool integer pixels; reject fractions, NaN and infinities."""
+    if isinstance(value, bool):
+        raise ValueError(f"{what} must be an integer, not a boolean")
+    if isinstance(value, (int, np.integer)):
+        return int(value)
+    if isinstance(value, (float, np.floating)):
+        number = float(value)
+        if not np.isfinite(number) or not number.is_integer():
+            raise ValueError(f"{what} must be an integer pixel, got {value!r}")
+        return int(number)
+    raise ValueError(f"{what} must be an integer pixel, got {value!r}")
+
+
+def _strict_id(key, what: str = "prompt ID") -> int:
+    """Integer object IDs from a JSON key or list ``id``, without coercion."""
+    if isinstance(key, bool):
+        raise ValueError(f"{what} must be an integer, not a boolean")
+    if isinstance(key, (int, np.integer)):
+        return int(key)
+    if isinstance(key, (float, np.floating)):
+        return _strict_int(key, what)
+    if isinstance(key, str):
+        text = key.strip()
+        if not text or (text[0] in "+-" and not text[1:].isdigit()) \
+                or not text.lstrip("+-").isdigit():
+            raise ValueError(f"{what} {key!r} is not an integer")
+        return int(text)
+    raise ValueError(f"{what} {key!r} is not an integer")
 
 
 def prompt_mapping(value) -> Mapping:
@@ -75,10 +108,7 @@ def parse_prompt_objects(payload, declared: Sequence[int], width: int, height: i
     mapping = _prompt_mapping(payload)
     normalized: dict[int, dict[str, Any]] = {}
     for key, value in mapping.items():
-        try:
-            object_id = int(key)
-        except (TypeError, ValueError) as exc:
-            raise ValueError(f"prompt ID {key!r} is not an integer") from exc
+        object_id = _strict_id(key)
         if object_id in normalized:
             raise ValueError(f"prompt ID {object_id} is declared twice")
         if not isinstance(value, Mapping):
@@ -92,9 +122,8 @@ def parse_prompt_objects(payload, declared: Sequence[int], width: int, height: i
         if box is not None:
             if isinstance(box, (str, bytes)) or len(box) != 4:
                 raise ValueError(f"prompt {object_id} box must be [x1,y1,x2,y2]")
-            coords = [int(v) for v in box]
-            if coords != list(box):
-                raise ValueError(f"prompt {object_id} box must be integer pixels")
+            coords = [_strict_int(v, f"prompt {object_id} box coordinate")
+                      for v in box]
             x1, y1, x2, y2 = coords
             if not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
                 raise ValueError(
@@ -107,7 +136,8 @@ def parse_prompt_objects(payload, declared: Sequence[int], width: int, height: i
             for point in points:
                 if isinstance(point, (str, bytes)) or len(point) != 2:
                     raise ValueError(f"prompt {object_id} point must be [x,y]")
-                x, y = int(point[0]), int(point[1])
+                x = _strict_int(point[0], f"prompt {object_id} point x")
+                y = _strict_int(point[1], f"prompt {object_id} point y")
                 if not (0 <= x < width and 0 <= y < height):
                     raise ValueError(
                         f"prompt {object_id} point is outside the {width}x{height} frames")
@@ -115,9 +145,12 @@ def parse_prompt_objects(payload, declared: Sequence[int], width: int, height: i
             if labels is None:
                 point_labels = [1] * len(coords)
             else:
-                if len(labels) != len(coords) or any(int(v) not in (0, 1) for v in labels):
+                if isinstance(labels, (str, bytes)) or len(labels) != len(coords):
                     raise ValueError(f"prompt {object_id} labels must be one 0/1 per point")
-                point_labels = [int(v) for v in labels]
+                point_labels = [_strict_int(v, f"prompt {object_id} label")
+                                for v in labels]
+                if any(value not in (0, 1) for value in point_labels):
+                    raise ValueError(f"prompt {object_id} labels must be one 0/1 per point")
             item["points"] = coords
             item["labels"] = point_labels
         normalized[object_id] = item
@@ -130,7 +163,8 @@ def parse_prompt_objects(payload, declared: Sequence[int], width: int, height: i
 def validate_camera_prompts_seed(seed, *, declared: Sequence[int], camera: str,
                                  frames: int, timestamps: Sequence[int], world: str,
                                  K: np.ndarray, T: np.ndarray,
-                                 first_rgb_sha256: str, width: int, height: int):
+                                 first_rgb_sha256: str, width: int, height: int,
+                                 expected_roles: Mapping | None = None):
     """Reject a seed that was NOT annotated on the exact capture being tracked.
 
     Mirrors the ``seed_revision`` binding: same camera, roles, resized geometry,
@@ -141,11 +175,25 @@ def validate_camera_prompts_seed(seed, *, declared: Sequence[int], camera: str,
         raise ValueError("prompt seed has an unsupported schema")
     if seed.get("camera") != camera:
         raise ValueError("prompt seed belongs to a different camera")
-    persons = sorted(int(v) for v in seed.get("person_ids", ()))
-    objects = sorted(int(v) for v in seed.get("object_ids", ()))
-    roles = {int(key): str(value) for key, value in (seed.get("roles") or {}).items()}
-    expected = {int(v): "person" for v in persons}
-    expected.update({int(v): "object" for v in objects})
+    persons = sorted(_strict_id(v) for v in seed.get("person_ids", ()))
+    objects = sorted(_strict_id(v) for v in seed.get("object_ids", ()))
+    roles = {_strict_id(key): str(value)
+             for key, value in (seed.get("roles") or {}).items()}
+    if expected_roles is None:
+        # Programmatic legacy caller: derive from the seed's own declaration.
+        expected = {int(v): "person" for v in persons}
+        expected.update({int(v): "object" for v in objects})
+    else:
+        # The caller (mask tracking) passes the exact config roles. Comparing
+        # against the seed's own declaration alone would accept a person/object
+        # swap for the same IDs.
+        expected = {int(key): str(value) for key, value in expected_roles.items()}
+        expected_persons = sorted(key for key, value in expected.items()
+                                  if value == "person")
+        expected_objects = sorted(key for key, value in expected.items()
+                                  if value == "object")
+        if persons != expected_persons or objects != expected_objects:
+            raise ValueError("prompt seed person/object IDs differ from the declared roles")
     if roles != expected or set(expected) != set(declared):
         raise ValueError("prompt seed roles differ from the declared roles")
     if int(seed.get("width", -1)) != width or int(seed.get("height", -1)) != height:
@@ -215,7 +263,8 @@ def _source_clock(reader: RecordedSceneReader, frames: int) -> list[int]:
 
 def save_camera_mask_prompts(ep: Episode, *, camera: str, person_ids, object_ids=(),
                              prompts, source_episode: Episode | None = None,
-                             max_width: int = 640, provenance: Any = "manual_annotation"):
+                             max_width: int = 640, provenance: Any = "manual_annotation",
+                             expected_first_rgb_sha256: str | None = None):
     """Write one immutable, captured-bound frame-0 prompt seed revision.
 
     Performs no model load, GPU allocation, mask creation or tracking. Returns
@@ -234,6 +283,11 @@ def save_camera_mask_prompts(ep: Episode, *, camera: str, person_ids, object_ids
             or not 0 < max_width <= 640:
         raise ValueError("max_width must be an integer in 1..640")
     declared_provenance = _provenance(provenance)
+    if expected_first_rgb_sha256 is not None:
+        if not isinstance(expected_first_rgb_sha256, str) \
+                or not _SHA256.fullmatch(expected_first_rgb_sha256):
+            raise ValueError("expected_first_rgb_sha256 must be a lowercase SHA-256 digest")
+        expected_first_rgb_sha256 = expected_first_rgb_sha256.lower()
 
     source_ep = ep if source_episode is None else source_episode
     if not isinstance(source_ep, Episode):
@@ -259,6 +313,11 @@ def save_camera_mask_prompts(ep: Episode, *, camera: str, person_ids, object_ids
         rgb = np.ascontiguousarray(frame.rgb)
         height, width = rgb.shape[:2]
         first_rgb_sha256 = hashlib.sha256(rgb.tobytes()).hexdigest()
+        if expected_first_rgb_sha256 is not None \
+                and first_rgb_sha256 != expected_first_rgb_sha256:
+            raise ValueError(
+                "annotated preview frame no longer matches source frame 0; "
+                "reload the preview before saving prompts")
         K = np.asarray(frame.K, dtype=float).copy()
         T = np.asarray(frame.T_world_camera, dtype=float).copy()
         if not np.isfinite(K).all() or not np.isfinite(T).all():
@@ -308,6 +367,9 @@ def save_camera_mask_prompts(ep: Episode, *, camera: str, person_ids, object_ids
         "prompts": stored_prompts,
         "provenance": declared_provenance,
         "lineage": LINEAGE_BOUND,
+        "preview_binding": ("client_sha256" if expected_first_rgb_sha256 is not None
+                            else "programmatic_unverified"),
+        "preview_first_rgb_sha256": expected_first_rgb_sha256,
         "reference_provided": True,
         "independence": "not_claimed",
         "mask_math": "not_performed",
@@ -393,7 +455,7 @@ def prompt_frame_preview(ep: Episode, camera: str, max_width: int = 640):
     if isinstance(max_width, bool) or not isinstance(max_width, int) or max_width < 1:
         raise ValueError("max_width must be a positive integer")
     import cv2
-    from viki.render.mjpeg import encode_jpeg
+    from viki.render import encode_jpeg
 
     with RecordedSceneReader(ep, (camera,)) as reader:
         observation = reader.read(camera, PROMPT_FRAME, max_width=max_width)
