@@ -7,7 +7,8 @@ from viki.synthesis.photographic import (save_photographic_recipe,
                                           list_photographic_recipes,
                                           photographic_recipe_inputs)
 from viki.synthesis.photographic_render import (render_photographic_recipe,
-                                                photographic_render_inputs)
+                                                photographic_render_inputs,
+                                                photographic_render_artifact)
 
 __all__ = ["SceneJobStore", "save_scene_recipe", "list_scene_recipes",
            "save_photographic_recipe", "load_photographic_recipe",
@@ -16,7 +17,8 @@ __all__ = ["SceneJobStore", "save_scene_recipe", "list_scene_recipes",
            "render_camera_robot", "render_camera_objects", "compose_camera_video",
            "encode_action_video", "validate_action_video", "load_visual_geometry",
            "render_photographic_recipe", "photographic_recipe_inputs",
-           "photographic_render_inputs", "collect_visual_inputs"]
+           "photographic_render_inputs", "photographic_render_artifact",
+           "collect_visual_inputs"]
 
 from viki.synthesis.meshes import load_visual_geometry, collect_visual_inputs
 

@@ -17,6 +17,6 @@ Two writers, because they answer different needs:
 """
 
 from viki.export.run import export_dataset  # noqa: F401
-from viki.export.trajectory import export_trajectories  # noqa: F401
+from viki.export.trajectory import export_episode, export_trajectories  # noqa: F401
 
-__all__ = ["export_dataset", "export_trajectories"]
+__all__ = ["export_dataset", "export_episode", "export_trajectories"]

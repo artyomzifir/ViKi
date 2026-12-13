@@ -705,7 +705,8 @@ def _execute_replay(ep, config, plan, report):
 
 
 def _normalize_trajectory_export(ep, config, options) -> dict:
-    raw = _strict_keys(config, frozenset({"out_dir", "name", "plan_id"}),
+    raw = _strict_keys(config, frozenset({"out_dir", "name", "plan_id",
+                                          "synthesis_run_id"}),
                        "trajectory_export")
     if "out_dir" not in raw:
         raise ValueError("trajectory_export requires out_dir")
@@ -746,16 +747,29 @@ def _normalize_trajectory_export(ep, config, options) -> dict:
                         ("replay", selected.replay_h5)):
         if path.is_file() and stage_done(selected, stage):
             pins.append(_pin(path, f"optional:{stage}"))
+    synthesis_run_id = raw.get("synthesis_run_id")
+    if synthesis_run_id is not None:
+        if not isinstance(synthesis_run_id, str) or not synthesis_run_id.strip():
+            raise ValueError("synthesis_run_id must be a non-empty string")
+        from viki.export.rgb import render_export_inputs
+        rgb = render_export_inputs(selected, synthesis_run_id)
+        pins.extend(rgb["inputs"])
     normalized = {"out_dir": str(out_dir), "name": name,
-                  "plan_id": plan["run_id"]}
-    return _block(normalized, plan, pins, [{"stage": "retarget",
-                                            "run_id": plan["run_id"]}])
+                  "plan_id": plan["run_id"],
+                  "synthesis_run_id": synthesis_run_id}
+    upstream = [{"stage": "retarget", "run_id": plan["run_id"]}]
+    if synthesis_run_id is not None:
+        for entry in rgb["upstream"]:
+            if entry not in upstream:
+                upstream.append(entry)
+    return _block(normalized, plan, pins, upstream)
 
 
 def _execute_trajectory_export(ep, config, plan, report):
     from viki.export import export_trajectories
     return export_trajectories([str(ep.root)], config["out_dir"],
-                               name=config.get("name"), plan_id=plan["run_id"])
+                               name=config.get("name"), plan_id=plan["run_id"],
+                               synthesis_run_id=config.get("synthesis_run_id"))
 
 
 # ─────────────────────────────── registry ─────────────────────────────────

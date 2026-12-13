@@ -436,6 +436,38 @@ def photographic_render_inputs(ep: Episode, recipe_run_id: str) -> dict:
     }
 
 
+def photographic_render_artifact(ep: Episode, run_id: str) -> dict:
+    """Read one completed, current ``scene_render`` run without rewriting it.
+
+    This is the public read used by export: it refuses an incomplete or stale
+    run, a missing/foreign render manifest, or any recorded output whose bytes
+    changed after completion.
+    """
+    manifest = manifest_path(ep, "scene_render", run_id)
+    if not manifest.is_file():
+        raise FileNotFoundError(f"scene_render run not found: {run_id}")
+    value = _json(manifest)
+    if value.get("state") != "done":
+        raise ValueError(f"scene_render run {run_id} is incomplete")
+    check = freshness(ep, "scene_render", run_id)
+    if check["state"] != "current":
+        raise ValueError(
+            f"scene_render run {run_id} is not current: {'; '.join(check['reasons'])}")
+    directory = manifest.parent
+    render = _json(directory / "render_manifest.json")
+    if (render.get("schema") != "viki_photographic_render_manifest_v1"
+            or render.get("state") != "complete"):
+        raise ValueError(f"scene_render run {run_id} has no complete render manifest")
+    if render.get("plan_run_id") != value["config"].get("plan_run_id"):
+        raise ValueError("render manifest and run config name different plan runs")
+    for entry in value["outputs"]:
+        if artifact(ep, entry) != entry:
+            raise ValueError(
+                f"scene_render output changed after completion: {entry['path']}")
+    return {"run_id": run_id, "directory": directory, "manifest": render,
+            "run": value}
+
+
 def render_photographic_recipe(ep: Episode, recipe_run_id: str, *, report=None,
                                keep_frames=False) -> dict:
     """Render every saved action state for every selected recipe camera.

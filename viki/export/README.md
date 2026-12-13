@@ -120,6 +120,35 @@ An episode qualifies when retarget has produced a readable `plan.h5`. One
 unreadable episode is skipped and listed in the manifest's `skipped`, never
 fatal to the rest.
 
+## RGB assets (optional)
+
+```bash
+viki export <episode> --out data/datasets/pick --synthesis-run <scene_render run ID>
+```
+
+`export_trajectories(..., synthesis_run_id=...)` (and `export_episode`) admit RGB
+only from one **completed, current** `scene_render` run that was produced from
+exactly the pinned plan run and the same `plan.h5` bytes; every command, name,
+action/source clock and source-frame index must equal the plan archive, else the
+export rejects the request. Render inputs are pinned through the same workflow
+normalizer, so a stale or foreign render cannot be attached silently.
+
+Assets are copied byte-for-byte into `episodes/<id>/rgb/` (`<camera>.mp4`,
+`cameras.json`, optional `object_motion.npz`) and each video is re-decoded by the
+public action-video validator: origin 0, exact integer action PTS, terminal hold
+from the render manifest, and the actual frame count. Videos are never re-encoded
+or re-timed. The numpy `.npz` stays loadable with `allow_pickle=False` and needs
+no torch; RGB reading is the caller's independent decoder choice.
+
+Episode metadata records the render run, plan SHA-256, renderer profile/hashes,
+camera calibration pointers (`cameras.json` K/T_world/dimensions), background
+provenance (`reserved_camera_demo`, `source_rgb_used`,
+`independent_heldout_evaluation: false`), provided object-pose policy, and the
+unverified physical/grasp state (`synthesis_ready: false`). The photographic
+background uses the rig's reserved demonstration RGB, so these assets are **not**
+an independent held-out evaluation, and the label outcome remains a human label,
+not a robot success verdict.
+
 ## LeRobot dataset
 
 Eligibility is the stricter one: `retarget` and the explicit offline dry-run

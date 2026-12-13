@@ -381,7 +381,8 @@ def _cmd_export(a) -> None:
     else:
         from viki.export import export_trajectories
 
-        print(export_trajectories(a.episodes, a.out, name=a.name, plan_id=a.plan))
+        print(export_trajectories(a.episodes, a.out, name=a.name, plan_id=a.plan,
+                                  synthesis_run_id=a.synthesis_run))
 
 
 def _cmd_viz(a) -> None:
@@ -1037,6 +1038,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     px.add_argument("--name", default=None, help="dataset name in the manifest")
     px.add_argument("--plan", default=None, help="plan name or run ID for each episode; default: selected")
+    px.add_argument("--synthesis-run", default=None,
+                    help="completed scene_render run ID whose calibrated RGB assets are bundled (one episode)")
     px.add_argument("--fps", type=int, default=15, help="lerobot format only")
     px.set_defaults(func=_cmd_export)
 

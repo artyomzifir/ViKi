@@ -408,6 +408,7 @@ def export_trajectories(
     *,
     name: str | None = None,
     plan_id: str | None = None,
+    synthesis_run_id: str | None = None,
 ) -> str:
     """Write a trajectory bundle. Returns the output directory path.
 
@@ -421,6 +422,11 @@ def export_trajectories(
     # Never overwrite a published bundle: a consumer may still be reading it.
     if out.exists():
         raise FileExistsError(f"export output already exists: {out}")
+    if synthesis_run_id is not None:
+        if not isinstance(synthesis_run_id, str) or not synthesis_run_id.strip():
+            raise ValueError("synthesis_run_id must be a non-empty string")
+        if len(episode_ids) != 1:
+            raise ValueError("an RGB-bearing export names exactly one episode")
     out.parent.mkdir(parents=True, exist_ok=True)
     # The entire stage is written into one unique sibling directory. Nothing
     # becomes visible at ``out`` until every episode and the manifest are
@@ -463,12 +469,18 @@ def export_trajectories(
                                         ("replay", ep.replay_h5)):
                         if stage_done(ep, stage) and path.is_file():
                             inputs.append(path)
+                    dependencies = ["retarget", "prepare"]
+                    if synthesis_run_id is not None:
+                        from viki.export.rgb import render_export_inputs
+                        rgb_inputs = render_export_inputs(ep, synthesis_run_id)
+                        inputs.extend(rgb_inputs["inputs"])
+                        dependencies.append("scene_render")
                     run = stack.enter_context(recording(
                         ep, "export",
                         config={"format": "trajectory", "name": name,
                                 "schema_version": SCHEMA_VERSION,
                                 "out": str(out.absolute())},
-                        inputs=inputs, dependencies=["retarget", "prepare"]))
+                        inputs=inputs, dependencies=dependencies))
                     arrays, record = _episode_bundle(ep)
                     record["export_run_id"] = run.run_id
                     dest.mkdir(parents=True, exist_ok=True)
@@ -481,6 +493,10 @@ def export_trajectories(
                         else:
                             target.unlink(missing_ok=True)
                     _copy_provenance(ep, dest / "provenance", record["provenance"])
+                    if synthesis_run_id is not None:
+                        from viki.export.rgb import publish_rgb_assets
+                        publish_rgb_assets(ep, synthesis_run_id,
+                                           dest / "rgb", record)
                     atomic_json(dest / "meta.json", record)
                     staged = [p for p in dest.rglob("*") if p.is_file()]
                 except Exception as exc:  # noqa: BLE001 - one bad episode must not lose the rest
@@ -594,3 +610,16 @@ def _copy_provenance(ep: Episode, destination: Path, provenance: dict) -> None:
     for ref in provenance.values():
         if ref["run_id"] and ref["state"] == "current":
             copy(ref["stage"], ref["run_id"])
+
+
+def export_episode(
+    episode_id: str | Path,
+    out_dir: str | Path,
+    *,
+    name: str | None = None,
+    plan_id: str | None = None,
+    synthesis_run_id: str | None = None,
+) -> str:
+    """Export exactly one episode; ``synthesis_run_id`` adds its RGB assets."""
+    return export_trajectories([episode_id], out_dir, name=name, plan_id=plan_id,
+                               synthesis_run_id=synthesis_run_id)

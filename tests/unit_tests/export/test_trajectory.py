@@ -437,3 +437,29 @@ def test_cancel_before_completion_publishes_nothing(tmp_path):
             export_trajectories([str(ep.root)], tmp_path / "bundle")
     assert not (tmp_path / "bundle").exists()
     assert not list(tmp_path.glob(".bundle.partial-*"))
+
+
+def test_rgb_export_names_exactly_one_episode(tmp_path):
+    ep, _ = _planned_episode(tmp_path / "ep")
+    other, _ = _planned_episode(tmp_path / "other")
+    with pytest.raises(ValueError, match="exactly one episode"):
+        export_trajectories([str(ep.root), str(other.root)], tmp_path / "bundle",
+                            synthesis_run_id="render-run")
+    assert not (tmp_path / "bundle").exists()
+
+
+def test_unknown_render_run_is_refused_before_any_output(tmp_path):
+    ep, _ = _planned_episode(tmp_path / "ep")
+    with pytest.raises(FileNotFoundError, match="scene_render run not found"):
+        export_trajectories([str(ep.root)], tmp_path / "bundle",
+                            synthesis_run_id="20260101T000000-deadbeefcafe")
+    assert not (tmp_path / "bundle").exists()
+    assert not list(tmp_path.glob(".bundle.partial-*"))
+
+
+def test_export_episode_is_the_single_episode_public_api(tmp_path):
+    from viki.export import export_episode
+    ep, n = _planned_episode(tmp_path / "ep")
+    out = export_episode(ep.root, tmp_path / "bundle")
+    manifest = json.loads((Path(out) / "dataset.json").read_text())
+    assert manifest["episode_count"] == 1 and manifest["total_frames"] == n
