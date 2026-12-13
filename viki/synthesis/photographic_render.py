@@ -188,7 +188,7 @@ def _load_cameras(ep: Episode, directory: Path, backgrounds: dict):
 
 def _render(ep: Episode, recipe: dict, directory: Path, *, report=None,
             keep_frames=False):
-    """Execute the pinned Warp profile under one shared scene GPU lease."""
+    """Execute the pinned Warp profile; the caller holds the scene GPU lease."""
     renderer_contract = recipe.get("renderer") or {}
     if (renderer_contract.get("profile") != PHOTOGRAPHIC_RENDERER_PROFILE
             or renderer_contract.get("version") != PHOTOGRAPHIC_RENDERER_VERSION):
@@ -205,9 +205,6 @@ def _render(ep: Episode, recipe: dict, directory: Path, *, report=None,
     geometry, mesh_inputs = _geometry(recipe, directory, motion)
     cameras, camera_ids, images, depths = _load_cameras(ep, directory, backgrounds)
 
-    from viki.reconstruction import exclusive_scene_gpu
-
-    @exclusive_scene_gpu
     def execute(run):
         renderer = CudaRigRenderer(
             geometry, cameras, images, depths)
@@ -243,6 +240,10 @@ def _render(ep: Episode, recipe: dict, directory: Path, *, report=None,
                        total=int(motion["timestamps"].size), run_id=run.run_id)
         return renderer, folders, stats
 
+    from viki.benchmark import diagnostic_input_paths, write_diagnostic_frames
+    diagnostic_inputs = (diagnostic_input_paths(ep, recipe, directory)
+                         if recipe.get("diagnostics") else [])
+
     with recording(
         ep, "scene_render",
         config={
@@ -263,6 +264,7 @@ def _render(ep: Episode, recipe: dict, directory: Path, *, report=None,
             directory / "backgrounds.json",
             plan_episode(ep, recipe["plan_run_id"], require_current=True).plan_h5,
             *mesh_inputs,
+            *diagnostic_inputs,
             *[manifest_path(ep, "scene_background", run_id).parent / name
               for run_id in recipe["backgrounds"]["run_ids"].values()
               for name in ("background.png", "background_depth.npz",
@@ -303,10 +305,11 @@ def _render(ep: Episode, recipe: dict, directory: Path, *, report=None,
 
         diagnostic = {}
         if recipe.get("diagnostics"):
-            from viki.benchmark.photographic import write_diagnostic_frames
             diagnostic = write_diagnostic_frames(
                 ep, recipe, directory, folders, run.directory / "diagnostic_frames",
                 camera_ids, report=report)
+            outputs.append(
+                run.directory / "diagnostic_frames" / "diagnostic_profile.json")
         videos = {}
         for camera_id in camera_ids:
             report_path = encode_action_video(
@@ -391,7 +394,11 @@ def render_photographic_recipe(ep: Episode, recipe_run_id: str, *, report=None,
     """
     if not isinstance(ep, Episode):
         raise TypeError("ep must be an Episode")
+    if not isinstance(keep_frames, bool):
+        raise TypeError("keep_frames must be a bool")
     recipe = load_photographic_recipe(ep, recipe_run_id)
     directory = manifest_path(ep, "scene_prepare", recipe_run_id).parent
-    return _render(ep, recipe, directory, report=report,
-                   keep_frames=bool(keep_frames))
+    from viki.reconstruction import scene_gpu_lease
+    with scene_gpu_lease():
+        return _render(ep, recipe, directory, report=report,
+                       keep_frames=keep_frames)

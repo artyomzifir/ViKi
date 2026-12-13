@@ -235,3 +235,17 @@ Scene Studio's Object assets section provides object/asset selection, measured
 surface reconstruction, background rebuild, PLY download and motion preview.
 With a robot loaded its timestamp slider drives both tracks; otherwise a
 separate object slider inspects the recorded motion. Recipe reload restores both.
+
+## Batch photographic render API
+
+`render_photographic_recipe(ep, recipe_run_id, *, report=None, keep_frames=False)`
+renders one pinned recipe into a `scene_render` run and returns its manifest.
+`keep_frames` is a strict bool (strings are rejected). The call takes the public
+`scene_gpu_lease` for the whole run — renderer lifetime, frame decoding and
+video encoding — so the next GPU job waits for encoder completion, not just the
+last render call. `renderer.json` and `diagnostic_profile.json` are recorded
+run outputs; the labelled diagnostic series uses the fixed `legacy_jpeg96`
+profile and never compresses the label-free RGB videos. Output videos hold the
+last action state for `33333` µs. Readiness stays `physical_verified=false`,
+`grasp_success=unverified`, `synthesis_ready=false`; root on-rig acceptance of
+the full 8-camera batch is still pending.

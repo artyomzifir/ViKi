@@ -86,7 +86,7 @@ class _Source:
 
     @property
     def dependencies(self) -> list[Path]:
-        paths = [self.path, self.episode.meta_path, self.layers_path]
+        paths = [self.path, self.layers_path]
         paths += [self.episode.raw_dir / name for name in _DEPENDENT_FILES]
         return paths
 
@@ -103,12 +103,19 @@ def _sources(ep: Episode, recipe: dict, directory: Path):
     return sources
 
 
-def diagnostic_input_paths(ep: Episode, recipe: dict, directory: Path) -> list[Path]:
-    """Return every source file a diagnostic render depends on.
+_META_FIELDS = ["source", "hocap_world_frame", "coordinate_frame", "cameras",
+                "calibration_preset"]
+
+
+def diagnostic_input_paths(ep: Episode, recipe: dict,
+                           directory: Path) -> list[Path | dict]:
+    """Return every source input a diagnostic render depends on.
 
     The render stage pins these as run inputs before it allocates the renderer,
     so a capture that changed after the recipe was saved cannot silently feed
-    labelled diagnostic frames.  Nothing here is written.
+    labelled diagnostic frames.  Each source episode's ``meta.json`` is pinned
+    by a scoped field digest instead of its whole bytes, because the diagnostic
+    render may mark stages on that same episode.  Nothing here is written.
     """
     sources = _sources(ep, recipe, directory)
     ordered, seen = [], set()
@@ -121,7 +128,12 @@ def diagnostic_input_paths(ep: Episode, recipe: dict, directory: Path) -> list[P
             if resolved not in seen:
                 seen.add(resolved)
                 ordered.append(Path(path))
-    return ordered
+    scoped = {}
+    for camera_id in sorted(sources):
+        source = sources[camera_id]
+        scoped.setdefault(source.episode.root, {
+            "path": str(source.episode.meta_path), "json_fields": list(_META_FIELDS)})
+    return ordered + list(scoped.values())
 
 
 def _legacy_jpeg96(bgr: np.ndarray) -> np.ndarray:
@@ -288,8 +300,8 @@ def write_diagnostic_frames(ep: Episode, recipe: dict, directory: Path,
         "jpeg_quality": DIAGNOSTIC_JPEG_QUALITY,
         "camera_ids": list(camera_ids),
         "comparison_camera": comparison_camera,
-        "dependencies": [str(path) for path in diagnostic_input_paths(
-            ep, recipe, directory)],
+        "dependencies": [str(item.get("path") if isinstance(item, dict) else item)
+                         for item in diagnostic_input_paths(ep, recipe, directory)],
         "sources": {
             camera_id: {"path": str(source.path), "sha256": source.sha256,
                         "source_frame_indices": [int(v) for v in frames],
