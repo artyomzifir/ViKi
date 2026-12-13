@@ -32,4 +32,3 @@ def fit_shadow(clean, model, collision):
     return fit_hand_geometry(
         track, model, profile=SHADOW_SEGMENT_DIRECTIONS_V1
     )
-
