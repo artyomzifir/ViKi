@@ -575,6 +575,46 @@ the frozen full control after applying the original axis and base transforms.
 No numerical-equality, acceptance or physical-success claim is made here; the
 protected baselines and archived artifacts are untouched.
 
+### M3c — object-pose batch normalization (2026-12-13)
+
+`viki.perception.load_object_pose_batch(ep, *, tracks_path=None, object_ids=None,
+pose_provenance=None, min_confidence=.5)` returns the new immutable
+`ObjectPoseBatch` (`timestamps_us`, `object_ids`, `poses_world (T,M,4,4)`,
+`valid (T,M)`, `coordinate_frame`, `provenance`) on one clock in one world frame.
+Two inputs, two provenance kinds; neither estimates, interpolates or adds
+confidence.
+
+- **Supplied archive** (`tracks_path`, keys `poses_world`, `object_ids`,
+  `valid`, `timestamps_us`, `world_frame`): always `source_kind == "supplied"` and
+  `pose_provenance` is a required caller declaration (non-empty string or
+  mapping) recording where those poses came from. Poses, integer timestamps and
+  the valid mask are kept unchanged; validity is the archive's own and no
+  confidence is inferred (`confidence_policy` says so).
+- **Native `object_models.npz`** (no `tracks_path`): read only through the public
+  `inspect_object_tracks` / `load_recorded_object_track` APIs, so
+  `source_kind == "native_object_models"`. The schema does **not** prove the
+  poses were estimated — a benchmark may write the same schema — so
+  `pose_source` is `"unknown"` unless every selected track documents one
+  (`pose_source` / `object_pose_source` / `poses_provenance`), and
+  `pose_estimated_by_this_call` is `False`. Validity is the upstream
+  `confidence >= min_confidence`; the confidence itself is not recomputed or
+  invented. Every input `RecordedObjectTrack.provenance` is preserved verbatim.
+
+Selected IDs keep the caller's order (`object_ids`), unknown/duplicate/unselected
+names and a bare string are rejected, and selected tracks must share the clock
+(`array_equal`, integer microseconds) and world frame exactly. `ObjectPoseBatch`
+itself enforces strictly increasing int64 timestamps (span overflow rejected),
+boolean or `0/1` `valid`, and finite proper SO(3) poses (last row `0,0,0,1`,
+orthonormality and `det = +1` within `1e-5`) on valid rows; invalid rows may keep
+NaN padding. Exports: `viki.perception.ObjectPoseBatch`,
+`viki.perception.load_object_pose_batch`.
+
+Focused tests (`tests/unit_tests/perception/test_object_pose_batch.py`) build a
+tiny supplied NPZ and monkeypatch the two public native APIs with
+`RecordedObjectTrack` DTOs; they were **not run** by Goose (compile check only).
+Root still compares the real `831 x 4` supplied archive; no numerical-equality
+or acceptance claim is made here.
+
 ---
 
 # Integration execution ledger — M7a trajectory export

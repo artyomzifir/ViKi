@@ -194,6 +194,24 @@ confidence, canonical support and the recorded microsecond clock. The DTO retain
 provided/reference/oracle provenance and does not certify an inherited track as
 newly estimated. No model or frozen perception profile is modified by this read.
 
+`load_object_pose_batch(ep, *, tracks_path=None, object_ids=None,
+pose_provenance=None, min_confidence=.5)` normalizes either a caller-supplied
+archive or the native `object_models.npz` tracks into an immutable
+`ObjectPoseBatch` `(timestamps_us, object_ids, poses_world (T,M,4,4),
+valid (T,M), coordinate_frame, provenance)` — one clock, one world frame, the
+caller's ID order, nothing interpolated or estimated.
+
+A supplied archive (`poses_world`, `object_ids`, `valid`, `timestamps_us`,
+`world_frame`) is always `source_kind == "supplied"`; `pose_provenance` is a
+required declaration of where those poses came from, poses/timestamps/mask are
+kept unchanged, and no confidence is invented. Native reads use only the public
+`inspect_object_tracks` / `load_recorded_object_track` APIs and are
+`source_kind == "native_object_models"`: the artifact schema does not prove the
+poses were estimated (benchmark import can write the same schema), so
+`pose_source` is `"unknown"` unless the upstream provenance documents one, every
+input provenance is preserved verbatim, and validity is the upstream
+`confidence >= min_confidence`.
+
 `load_fitted_hand_joints(ep)` returns a validated `FittedHandJointTrack` with
 explicit scalar joint names, angles and timestamps. New geometry/capsule fits
 serialize names and q indices alongside the fitted configuration. Legacy V4

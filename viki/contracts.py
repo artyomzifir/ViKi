@@ -297,6 +297,100 @@ class RecordedObjectTrack:
 
 
 @dataclass(frozen=True)
+class ObjectPoseBatch:
+    """Object poses on one declared clock and world frame, whatever their source.
+
+    ``poses_world`` is ``(T, M, 4, 4)`` object-to-world rigid transforms in
+    column order ``object_ids``; ``valid`` is the aligned ``(T, M)`` mask.
+    Invalid rows may carry NaN padding and are never interpreted. The arrays are
+    immutable copies. ``provenance`` distinguishes a caller-supplied archive
+    (``source_kind == "supplied"``) from the native ``object_models.npz``
+    artifact (``source_kind == "native_object_models"``). The native schema alone
+    does not show that its poses were estimated — a benchmark may supply models
+    in the same schema — so the pose source is reported as unknown unless the
+    upstream provenance documents it. Nothing here re-estimates, interpolates or
+    invents confidence.
+    """
+
+    timestamps_us: np.ndarray
+    object_ids: tuple[str, ...]
+    poses_world: np.ndarray
+    valid: np.ndarray
+    coordinate_frame: str
+    provenance: dict
+
+    def __post_init__(self) -> None:
+        times = strict_int64_vector(self.timestamps_us, name="timestamps_us")
+        count = int(times.shape[0])
+        if count > 1:
+            if np.any(times[1:] <= times[:-1]):
+                raise ValueError("timestamps_us must be strictly increasing integers")
+            if int(times[-1]) - int(times[0]) > _INT64_MAX:
+                raise ValueError("timestamps_us span overflows int64 microseconds")
+
+        if isinstance(self.object_ids, str):
+            raise ValueError("object_ids must be a sequence of IDs, not one string")
+        names = tuple(self.object_ids)
+        if not names:
+            raise ValueError("object_ids must select at least one object")
+        if any(not isinstance(name, str) or not name.strip() for name in names):
+            raise ValueError("object_ids must be non-empty strings")
+        if len(set(names)) != len(names):
+            raise ValueError("object_ids must be unique")
+        columns = len(names)
+
+        valid = np.asarray(self.valid)
+        if valid.shape != (count, columns):
+            raise ValueError(
+                f"valid must have shape {(count, columns)}, got {valid.shape}"
+            )
+        if valid.dtype.kind not in "biu":
+            raise ValueError("valid must be boolean or 0/1 integers")
+        if valid.dtype.kind in "iu" and not np.isin(valid, (0, 1)).all():
+            raise ValueError("valid integers must be 0 or 1")
+        valid = np.array(valid, dtype=bool, copy=True)
+
+        poses = np.array(self.poses_world, dtype=float, copy=True)
+        if poses.shape != (count, columns, 4, 4):
+            raise ValueError(
+                f"poses_world must have shape {(count, columns, 4, 4)}, "
+                f"got {poses.shape}"
+            )
+        if valid.any():
+            matrices = poses[valid]
+            if not np.isfinite(matrices).all():
+                raise ValueError("poses_world must be finite on valid rows")
+            if not np.allclose(matrices[:, 3], (0., 0., 0., 1.), atol=1e-6):
+                raise ValueError("poses_world valid rows must have last row 0, 0, 0, 1")
+            rotations = matrices[:, :3, :3]
+            gram = rotations @ np.transpose(rotations, (0, 2, 1))
+            if not np.allclose(gram, np.eye(3), atol=1e-5, rtol=0):
+                raise ValueError(
+                    "poses_world rotations must be orthonormal on valid rows"
+                )
+            determinants = np.linalg.det(rotations)
+            if not np.all(np.abs(determinants - 1.) <= 1e-5):
+                raise ValueError(
+                    "poses_world rotations must be proper on valid rows"
+                )
+
+        frame = self.coordinate_frame
+        if not isinstance(frame, str) or not frame.strip():
+            raise ValueError("coordinate_frame must be a non-empty string")
+        if not isinstance(self.provenance, dict):
+            raise ValueError("provenance must be a dict")
+
+        times.setflags(write=False)
+        valid.setflags(write=False)
+        poses.setflags(write=False)
+        object.__setattr__(self, "timestamps_us", times)
+        object.__setattr__(self, "object_ids", names)
+        object.__setattr__(self, "poses_world", poses)
+        object.__setattr__(self, "valid", valid)
+        object.__setattr__(self, "provenance", dict(self.provenance))
+
+
+@dataclass(frozen=True)
 class SceneObjectMotion:
     object_run_id: str
     object_id: int

@@ -16,13 +16,18 @@ from viki.contracts import (  # noqa: F401
     HandGeometryTrack,
     Landmarks3D,
     LM,
+    ObjectPoseBatch,
     PreparedFrame,
     SkeletonFrame,
 )
 from viki.perception.backends import HandPoseBackend, load_backend  # noqa: F401
 from viki.perception.profiles import get_profile
 from viki.perception.recorded import RecordedSceneReader, inspect_recording
-from viki.perception.object_tracks import load_recorded_object_track, inspect_object_tracks
+from viki.perception.object_tracks import (
+    inspect_object_tracks,
+    load_object_pose_batch,
+    load_recorded_object_track,
+)
 from viki.perception.auto_prompts import (  # noqa: F401
     AutoPromptConfig,
     generate_auto_prompts,
@@ -44,6 +49,7 @@ __all__ = ["load_fitted_hand_joints",
     "load_hand_geometry", "hand_geometry_from_clean",
     "HandGeometryTrack",
     "load_recorded_object_track", "inspect_object_tracks",
+    "load_object_pose_batch", "ObjectPoseBatch",
     "RecordedSceneReader", "extract_episode",
     "inspect_recording",
     "get_profile",
