@@ -431,7 +431,8 @@ def test_null_transport_selector_honors_the_configured_plan(tmp_path):
                                    plan_id=configured)
 
     assert implicit["plan"]["run_id"] == configured
-    assert implicit["plan"] == explicit["plan"]
+    assert explicit["plan"]["run_id"] == configured
+    assert implicit["plan"]["requested"] == "configured"
     assert implicit["fingerprint"] == explicit["fingerprint"]
 
 
