@@ -1443,6 +1443,7 @@ function jobState(job) {
 }
 
 function jobProgressText(job) {
+  if (jobState(job) === 'done') return 'completed';
   const p = job.progress || {};
   const bits = [];
   if (p.stage) bits.push(p.stage);
@@ -1627,8 +1628,8 @@ function detailHTML(job, results, st) {
     ${videos.length ? `<div class="hint"><b>Batch video</b> — verified MP4 artifacts, native timing.</div>
       ${videos.map(video => `<div class="hint">${esc(video.name)}</div>
         <video class="offline-video" controls preload="metadata" src="${escAttr(video.download)}"></video>`).join('')}` : ''}
-    ${!videos.length && images.length ? `<div class="hint"><b>Batch image artifact</b> — final backend output.</div>
-      <img class="offline-preview-img" alt="batch preview" src="${escAttr(images[0].download)}">` : ''}
+    ${!videos.length && images.length ? `<div class="hint"><b>Output preview</b></div>
+      <img class="offline-preview-img" alt="output preview" src="${escAttr(images[0].download)}">` : ''}
     ${artifacts.length ? `<div class="hint"><b>Artifacts</b> (current, job-bound outputs only)</div>
       ${artifacts.map(a => `<div class="hint"><a href="${escAttr(a.download)}">${esc(a.name)}</a>
         · ${Math.round((a.bytes || 0) / 1024)} KiB · ${esc((a.sha256 || '').slice(0, 12))}</div>`).join('')}` : ''}
