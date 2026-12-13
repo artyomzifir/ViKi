@@ -5,11 +5,13 @@ from viki.reconstruction.clean import clean_scene_inputs, validate_cleaning_conf
 from viki.reconstruction.train import train_gaussian_scene, validate_training_config
 from viki.reconstruction.objects import (build_scene_objects,validate_object_asset_config,list_object_assets,
                                          object_asset_artifact,load_object_asset_motion)
+from viki.reconstruction.background import restore_camera_background, import_camera_background
 
 __all__ = ["evaluate_gaussian_scene", "list_scene_evaluations", "prepare_scene_inputs", "list_reconstructions", "reconstruction_artifact", "recorded_preview",
            "validate_preparation_config", "clean_scene_inputs", "validate_cleaning_config",
            "train_gaussian_scene", "validate_training_config", "build_scene_objects", "validate_object_asset_config",
-           "list_object_assets", "object_asset_artifact", "load_object_asset_motion", "create_restorer", "exclusive_scene_gpu"]
+           "list_object_assets", "object_asset_artifact", "load_object_asset_motion", "create_restorer", "exclusive_scene_gpu",
+           "restore_camera_background", "import_camera_background"]
 
 from viki.reconstruction.evaluate import evaluate_gaussian_scene, list_scene_evaluations
 from viki.reconstruction.inpainting import create_restorer

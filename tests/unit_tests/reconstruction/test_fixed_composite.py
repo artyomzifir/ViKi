@@ -52,8 +52,8 @@ def test_premultiplied_mesh_layers_follow_camera_depth():
 
 
 def test_background_stage_rejects_restorer_changes_outside_edit_mask(recorded_episode, tmp_path, monkeypatch):
-    from viki.synthesis import restore_camera_background
-    import viki.synthesis.background as module
+    from viki.reconstruction import restore_camera_background
+    import viki.reconstruction.background as module
     inputs = tmp_path / 'input'
     inputs.mkdir()
     image = np.full((16, 16, 3), 100, np.uint8)

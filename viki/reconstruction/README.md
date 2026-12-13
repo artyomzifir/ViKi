@@ -26,7 +26,8 @@ architecture is detected at runtime; `VIKI_SCENE_CUDA_ARCH_LIST` overrides it.
 
 Public functions: `prepare_scene_inputs`, `clean_scene_inputs`,
 `train_gaussian_scene`, their configuration validators, `list_reconstructions`,
-`reconstruction_artifact`, and `recorded_preview`.
+`reconstruction_artifact`, `recorded_preview`, `restore_camera_background`,
+`create_restorer`, and `import_camera_background`.
 
 All stages write immutable `intermediates/runs/<stage>/<run_id>/` directories
 with manifests, source/config/environment fingerprints and explicit readiness.
@@ -110,6 +111,31 @@ remain possible. No empty-scene reshoot is required. `trained_gaussians=true`
 means optimization finished; `synthesis_ready=false` remains until object motion,
 composition, lighting/occlusion and final rendering are validated. See the real
 [HO-Cap experiment](../../docs/2026-11-23-neural-scene-reconstruction.md).
+
+## Reviewed photographic backgrounds
+
+`import_camera_background(ep, *, layers_dir, background, depth=None,
+provenance, expected_hashes)` copies an already reviewed photographic plate and
+measured depth into an immutable `scene_background` run. It does **not** run a
+generator. Every input path must be absolute and resolved, `provenance` must be
+non-empty, and `expected_hashes` must exactly cover every imported file
+(`layers.json`, background, optional depth, and both or neither of `plate.png`
+and `holes.png`) before a run directory is allocated. `layers.json` must carry
+the camera ID, positive dimensions, finite intrinsics and rigid
+`T_world_camera`, a named world, both source and action clocks, and a frame
+count matching both. No camera count or world name is assumed.
+
+The output contains `background.png`, `background_depth.npz` (`depth_m`,
+boolean `valid`), `background.json` and the imported `layers.json`. Valid depth
+must be finite and positive; invalid depth stays NaN; absent depth is saved as
+all-NaN unknown. Inpainting never creates measured depth. When plate/holes are
+present, the background must equal the plate outside holes and both files are
+pinned by hash. Metadata records `backend=reviewed_import`,
+`regeneration=not_performed`, observed/reconstructed RGB and mask support as
+`declared` or `unknown`, `synthesis_ready=false`, `grasp_success=unverified`.
+The run completes only after output readback. `scripts/import_reviewed_rig_backgrounds.py`
+imports the eight archived rig plates; `viki.synthesis.restore_camera_background`
+remains a compatibility re-export of the unchanged neural restoration path.
 
 ## Separate object assets
 

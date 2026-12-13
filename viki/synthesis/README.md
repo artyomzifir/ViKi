@@ -50,8 +50,9 @@ refused. Packet count is reported, never equated with decoded frame count.
 
 ## Fixed-camera photographic composition
 
-`restore_camera_background`, `load_plan_motion`, `render_camera_robot`, `render_camera_objects` and
-`compose_camera_video` also support a photographed background without a trained
+`restore_camera_background` (a compatibility re-export; the implementation now
+lives in `viki.reconstruction.background`), `load_plan_motion`, `render_camera_robot`,
+`render_camera_objects` and `compose_camera_video` also support a photographed background without a trained
 GS. This path requires one exact captured camera: it does not support a moved
 camera or scene relighting. Complete object meshes may provide surfaces hidden
 in the recording.
