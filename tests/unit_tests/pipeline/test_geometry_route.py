@@ -13,6 +13,13 @@ from viki.episode import new_episode
 from viki.retarget.archive import write_hdf5_archive
 
 
+def _payload(response):
+    """retarget_scene answers with JSONResponse; direct calls must decode it."""
+    if isinstance(response, dict):
+        return response
+    return json.loads(response.body)
+
+
 def _synthetic(ep, T=8):
     np.savez_compressed(
         ep.cln_npz,
@@ -239,7 +246,7 @@ def test_retarget_scene_includes_target_and_achieved_orientation(tmp_path, monke
 
     from viki.server.routes.pipeline import retarget_scene
 
-    payload = asyncio.run(retarget_scene(ep.id))
+    payload = _payload(asyncio.run(retarget_scene(ep.id)))
     assert np.asarray(payload["target_rotation"]).shape == (2, 3, 3)
     assert np.asarray(payload["achieved_rotation"]).shape == (2, 3, 3)
     np.testing.assert_allclose(payload["target_rotation"], rotations)
@@ -290,7 +297,7 @@ def test_retarget_scene_exposes_physical_gripper_layers(tmp_path, monkeypatch):
 
     from viki.server.routes.pipeline import retarget_scene
 
-    payload = asyncio.run(retarget_scene(ep.id))
+    payload = _payload(asyncio.run(retarget_scene(ep.id)))
     assert payload["gripper_model"] == "robotiq_2f85"
     assert payload["gripper_tcp_frame"].endswith("robotiq_arg2f_tcp")
     assert payload["gripper_joint_position"] == pytest.approx([0.0, 0.8])

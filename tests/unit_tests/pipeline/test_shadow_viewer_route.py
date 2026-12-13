@@ -16,7 +16,9 @@ def test_shadow_requires_matching_saved_plan(tmp_path, monkeypatch):
     plan=tmp_path/'shadow_object_plan.npz';plan.write_bytes(b'saved shadow command artifact')
     scene=tmp_path/'shadow_object_viewer.json'
     scene.write_text(json.dumps({'ready':True,'gripper_model':'shadow_hand_right','plan_sha256':hashlib.sha256(plan.read_bytes()).hexdigest()}))
-    assert asyncio.run(pipeline.retarget_scene('demo',artifact='shadow_object'))['gripper_model']=='shadow_hand_right'
+    valid=asyncio.run(pipeline.retarget_scene('demo',artifact='shadow_object'))
+    assert valid.headers['Deprecation']=='true'
+    assert json.loads(valid.body)['gripper_model']=='shadow_hand_right'
     plan.write_bytes(b'updated trajectory')
     with pytest.raises(HTTPException) as error:
         asyncio.run(pipeline.retarget_scene('demo',artifact='shadow_object'))
