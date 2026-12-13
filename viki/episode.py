@@ -54,6 +54,8 @@ _STAGES = (
     "cloud",
     "segment",
     "segment_lift",
+    "camera_masks",
+    "camera_plate",
     "object_model",
     "prepare",
     "retarget",
@@ -69,6 +71,7 @@ _STAGES = (
     "scene_eval",
     "scene_objects",
     "scene_prepare",
+    "scene_render",
     "synthesis",
 )
 
