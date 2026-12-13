@@ -1426,6 +1426,45 @@ REPLAY_KEYS: tuple[str, ...] = (
     "dt",
 )
 
+# Replay archive schema 2 is written only for schema-10 (articulated) plans; the
+# constant is additive and REPLAY_KEYS above stays the exact v9 archive.  A v10
+# dry-run preserves the complete (T, D) command matrix (arm columns first, then
+# the named hand columns) with its original dtype and order, plus the exact
+# clocks that produced it.  Everything is an offline copy: the residual is NaN,
+# no controller ran, and physical/task success stays unverified.
+REPLAY_SCHEMA_VERSION = 2
+REPLAY_V10_KEYS: tuple[str, ...] = (
+    "archive_schema_version",  # 2
+    "command_matrix",  # (T, D) exact plan copies: arm then hand, plan dtype
+    "command_names_json",  # D names in command_matrix column order
+    "arm_command",  # (T, nq) arm columns copied from q
+    "hand_command",  # (T, C) hand columns copied from gripper_command
+    "joint_names_json",  # (nq,) arm joint names in plan order
+    "hand_command_names_json",  # (C,) hand channel names in plan order
+    "command_dtype",  # scalar string, dtype of command_matrix
+    "timestamps",  # (T,) int64 action clock, authoritative
+    "source_timestamps_us",  # (T,) int64 recording clock
+    "source_frame_indices",  # (T,) int64 frame map
+    "dt",  # float — legacy advisory nominal rate, never the clock
+    "dt_semantics",  # scalar string describing that advisory role
+    "controller_residual",  # (T,) NaN under dry-run
+    "resolve_attempts",  # 0 — no re-solve is attempted
+    "verdict",
+    "rejection_cause",
+    "robot",
+    "robot_key",
+    "gripper_model",
+    "urdf_path",
+    "copies_of_plan",  # True: offline echoes, no controller execution
+    "physical_unverified",  # True: no physics/task claim is made
+    "kinematic_report_json",  # accepted report copied from plan provenance
+    "kinematic_report_source",  # scalar string, where that copy came from
+    "joint_limit_check",  # checked | partial | unknown
+    "joint_limit_source",
+    "speed_limit_check",  # checked | partial | unknown
+    "speed_limit_source",
+)
+
 
 # Pinned fixture descriptors are versioned; unknown schemas are rejected.
 FIXTURE_SCHEMA = "viki_fixture_v1"
