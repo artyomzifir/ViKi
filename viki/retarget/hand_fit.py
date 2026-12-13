@@ -60,17 +60,29 @@ def _require_profile(profile: HandFitProfile) -> None:
 
 
 def _require_model(model, profile: HandFitProfile) -> None:
+    import pinocchio as pin  # lazy: retarget stays importable without pinocchio
+
     names = [str(name) for name in model.names if str(name).startswith(profile.joint_prefix)]
     if not names:
         raise ValueError(
             f"unsupported hand model: no {profile.joint_prefix!r}-prefixed joints"
         )
+    # The real hand names a joint and a body alike (``rh_thtip``), so a bare
+    # ``getFrameId`` is ambiguous and raises; the frame type must be explicit.
+    required = (profile.palm_frame, *profile.robot_frames)
+    # With an explicit type Pinocchio does not raise for an unknown name: it
+    # returns ``len(model.frames)`` as a sentinel, which must also be rejected.
+    sentinel = len(model.frames)
     try:
-        model.getFrameId(profile.palm_frame)
-        for frame in profile.robot_frames:
-            model.getFrameId(frame)
-    except Exception as exc:  # pinocchio raises ValueError for unknown frames
+        ids = [int(model.getFrameId(frame, pin.FrameType.BODY)) for frame in required]
+    except Exception as exc:  # pinocchio may still raise for malformed models
         raise ValueError(f"unsupported hand model: missing required frame ({exc})") from exc
+    missing = [frame for frame, idx in zip(required, ids) if idx >= sentinel]
+    if missing:
+        raise ValueError(
+            "unsupported hand model: missing required body frame(s) "
+            f"{missing} (not a BODY frame; sentinel id {sentinel})"
+        )
 
 
 def _clearances(positions: np.ndarray, profile: HandFitProfile) -> np.ndarray:
@@ -165,7 +177,7 @@ def fit_hand_geometry(
                 (p - target).ravel() * profile.position_weight,
                 (x - prev) * profile.temporal_weight,
                 np.minimum(
-                    _clearances(x, profile) - profile.clearance_penalty_reserve_m, 0
+                    _clearances(p, profile) - profile.clearance_penalty_reserve_m, 0
                 )
                 * profile.clearance_penalty_weight,
             ]
@@ -179,7 +191,7 @@ def fit_hand_geometry(
         prev = fit.x
         result.append(prev.copy())
         errors.append(np.linalg.norm(positions(prev) - target, axis=1))
-        gaps.append(float(_clearances(prev, profile).min()))
+        gaps.append(float(_clearances(positions(prev), profile).min()))
 
     commands = {name: np.array(result)[:, i] for i, name in enumerate(names)}
     if report is not None:

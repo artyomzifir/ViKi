@@ -426,3 +426,45 @@ The overall plan is **not complete**; this ledger records one task only.
 - `git diff --check`: clean.
 - No source under `experiments/`, `viki/server/` or `scripts/` was modified; no
   file under `data/` or `intermediates/` was written.
+
+---
+
+# Integration execution ledger — hand-fit correctness fix
+
+Date: 2026-12-13. Follow-up to `706cbc6`; two defects only, default profile
+unchanged.
+
+## Completed (review pending)
+
+- **`_require_model` frame lookup.** It called `getFrameId` without a
+  `FrameType`, which raises for the real model because `rh_thtip` names both a
+  joint and a body frame; and with an explicit type Pinocchio returns
+  `len(model.frames)` as a sentinel instead of raising, so a missing frame was
+  accepted. Now Pinocchio is imported lazily inside the check, `FrameType.BODY`
+  is explicit for the palm and every robot frame, and any id at or past the
+  sentinel raises "missing required body frame(s)".
+- **`_clearances` argument.** It reshapes its argument to `(5, 4, 3)`, i.e. 20
+  frame positions, but the residual and the diagnostics passed the joint
+  vector. The residual now passes the already-computed `positions(x)` and the
+  gap diagnostics pass `positions(prev)`, restoring the original repeated-FK
+  arithmetic of `experiments/shadow_hand_fit.py`. Objective, weights, bounds,
+  `max_nfev` and every profile constant are untouched.
+
+## Verification (executed)
+
+- Real 4-frame acceptance (`/tmp/viki-accept-hand-fit.py`, original OLD URDF
+  `data/_hocap_demo_source/ur10_shadow.urdf`, frozen original
+  `fit_shadow` from the archived source): **PASS, all 22 `rh_` channels
+  bitwise equal, `max_delta_rad = 0.0`**. Old fitter reference run printed
+  mean/median 2.442 / 0.133 mm as before.
+- Focused regression cases added to `tests/unit_tests/retarget/test_hand_fit.py`
+  (frame-name clash accepted with `BODY`, sentinel missing id rejected,
+  clearance calls receive `(20, 3)` FK positions), **written but not run** by
+  this task per instruction; they use a fake Pinocchio module and no URDF.
+- `ast.parse` on both changed Python files: exit 0.
+
+## Limitations
+
+- No full suite, Docker build or broad audit was run. The 4-frame comparison is
+  a self-consistency check against the archived fitter, not a hardware
+  accuracy claim.
