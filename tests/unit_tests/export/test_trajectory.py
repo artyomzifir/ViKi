@@ -1,6 +1,8 @@
 """The dependency-free trajectory bundle: what it writes, and what it admits to."""
 
 import json
+import shutil
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -337,7 +339,9 @@ def test_malformed_v10_fails_instead_of_dropping_articulation(tmp_path):
 
 
 def test_malformed_v10_hand_name_alignment_is_rejected(tmp_path):
-    ep, _ = _articulated_episode(tmp_path / "ep", hand_columns=4)
+    # Four command columns, three declared names: a real alignment failure.
+    ep, _ = _articulated_episode(tmp_path / "ep", hand_columns=4,
+                                 hand_name_columns=3)
     with pytest.raises(RuntimeError, match="no episodes could be exported"):
         export_trajectories([str(ep.root)], tmp_path / "bundle")
 
