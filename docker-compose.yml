@@ -42,6 +42,10 @@ x-app-volumes: &app-volumes
   - ./tests:/app/tests
   - ./data:/app/data
   - ./scripts:/app/scripts
+  # Benchmark CLI reads SHA256SUMS + thesis inputs from /app/paper and the
+  # public table command writes the regenerated tables back under paper/thesis,
+  # so this thesis bind is read-write.
+  - ./paper:/app/paper
   - ./tools:/app/tools:ro
   - ./experiments:/app/experiments
   - ./models:/app/models
