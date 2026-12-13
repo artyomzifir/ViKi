@@ -25,6 +25,7 @@ dependencies = [
     "xacrodoc",
     "trimesh==4.7.4",
     "pycollada==0.9.2",
+    "imageio-ffmpeg==0.6.0",
 ]
 
 [project.optional-dependencies]

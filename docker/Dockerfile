@@ -178,7 +178,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
         "hydra-core==1.3.2" "iopath==0.1.10" "pillow>=9.4.0" \
         "diffusers==0.41.0" "transformers==5.20.2" "accelerate==1.12.0" \
         "peft==0.18.1" "huggingface-hub==1.33.0" "open3d-cpu==0.19.0" \
-        "imageio-ffmpeg==0.6.0" "trimesh==4.7.4" "pycollada==0.9.2" \
+        "trimesh==4.7.4" "pycollada==0.9.2" \
         "warp-lang==1.10.1" && \
     SAM2_BUILD_CUDA=0 pip install --no-build-isolation --no-deps \
         "git+https://github.com/facebookresearch/sam2.git@${SAM2_COMMIT}"
