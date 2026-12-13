@@ -798,11 +798,15 @@ def normalize_operation(ep: Episode, kind: str, config: Mapping, **options) -> d
     unknown = sorted(set(options).difference(_OPTION_KEYS))
     if unknown:
         raise ValueError(f"unknown operation option(s): {', '.join(unknown)}")
-    lane = options.get("lane", adapter.capability.lane)
-    if lane != adapter.capability.lane:
+    requested_lane = options.get("lane")
+    lane = requested_lane or adapter.capability.lane
+    # extract chooses its lane from the configured provider; every other
+    # operation has one fixed lane.
+    if (requested_lane is not None and adapter.kind != "extract"
+            and requested_lane != adapter.capability.lane):
         raise ValueError(
             f"operation {adapter.kind!r} runs on lane "
-            f"{adapter.capability.lane!r}, not {lane!r}")
+            f"{adapter.capability.lane!r}, not {requested_lane!r}")
     body = adapter.normalize(ep, config, options)
     if body["plan"]["run_id"] is not None:
         _validate_run_id(body["plan"]["run_id"])
@@ -810,7 +814,7 @@ def normalize_operation(ep: Episode, kind: str, config: Mapping, **options) -> d
         "schema": SCHEMA,
         "kind": adapter.kind,
         "episode": str(Path(ep.root).expanduser().resolve()),
-        "lane": lane,
+        "lane": body.get("lane", lane),
         "plan": body["plan"],
         "config": body["config"],
         "inputs": body["inputs"],
@@ -862,8 +866,13 @@ def _changed_inputs(old: Mapping, new: Mapping) -> list[str]:
             if old_map.get(path) != new_map.get(path)]
 
 
-def _require_worker(adapter: _Adapter) -> None:
-    missing = [module for module in adapter.gpu_modules
+def _require_worker(adapter: _Adapter, lane: str) -> None:
+    modules = adapter.gpu_modules
+    if lane == "gpu" and not modules:
+        modules = ("torch",)
+    if lane == "cpu":
+        modules = ()
+    missing = [module for module in modules
                if importlib.util.find_spec(module) is None]
     if missing:
         raise RuntimeError(
@@ -906,7 +915,7 @@ def execute_operation(request: Mapping, report=None):
             "request is stale or was altered after normalization; "
             f"re-normalize before execution ({detail})")
 
-    _require_worker(adapter)
+    _require_worker(adapter, req["lane"])
     return _json_result(adapter.execute(ep, req["config"], req["plan"], report))
 
 
@@ -929,6 +938,378 @@ def request_from_json(text: str) -> dict:
     if not isinstance(text, str):
         raise TypeError("request JSON must be a string")
     return _validate_request(json.loads(text))
+
+
+# ─────────────────────────── legacy offline stages ────────────────────────
+#
+# Adapters for the stages the legacy SceneJobStore/CLI already execute. They
+# keep the legacy request field names (``source_run_id``, ``resume_run_id``,
+# ``evaluation_episode``, ``evaluation_role``) so the job store can delegate to
+# this dispatch without rewriting its JSON, and they call the same public
+# validators, config DTOs and stage entry points as the CLI.
+
+
+def _strict_dataclass(cls, raw: Mapping, kind: str):
+    allowed = frozenset(field.name for field in dataclass_fields(cls))
+    unknown = sorted(str(key) for key in raw if key not in allowed)
+    if unknown:
+        raise ValueError(f"unknown {kind} config field(s): {', '.join(unknown)}")
+    try:
+        return cls(**dict(raw))
+    except TypeError as exc:
+        raise ValueError(f"invalid {kind} config: {exc}") from exc
+
+
+def _signature_kwargs(function, raw: Mapping, kind: str,
+                      *, ignore: tuple[str, ...] = ()) -> dict:
+    import inspect
+    allowed = {name for name, parameter in
+               inspect.signature(function).parameters.items()
+               if parameter.kind is not inspect.Parameter.POSITIONAL_ONLY}
+    allowed -= set(ignore)
+    unknown = sorted(str(key) for key in raw if key not in allowed)
+    if unknown:
+        raise ValueError(f"unknown {kind} config field(s): {', '.join(unknown)}")
+    return dict(raw)
+
+
+def _recording_pins(ep: Episode) -> list[dict]:
+    if not ep.raw_dir.is_dir():
+        raise ValueError(f"episode {ep.id} has no raw recording")
+    pins = [_pin(path, f"raw:{path.name}")
+            for path in sorted(ep.raw_dir.iterdir()) if path.is_file()]
+    if not pins:
+        raise ValueError(f"episode {ep.id} has no recorded files")
+    pins.append(_scoped_meta(ep))
+    return pins
+
+
+def _reconstruction_run_pins(ep: Episode, run_id: str) -> tuple[list[dict], str]:
+    from viki.reconstruction import reconstruction_artifact
+    scene = reconstruction_artifact(ep, run_id, "scene.json")
+    stage = scene.parent.parent.name
+    check = freshness(ep, stage, run_id)
+    if check["state"] != "current":
+        raise ValueError(f"{stage} run {run_id!r} is not current: {check['reasons']}")
+    return ([_pin(scene, "scene_json"),
+             _pin(manifest_path(ep, stage, run_id), "run_manifest")], stage)
+
+
+def _no_plan() -> dict:
+    return {"requested": None, "run_id": None}
+
+
+def _normalize_scene_prepare(ep, config, options) -> dict:
+    from viki.contracts import ScenePreparationConfig
+    from viki.reconstruction import validate_preparation_config
+    raw = _strict_keys(config, frozenset(
+        field.name for field in dataclass_fields(ScenePreparationConfig))
+        | {"force"}, "scene_prepare")
+    force = bool(raw.pop("force", False))
+    raw["cameras"] = tuple(raw.get("cameras", ()))
+    cfg = ScenePreparationConfig(**raw)
+    validate_preparation_config(cfg)
+    return _block(dict(json_value(cfg), force=force), _no_plan(),
+                  _recording_pins(ep), [])
+
+
+def _execute_scene_prepare(ep, config, plan, report):
+    from viki.contracts import ScenePreparationConfig
+    from viki.reconstruction import prepare_scene_inputs
+    value = dict(config)
+    value["cameras"] = tuple(value.get("cameras", ()))
+    force = bool(value.pop("force", False))
+    return prepare_scene_inputs(ep, ScenePreparationConfig(**value),
+                                report=report, force=force)
+
+
+def _normalize_scene_clean(ep, config, options) -> dict:
+    from viki.contracts import SceneCleaningConfig
+    from viki.reconstruction import validate_cleaning_config
+    raw = _strict_keys(config, frozenset(
+        field.name for field in dataclass_fields(SceneCleaningConfig))
+        | {"source_run_id"}, "scene_clean")
+    if "source_run_id" not in raw:
+        raise ValueError("scene_clean requires source_run_id")
+    source = raw.pop("source_run_id")
+    cfg = SceneCleaningConfig(**raw)
+    validate_cleaning_config(cfg)
+    pins, stage = _reconstruction_run_pins(ep, source)
+    upstream = [{"stage": stage, "run_id": source}]
+    if cfg.object_run_id is not None:
+        object_pins, object_stage = _reconstruction_run_pins(ep, cfg.object_run_id)
+        pins += object_pins
+        upstream.append({"stage": object_stage, "run_id": cfg.object_run_id})
+    return _block(dict(source_run_id=source, **json_value(cfg)),
+                  _no_plan(), pins, upstream)
+
+
+def _execute_scene_clean(ep, config, plan, report):
+    from viki.contracts import SceneCleaningConfig
+    from viki.reconstruction import clean_scene_inputs
+    value = dict(config)
+    source = value.pop("source_run_id")
+    return clean_scene_inputs(ep, source, SceneCleaningConfig(**value), report=report)
+
+
+def _normalize_scene_train(ep, config, options) -> dict:
+    from viki.contracts import GaussianTrainingConfig
+    from viki.reconstruction import validate_training_config
+    raw = _strict_keys(config, frozenset(
+        field.name for field in dataclass_fields(GaussianTrainingConfig))
+        | {"source_run_id", "resume_run_id"}, "scene_train")
+    if "source_run_id" not in raw:
+        raise ValueError("scene_train requires source_run_id")
+    source = raw.pop("source_run_id")
+    resume = raw.pop("resume_run_id", None)
+    cfg = GaussianTrainingConfig(**raw)
+    validate_training_config(cfg)
+    pins, stage = _reconstruction_run_pins(ep, source)
+    upstream = [{"stage": stage, "run_id": source}]
+    if resume is not None:
+        resume_manifest = manifest_path(ep, "scene_train", resume)
+        if not resume_manifest.is_file():
+            raise ValueError(f"resume run {resume!r} has no manifest")
+        pins.append(_pin(resume_manifest, "resume_manifest"))
+        upstream.append({"stage": "scene_train", "run_id": resume})
+    return _block(dict(source_run_id=source,
+                       resume_run_id=resume, **json_value(cfg)),
+                  _no_plan(), pins, upstream)
+
+
+def _execute_scene_train(ep, config, plan, report):
+    from viki.contracts import GaussianTrainingConfig
+    from viki.reconstruction import train_gaussian_scene
+    value = dict(config)
+    source = value.pop("source_run_id")
+    resume = value.pop("resume_run_id", None)
+    return train_gaussian_scene(ep, source, GaussianTrainingConfig(**value),
+                                report=report, resume_run_id=resume)
+
+
+def _normalize_scene_eval(ep, config, options) -> dict:
+    from viki.perception import inspect_recording
+    raw = _strict_keys(config, frozenset(
+        {"source_run_id", "evaluation_episode", "evaluation_role"}),
+        "scene_eval")
+    for key in ("source_run_id", "evaluation_episode"):
+        if key not in raw:
+            raise ValueError(f"scene_eval requires {key}")
+    role = raw.get("evaluation_role", "test")
+    if role not in {"test", "development"}:
+        raise ValueError("evaluation_role must be test or development")
+    evaluation_ep = Episode(_absolute(raw["evaluation_episode"], "evaluation_episode"))
+    recording = inspect_recording(evaluation_ep)
+    if not recording.get("ready"):
+        raise ValueError("held-out recording is incomplete")
+    pins, stage = _reconstruction_run_pins(ep, raw["source_run_id"])
+    pins += _recording_pins(evaluation_ep)
+    normalized = {"source_run_id": raw["source_run_id"],
+                  "evaluation_episode": str(evaluation_ep.root),
+                  "evaluation_role": role}
+    return _block(normalized, _no_plan(), pins,
+                  [{"stage": stage, "run_id": raw["source_run_id"]}])
+
+
+def _execute_scene_eval(ep, config, plan, report):
+    from viki.reconstruction import evaluate_gaussian_scene
+    return evaluate_gaussian_scene(
+        ep, config["source_run_id"],
+        Episode(Path(config["evaluation_episode"])), report=report,
+        evaluation_role=config.get("evaluation_role", "test"))
+
+
+def _normalize_scene_objects(ep, config, options) -> dict:
+    from viki.contracts import ObjectAssetConfig
+    from viki.reconstruction import validate_object_asset_config
+    raw = _strict_keys(config, frozenset(
+        field.name for field in dataclass_fields(ObjectAssetConfig))
+        | {"source_run_id"}, "scene_objects")
+    if "source_run_id" not in raw:
+        raise ValueError("scene_objects requires source_run_id")
+    source = raw.pop("source_run_id")
+    cfg = ObjectAssetConfig(**raw)
+    validate_object_asset_config(cfg)
+    pins, stage = _reconstruction_run_pins(ep, source)
+    return _block(dict(source_run_id=source, **json_value(cfg)),
+                  _no_plan(), pins, [{"stage": stage, "run_id": source}])
+
+
+def _execute_scene_objects(ep, config, plan, report):
+    from viki.contracts import ObjectAssetConfig
+    from viki.reconstruction import build_scene_objects
+    value = dict(config)
+    source = value.pop("source_run_id")
+    return build_scene_objects(ep, source, ObjectAssetConfig(**value),
+                               report=report)
+
+
+# ──────────────────────── legacy perception stages ────────────────────────
+
+
+def _normalize_extract(ep, config, options) -> dict:
+    from viki.perception import extract_episode
+    kwargs = _signature_kwargs(extract_episode, config, "extract",
+                               ignore=("ep", "report"))
+    body = _block(kwargs, _no_plan(), _recording_pins(ep), [])
+    body["lane"] = "gpu" if any(
+        "cuda" in str(value).lower() for value in kwargs.values()) else "cpu"
+    return body
+
+
+def _execute_extract(ep, config, plan, report):
+    from viki.perception import extract_episode
+    return extract_episode(ep, **dict(config))
+
+
+def _normalize_prepare(ep, config, options) -> dict:
+    from viki.prepare import prepare_episode
+    kwargs = _signature_kwargs(prepare_episode, config, "prepare",
+                               ignore=("ep", "report"))
+    if kwargs.get("profile") is not None:
+        from viki.perception import get_profile
+        get_profile(kwargs["profile"])
+    pins = [_pin(ep.rec_npz, "rec_npz")]
+    return _block(kwargs, _no_plan(), pins, [])
+
+
+def _execute_prepare(ep, config, plan, report):
+    from viki.prepare import prepare_episode
+    return prepare_episode(ep, report=report, **dict(config))
+
+
+def _normalize_cloud(ep, config, options) -> dict:
+    from viki.perception import build_cloud
+    kwargs = _signature_kwargs(build_cloud, config, "cloud",
+                               ignore=("ep", "report"))
+    if kwargs.get("output_dir") is not None:
+        kwargs["output_dir"] = str(_absolute(kwargs["output_dir"], "output_dir"))
+    return _block(kwargs, _no_plan(), _recording_pins(ep), [])
+
+
+def _execute_cloud(ep, config, plan, report):
+    from viki.perception import build_cloud
+    kwargs = dict(config)
+    if kwargs.get("output_dir") is not None:
+        kwargs["output_dir"] = Path(kwargs["output_dir"])
+    return build_cloud(ep, report=report, **kwargs)
+
+
+def _normalize_hand_fit(ep, config, options) -> dict:
+    raw = _strict_keys(config, frozenset(), "hand_fit")
+    return _block(raw, _no_plan(), [_pin(ep.cln_npz, "cln_npz")], [])
+
+
+def _execute_hand_fit(ep, config, plan, report):
+    from viki.perception import refine_cln
+    return refine_cln(ep)
+
+
+# ───────────────────────────── legacy retarget ────────────────────────────
+
+
+def _normalize_default_retarget(ep, config, options) -> dict:
+    from viki.retarget import config_from_options
+    raw = _strict_keys(config, frozenset({"robot", "options", "plan_id"}),
+                       "default_retarget")
+    robot = raw.get("robot")
+    retarget_options = raw.get("options") or {}
+    if not isinstance(retarget_options, Mapping):
+        raise ValueError("retarget options must be a mapping")
+    cfg = config_from_options(robot, dict(retarget_options))
+    plan_name = raw.get("plan_id") or f"{cfg.robot}-{cfg.gripper}"
+    plan_name = validate_plan_id(plan_name)
+    pins = [_pin(ep.cln_npz, "cln_npz")]
+    track = getattr(cfg, "object_track_path", None)
+    if track:
+        pins.append(_pin(_workspace_file(track, "object_track_path"),
+                         "object_track"))
+    elif cfg.object_grasp and ep.object_models_npz.is_file():
+        pins.append(_pin(ep.object_models_npz, "object_models"))
+    normalized = {"robot": robot, "options": json_value(dict(retarget_options)),
+                  "plan_id": plan_name}
+    details = {"effective_config": json_value(cfg)}
+    return _block(normalized, {"requested": plan_name, "run_id": None},
+                  pins, [], details)
+
+
+def _execute_default_retarget(ep, config, plan, report):
+    from viki.retarget import retarget_episode
+    return retarget_episode(ep, robot=config.get("robot"),
+                            options=dict(config.get("options") or {}),
+                            plan_id=config.get("plan_id"), report=report)
+
+
+def _normalize_object_relative(ep, config, options) -> dict:
+    raw = _strict_keys(config, frozenset({"plan_id"}), "object_relative")
+    plan = _resolve_plan(ep, raw.get("plan_id", options.get("plan_id")))
+    pins = [_pin(ep.cln_npz, "cln_npz"),
+            _pin(ep.object_models_npz, "object_models")]
+    pins += _plan_pins(ep, plan["run_id"])
+    return _block({"plan_id": plan["requested"]}, plan, pins,
+                  [{"stage": "retarget", "run_id": plan["run_id"]}])
+
+
+def _execute_object_relative(ep, config, plan, report):
+    from viki.object_centric import build_object_relative_episode
+    return build_object_relative_episode(ep, plan_id=plan["run_id"])
+
+
+_LEGACY_ADAPTERS: dict[str, _Adapter] = {
+    "scene_prepare": _Adapter(
+        "scene_prepare", _normalize_scene_prepare, _execute_scene_prepare,
+        OperationCapability("scene_prepare", "legacy", "cpu",
+                            "Legacy scene preparation from a recorded episode.")),
+    "scene_clean": _Adapter(
+        "scene_clean", _normalize_scene_clean, _execute_scene_clean,
+        OperationCapability("scene_clean", "legacy", "cpu",
+                            "Legacy scene cleaning from a reconstruction run.")),
+    "scene_train": _Adapter(
+        "scene_train", _normalize_scene_train, _execute_scene_train,
+        OperationCapability("scene_train", "legacy", "gpu",
+                            "Legacy Gaussian training with optional resume.",
+                            gpu=True),
+        gpu_modules=("torch", "gsplat")),
+    "scene_eval": _Adapter(
+        "scene_eval", _normalize_scene_eval, _execute_scene_eval,
+        OperationCapability("scene_eval", "legacy", "gpu",
+                            "Legacy held-out evaluation of a trained scene.",
+                            gpu=True),
+        gpu_modules=("torch",)),
+    "scene_objects": _Adapter(
+        "scene_objects", _normalize_scene_objects, _execute_scene_objects,
+        OperationCapability("scene_objects", "legacy", "cpu",
+                            "Legacy object asset build from a scene run.")),
+    "extract": _Adapter(
+        "extract", _normalize_extract, _execute_extract,
+        OperationCapability("extract", "legacy", "cpu",
+                            "Perception extraction; GPU lane only for a CUDA provider.")),
+    "prepare": _Adapter(
+        "prepare", _normalize_prepare, _execute_prepare,
+        OperationCapability("prepare", "legacy", "cpu",
+                            "rec.npz -> cln.npz with the CLI profile factory.")),
+    "default_retarget": _Adapter(
+        "default_retarget", _normalize_default_retarget,
+        _execute_default_retarget,
+        OperationCapability("default_retarget", "legacy", "cpu",
+                            "Legacy RetargetConfig IK entry point.")),
+    "object_relative": _Adapter(
+        "object_relative", _normalize_object_relative,
+        _execute_object_relative,
+        OperationCapability("object_relative", "legacy", "cpu",
+                            "Object-relative tracks from an exact plan run.",
+                            requires_plan=True)),
+    "cloud": _Adapter(
+        "cloud", _normalize_cloud, _execute_cloud,
+        OperationCapability("cloud", "legacy", "cpu",
+                            "Viewer point-cloud artifact from the raw recording.")),
+    "hand_fit": _Adapter(
+        "hand_fit", _normalize_hand_fit, _execute_hand_fit,
+        OperationCapability("hand_fit", "legacy", "cpu",
+                            "Append hand-fit tracks to the clean episode.")),
+}
+
+_ADAPTERS.update(_LEGACY_ADAPTERS)
 
 
 __all__ = [

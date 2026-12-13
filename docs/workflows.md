@@ -38,6 +38,17 @@ other informational metadata. The exact plan run ID is what is pinned.
 | `photographic_render` | gpu | `viki.synthesis.render_photographic_recipe` |
 | `replay` | cpu | `viki.replay.replay_episode` |
 | `trajectory_export` | cpu | `viki.export.export_trajectories` |
+| `scene_prepare` | cpu | `viki.reconstruction.prepare_scene_inputs` |
+| `scene_clean` | cpu | `viki.reconstruction.clean_scene_inputs` |
+| `scene_train` | gpu | `viki.reconstruction.train_gaussian_scene` |
+| `scene_eval` | gpu | `viki.reconstruction.evaluate_gaussian_scene` |
+| `scene_objects` | cpu | `viki.reconstruction.build_scene_objects` |
+| `extract` | cpu (gpu for CUDA provider) | `viki.perception.extract_episode` |
+| `prepare` | cpu | `viki.prepare.prepare_episode` |
+| `default_retarget` | cpu | `viki.retarget.retarget_episode` |
+| `object_relative` | cpu | `viki.obect_centric.build_object_relative_episode` |
+| `cloud` | cpu | `viki.perception.build_cloud` |
+| `hand_fit` | cpu | `viki.perception.refine_cln` |
 
 Known-but-unimplemented stages raise `OperationNotImplemented`
 (`NEXT_SMALL_TASK`); unknown kinds, config fields or request keys are rejected.
@@ -102,6 +113,24 @@ strict gates and remains experimental. Read back from `ep.root`:
 `batch-render-readback.json`, `batch-render-golden-comparison.json`,
 `camera-plate-acceptance.json`.
 
+## Legacy offline stages
+
+`scene_prepare/clean/train/eval/objects` keep the legacy `viki_scene_job_v1`
+field names (`source_run_id`, `resume_run_id`, `evaluation_episode`,
+`evaluation_role`, `force`) in normalized data, build the same frozen config
+DTOs through the public validators and call the same stage functions as
+`OfflineJobStore._execute`. The job store still owns its queue/JSON and can
+delegate its dispatch here later; this commit does not change it.
+
+`extract` normalizes the `extract_episode` keyword signature, pins the raw
+recording, and is classified `gpu` only when a config value names CUDA —
+MediaPipe stays on the CPU lane. `prepare` pins `rec.npz` and validates the
+profile through the public registry. `default_retarget` passes the exact same
+`options`/`robot` to `config_from_options` and `retarget_episode` as the CLI.
+`object_relative` pins the exact plan run plus cln and object models. `cloud`
+and `hand_fit` pin the raw recording / cln. No live hardware stages are
+registered.
+
 ## Ledger
 
 - 2026-12-13 — added `viki.workflows` and the public
@@ -109,3 +138,5 @@ strict gates and remains experimental. Read back from `ep.root`:
 - 2026-12-13 — registered mask/plate/background/photographic/replay/export
   adapters, exact-run plan pinning, GPU lane checks and the pure
   `collect_visual_inputs` recipe path. No queue/CLI/UI changes.
+- 2026-12-13 — shared legacy scene/perception/retarget adapters with
+  `OfflineJobStore` semantics and public factories; no queue/CLI change.
