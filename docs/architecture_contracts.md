@@ -269,12 +269,29 @@ finite per-column limits before conversion, keeps the 1.02 reserve and whole
 microseconds, uses each actual segment `Δt` for every channel, and rejects
 int64 duration/span overflow. `experiments/shadow_timing.py` only re-exports it.
 
+`control_plan_archive(control, *, urdf_path, coordinate_frame, source_metadata)`
+(`retarget/control_archive.py`) — сериализатор уже сохранённого и внешне
+проверенного управления, не решатель: без IK, оптимизации, sequential-baseline
+и шаблона гриппера. Он проверяет выровненные конечные массивы, уникальные имена
+(ровно шесть `normalize_robot("ur10")` + 24 объявленных сустава кисти/запястья
+Shadow), корректные SO(3), оба такта через `CommandTimeline` и наличие vendor
+URDF; считает FK через `PinocchioKinematics` (ленивые импорты) для placements,
+точек звеньев, визуалов и достигнутой `rh_palm`; делит команды **по именам**;
+переводит цели из базы робота в объявленный мир ровно один раз. `timestamps`
+остаётся тактом действий, производные — по фактическим относительным временам
+действий. Скалярное раскрытие и `omega` — NaN с явным `scalar_opening`
+статусом; baseline отсутствует явно (`available: false`); `solver_status =
+"imported_control"`, `hardware_ready`/`physical_success` — false, унаследованные
+проверки помечены `imported_control`. `PLAN_V10_KEYS = (*PLAN_KEYS,
+"source_timestamps_us", "source_frame_indices")` аддитивен: писатели v9 не
+меняются.
+
 `plan.h5` — плоский HDF5, `schema="viki_trajectory_hdf5_v1"`, ключи — `PLAN_KEYS`
-(`contracts.py:551`). Главные группы:
+(`contracts.py:551`); для v10 — `PLAN_V10_KEYS`. Главные группы:
 
 | группа | ключи |
 |---|---|
-| время | `timestamps (T,)`, `fps`, `dt`, `schema_version`, `coordinate_frame` |
+| время | `timestamps (T,)` (такт действий, µs), `fps`, `dt`, `schema_version`, `coordinate_frame`; v10 добавляет `source_timestamps_us (T,)` и `source_frame_indices (T,)` |
 | робот | `robot`, `robot_key`, `ee_frame`, `joint_names_json`, `q (T,nq)`, `q_approach (A,nq)` |
 | геометрия сцены | `link_edges`, `link_groups_json`, `point_groups_json`, `robot_visuals_json`, `link_positions_calibration`, `robot_joint_placements_calibration` |
 | база | `T_calibration_rig`, `base_position_calibration`, `base_rpy_deg_calibration` |

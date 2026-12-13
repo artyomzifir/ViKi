@@ -932,6 +932,11 @@ PLAN_KEYS: tuple[str, ...] = (
     "source_pose",
 )
 
+# Plan v10 adds the recording clock and its frame mapping next to the action
+# clock kept in ``timestamps``.  The constant is additive: v9 writers keep
+# emitting ``PLAN_KEYS`` unchanged and remain valid archives.
+PLAN_V10_KEYS: tuple[str, ...] = (*PLAN_KEYS, "source_timestamps_us", "source_frame_indices")
+
 
 def cln_pose_keys(files, source: str) -> tuple[str, str]:
     """Resolve the configured wrist-pose source without mutating the artifact.

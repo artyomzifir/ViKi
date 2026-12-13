@@ -221,6 +221,50 @@ establish safe motion from hardware home. The HO-Cap batch also selects an
 explicit palm-to-TCP rotation from single-hand episode metadata (left/right).
 See `docs/2026-10-14-hocap-retarget-full-smoke.md` for measured A/B results.
 
+## Imported control archive (plan v10)
+
+`control_archive.control_plan_archive(control, *, urdf_path, coordinate_frame,
+source_metadata)` serializes an **already saved and externally checked**
+control into a standard plan dictionary. It is a serializer only: no IK, no
+optimisation, no sequential baseline, no default Robotiq seed/template, and no
+new success claim. `solver_status` is `imported_control`,
+`hardware_ready`/`physical_success` stay false, and the inherited check
+residuals are labelled `imported_control` rather than a solve result.
+
+The input mapping follows the saved control layout (`commands (T,D)`,
+`joint_names (D,)`, action `timestamps`, recording `source_timestamps`,
+`base_position`/`base_rpy_deg`, `target_positions`/`target_rotations` **in the
+robot base frame**, and the imported `position_error_m`/
+`orientation_error_rad`). Validation is explicit: aligned finite arrays, a
+unique declared name set that is exactly the six `normalize_robot("ur10")`
+joints plus all 24 declared Shadow hand/wrist coordinates, proper SO(3) target
+rotations, both clocks through `viki.contracts.CommandTimeline`, and an
+existing vendor `.urdf`. `source_metadata` carries caller provenance (URDF and
+mesh hashes) and may not override structural plan fields.
+
+`PinocchioKinematics` is used inside `viki.retarget` (with lazy robotics
+imports) to archive FK placements, link points, visual descriptors and the
+achieved `rh_palm` pose for the passed complete vendor URDF. Arm and hand
+columns are split **by name**; `q` uses the UR10 joint order, `gripper_command`
+keeps the control's declared hand order, and both orders are recorded as JSON
+name lists. Targets are converted from the robot base into the declared world
+frame exactly once through the saved base transform; `target_position_robot`
+keeps the input unchanged. The archived `position_error_m`/
+`orientation_error_rad` are recomputed from the archived FK (kinematics only),
+while the imported residuals are preserved per frame under
+`metrics_json.imported_control`. Joint derivatives use `np.gradient` against
+the actual relative action timestamps, not a median `dt`.
+
+Scalar jaw opening (`gripper_opening`, `gripper_opening_m`,
+`gripper_joint_position`) and `omega` are NaN, `gripper_closed` is all false,
+and the `scalar_opening` metrics entry says the articulated command matrix is
+authoritative. The sequential baseline is archived as unavailable (empty
+arrays plus a `metrics_json.sequential_baseline` reason); no baseline is
+invented. `PLAN_V10_KEYS = (*PLAN_KEYS, "source_timestamps_us",
+"source_frame_indices")` is additive: existing v9 writers keep writing v9, and
+a v10 plan keeps `timestamps` as the action clock with the recording clock and
+frame indices alongside.
+
 ## Interchangeable grippers
 
 The physical gripper is a second URDF appended after a user-defined adapter at

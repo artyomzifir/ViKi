@@ -350,3 +350,79 @@ validation rejection, and adapter delegation. The protected snapshot and
 baselines are untouched. Root still has to compare the first four real frames
 against the frozen old function and the full 831-frame geometry; no acceptance
 or numerical-equality claim is made here.
+
+---
+
+# Integration execution ledger — M2b
+
+Date: 2026-12-13. Branch: current integration branch.
+Plan: [experimental pipeline integration](2026-12-13-experimental-pipeline-integration-plan.md).
+The overall plan is **not complete**; this ledger records one task only.
+
+## Completed (focused tests written, not run)
+
+- **M2b — imported Shadow control serializer only.**
+  New `viki/retarget/control_archive.py` exposes
+  `control_plan_archive(control, *, urdf_path, coordinate_frame,
+  source_metadata)`, which returns a standard plan dict for an **already saved,
+  externally checked** control. It performs no IK, no optimisation, no new
+  solve, no CLI or job-queue wiring, and adds no default Robotiq seed/template.
+- **Explicit validation.** Aligned finite arrays, unique declared names, the
+  exact six `normalize_robot("ur10")` arm joints plus the 24 declared Shadow
+  hand/wrist coordinates (constant, no THJ3/LFJ5 neutrality), proper SO(3)
+  target rotations within `1e-5`, both clocks through
+  `viki.contracts.CommandTimeline` with `source_frame_indices = arange(frames)`,
+  an existing vendor `.urdf`, and `source_metadata` that may not override any
+  `PLAN_V10_KEYS` field. Validation runs before any robotics import.
+- **Archived geometry.** `PinocchioKinematics` inside `viki.retarget` (lazy
+  `pinocchio`/`pink` imports) archives FK `rh_palm` poses, joint placements,
+  link points, visuals, link edges/groups and point groups from the passed full
+  vendor URDF. Arm and hand columns are split **by name**; `q` follows the UR10
+  joint order and `gripper_command` the control's declared hand order, both
+  recorded as JSON name lists with values preserved.
+- **Frames applied once.** Targets are declared in the robot base and converted
+  into the declared `coordinate_frame` exactly once through the saved
+  `base_position`/`base_rpy_deg`; `T_calibration_rig` is identity,
+  `target_position_robot` keeps the input unchanged.
+- **Honest provenance.** `schema_version = 10`, `timestamps` remains the action
+  clock in microseconds, `source_timestamps_us`/`source_frame_indices` carry the
+  recording clock. Derivatives use `np.gradient` against actual relative action
+  times. `position_error_m`/`orientation_error_rad` are recomputed from the
+  archived FK (kinematics only) while the imported residuals are preserved per
+  frame under `metrics_json.imported_control` labelled `imported_control`,
+  never as a newly solved success. `solver_status = "imported_control"`,
+  `hardware_ready`/`physical_success`/`grasp_success` stay false/unverified.
+- **Unsupported fields stay unsupported.** `gripper_opening`,
+  `gripper_opening_m`, `gripper_joint_position` and `omega` are NaN,
+  `gripper_closed` is all false, and `metrics_json.scalar_opening` states that
+  the named 24-coordinate command matrix is authoritative. The sequential
+  baseline is empty with `metrics_json.sequential_baseline.available = false`
+  and a reason; no baseline is faked or copied from another plan.
+- **Schema constant.** `viki/contracts.py` gains
+  `PLAN_V10_KEYS = (*PLAN_KEYS, "source_timestamps_us", "source_frame_indices")`.
+  Existing v9 writers are untouched and keep writing `viki_plan_hdf5_v9`.
+- **Export and docs.** `control_plan_archive` and
+  `SHADOW_HAND_WRIST_JOINTS` are exported from `viki/retarget/__init__.py`;
+  `viki/retarget/README.md` documents the path and
+  `docs/architecture_contracts.md` records the v10 keys.
+
+## Unverified / remaining limitations
+
+- Focused tests in `tests/unit_tests/retarget/test_control_archive.py` were
+  **written but not run** (task constraint). No pytest, Docker build or image
+  run was performed.
+- No real control was serialized into HDF5 here, so no claim is made about the
+  real archive; root serializes the saved control into an isolated temporary
+  HDF5 and independently re-verifies every command, timestamp and pose.
+- The FK-based tests require Pinocchio/Pink and the vendor assembly and skip
+  otherwise. The validation tests need neither.
+- No plan registration, CLI verb, server route, job queue, replay, export or
+  viewer consumption of v10 plans was added or exercised.
+
+## Verification (executed)
+
+- `python3 -c "import ast; ast.parse(...)"` on `viki/retarget/control_archive.py`
+  and `viki/contracts.py`: exit 0.
+- `git diff --check`: clean.
+- No source under `experiments/`, `viki/server/` or `scripts/` was modified; no
+  file under `data/` or `intermediates/` was written.
