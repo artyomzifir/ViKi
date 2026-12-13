@@ -89,18 +89,52 @@ def test_matches_legacy_with_object_shadow_union():
     assert holes[union].all()  # silhouette and its 25px shadow halo are holes
 
 
-def test_hole_expansion_is_applied_once_in_both_modes():
-    rgb, excluded = random_stack(seed=9)
+def test_hole_expansion_is_applied_once_on_an_unsaturated_canvas(tmp_path):
+    # The default 23x19 stack is saturated by the 25px shadow halo + 9px
+    # expansion, so once and twice coincide trivially. A 61x57 canvas leaves
+    # >30px of margin around a centred 3x3 silhouette, keeping both dilations
+    # fully inside the frame, where a second expansion is observable.
     import cv2
 
-    union = np.zeros(rgb.shape[1:3], bool)
-    union[5:9, 4:11] = True
+    h, w = 61, 57
+    rows, cols = np.indices((h, w))
+    rgb = np.stack([np.stack([rows * 4, cols * 4, rows + cols], -1).astype(np.uint8)] * 3)
+    shadow = np.ones((25, 25), np.uint8)
+    expansion = np.ones((9, 9), np.uint8)
+    union = np.zeros((h, w), bool)
+    union[29:32, 27:30] = True
+
+    def once_and_twice(raw):
+        once = cv2.dilate(raw.astype(np.uint8), expansion) > 0
+        twice = cv2.dilate(once.astype(np.uint8), expansion) > 0
+        assert twice.sum() > once.sum(), "canvas must not saturate"
+        return once, twice
+
+    # Mode 1: object_union, no excluded pixels -> holes come from the shadow halo.
+    excluded = np.zeros((3, h, w), bool)
     _, holes, support = temporal_medoid_plate(rgb, excluded, object_union=union)
-    raw = (~support) | (cv2.dilate(union.astype(np.uint8), np.ones((25, 25), np.uint8)) > 0)
-    once = cv2.dilate(raw.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
-    twice = cv2.dilate(once.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    assert support.all()
+    raw = cv2.dilate(union.astype(np.uint8), shadow) > 0
+    once, _ = once_and_twice(raw)
     assert np.array_equal(holes, once)
-    assert not np.array_equal(once, twice)  # a second expansion would be observable
+
+    # Mode 2: same silhouette carved by exclusion, no object_union.
+    excluded = np.zeros((3, h, w), bool)
+    excluded[:, 29:32, 27:30] = True
+    _, holes_excluded, support = temporal_medoid_plate(rgb, excluded)
+    assert (~support).sum() == 9 and not support[29:32, 27:30].any()
+    once, _ = once_and_twice(~support)
+    assert np.array_equal(holes_excluded, once)
+
+    # The same holds when the stack and mask arrive as memmaps.
+    rgb_map = np.memmap(tmp_path / "rgb", mode="w+", dtype=np.uint8, shape=rgb.shape)
+    rgb_map[:] = rgb
+    excluded_map = np.memmap(tmp_path / "excluded", mode="w+", dtype=bool,
+                             shape=(3, h, w))
+    excluded_map[:] = False
+    _, holes_map, support_map = temporal_medoid_plate(rgb_map, excluded_map,
+                                                      object_union=union)
+    assert np.array_equal(holes_map, holes) and np.array_equal(support_map, support)
 
 
 def test_tie_breaks_on_lowest_observed_frame():
