@@ -61,8 +61,6 @@ def _ids(value, name):
         if isinstance(item, bool) or not isinstance(item, (int, np.integer)):
             raise ValueError(f"{name} must contain only finite integer IDs, got {item!r}")
         result.append(int(item))
-    if not result:
-        raise ValueError(f"{name} must not be empty")
     if len(set(result)) != len(result):
         raise ValueError(f"{name} must not repeat an ID")
     return sorted(result)
@@ -203,7 +201,8 @@ def import_camera_masks(ep: Episode, *, camera, mask_directory, person_ids, obje
         source_ep.raw_dir / "intrinsics.json",
         source_ep.raw_dir / "extrinsics.json",
         {"path": str(source_ep.meta_path),
-         "json_fields": ["cameras", "source", "coordinate_frame", "calibration_preset"]},
+         "json_fields": ["cameras", "source", "coordinate_frame", "calibration_preset",
+                         "hocap_world_frame"]},
     ]
     source_pins = [artifact(ep, item) for item in source_inputs]
 
@@ -236,11 +235,16 @@ def import_camera_masks(ep: Episode, *, camera, mask_directory, person_ids, obje
         raise ValueError("source camera produced no frames")
     if any(b <= a for a, b in zip(timestamps, timestamps[1:])):
         raise ValueError("source clock must be strictly increasing")
+    native_distortion = np.asarray(native_distortion)
+    # Decoded RGB is already rectified: the processed calibration carries zero
+    # distortion and keeps the raw coefficients under native_distortion. Applying
+    # the native distortion again downstream would undistort twice.
     calibration = {"camera": camera, "K": K.tolist(),
                    "T_world_camera": T.tolist(),
-                   "distortion": np.asarray(native_distortion).tolist(),
+                   "distortion": np.zeros_like(native_distortion).tolist(),
+                   "rectified": True,
                    "native_K": np.asarray(native_K).tolist(),
-                   "native_distortion": np.asarray(native_distortion).tolist(),
+                   "native_distortion": native_distortion.tolist(),
                    "coordinate_frame": world, "frames": frames,
                    "width": width, "height": height}
 

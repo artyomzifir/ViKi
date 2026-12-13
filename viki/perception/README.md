@@ -233,3 +233,6 @@ lazily.
 - Imported masks are keyed by `filename_prefix` plus the `person` field, so a revision is identified by both the file series and the tracked person.
 - Import is strict: every expected frame must be present and each mask file is hash-checked against the recorded digest.
 - A mask whose hash matches is still `mask_quality_unverified`: hash integrity does not imply segmentation correctness.
+- Root cause of the `object_ids=[]` mask-import failure: `_ids` rejected each role list individually before the import-level check ran. A single role may now be empty; `import_camera_masks` still rejects an import where both person and object roles are empty.
+- Decoded RGB from the recorded reader is already rectified, so the processed calibration records `rectified: true`, stores `distortion` as zeros and keeps the raw coefficients only in `native_distortion`. Applying the native distortion downstream would undistort twice.
+- Source-scoped metadata pins now include `hocap_world_frame` alongside `source`, `coordinate_frame` and `calibration_preset`.
