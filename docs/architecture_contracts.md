@@ -349,9 +349,31 @@ screen(q: np.ndarray, robot: str) -> Verdict
 
 Читает `plan.h5` (активный или указанный `plan_id`), прогоняет `RobotDriver.execute(
 q_execute, gripper_execute, dt) -> ExecutionLog` и пишет `replay.h5` рядом с планом.
-Ключи — `REPLAY_KEYS`: `q_attained (T,nq)`, `gripper_attained (T,)`,
-`controller_residual (T,)`, `verdict ∈ {pass,reject,dry-run,unverified}`,
-`rejection_cause`, `resolve_attempts`, `robot`, `dt`.
+
+**Legacy v9 (`REPLAY_KEYS`, `contracts.py:1418`), только v9-планы:**
+`q_attained (T,nq)`, `gripper_attained (T,)`, `controller_residual (T,)`,
+`verdict ∈ {pass,reject,dry-run,unverified}`, `rejection_cause`,
+`resolve_attempts`, `robot`, `dt`. `q_attained`/`gripper_attained` — legacy-имена
+dry-run копий; `controller_residual` под dry-run — NaN.
+
+**Native v10 replay** (`REPLAY_V10_KEYS`, `contracts.py:1436`; пишется только для
+schema-10 планов, старые писатели v9 не меняются): `archive_schema_version = 2`
+(`REPLAY_SCHEMA_VERSION`), полная матрица команд `command_matrix (T,D)` —
+arm-колонки первыми, затем именованные hand-колонки, порядок и dtype плана
+сохраняются; `command_names_json` задаёт порядок колонок; отдельно
+`arm_command (T,nq)` (копия `q`) и `hand_command (T,C)` (копия
+`gripper_command`), `joint_names_json`, `hand_command_names_json`,
+`command_dtype`. Такты — точные: `timestamps (T,)` int64 (такт действий,
+авторитетный), `source_timestamps_us (T,)` int64 (такт записи),
+`source_frame_indices`, `dt` + `dt_semantics` — только справочный номинальный
+rate, никогда не такт. Писатель проверяет набор ключей ровно равным
+`REPLAY_V10_KEYS` (missing/unexpected → ошибка). URDF-позиция/скорость
+проверяются по каждому **фактическому** интервалу между `timestamps`.
+`controller_residual` — NaN, `resolve_attempts = 0`, `copies_of_plan = true`,
+`physical_unverified = true`, `kinematic_report_json` — скопированный из плана
+принятый отчёт. Это **оффлайн-эхо плана**: контроллер не запускался, реального
+исполнения на роботе, физического или task-success здесь нет и утверждать его
+нельзя.
 
 ### 4.8 `object-relative`
 
@@ -371,7 +393,8 @@ labeling.load_labels(ep) -> EpisodeLabels
 labeling.save_labels(ep, labels) -> None
 labeling.validate_labels(labels, n_frames, *, for_export=False) -> None
 
-export_trajectories(episode_ids, out_dir, *, name=None, plan_id=None) -> str
+export_trajectories(episode_ids, out_dir, *, name=None, plan_id=None,
+                    synthesis_run_id=None) -> str
 export_dataset(episode_ids, out_dir, *, fps=15, plan_id=None) -> str   # нужен lerobot
 ```
 
@@ -400,6 +423,15 @@ export_dataset(episode_ids, out_dir, *, fps=15, plan_id=None) -> str   # нуж�
 до `timestamps[t+1]`, последняя терминальна, и это не фиксированный шаг 1/30 с.
 `imported_control` не подменяется landmark-треком; human track копируется только
 для явных `hand_fit`/`landmarks` и выравнивается по `source_frame_indices`.
+
+Опциональный `synthesis_run_id` (`export/trajectory.py`, `export/rgb.py`) добавляет
+к схеме 6 восемь опциональных RGB-каналов; существующие массивы не меняются.
+Рядом публикуются `cameras` JSON и `object_motion` NPZ — они следуют
+**исходному** такту записи, а не уточнённому такту действий. Все файлы бандла
+закреплены SHA-256, запись идёт в staging-дерево и публикуется **атомарно**
+(`os.rename` каталога в `_publish`); уже существующий выход не перезаписывается
+(`FileExistsError`), а устаревшая/отменённая работа проверяется до публикации.
+Это гарантирует, что потребитель никогда не увидит частично записанный датасет.
 
 `export_dataset` требует `retarget` + `replay` без `reject`, непустой `task` в labels.
 
@@ -582,6 +614,75 @@ episode=ep.id)` → вернуть `job_id`; работа идёт в фоне, 
    у writer’а (образцы: `recorder.write_rec`, `replay/run.py`).
 4. Не менять форму существующего массива «на месте»: добавьте новый ключ и
    оставьте старый читаемым — иначе исторические датасеты перестанут грузиться.
+
+## 13. Поздние оффлайн-контракты (2026-12)
+
+Раздел добавляет **только** то, чего нет в §5–§9; DTO, схема v10 и траектория
+уже описаны выше. Скоуп — общий/оффлайн API (`workflows.py`, `jobs.py`,
+`job_resources.py`, `perception/prompts.py`, `perception/masks.py`,
+`reconstruction/`), а не устаревшие серверный preview и hardware-очереди.
+
+### 13.1 Запрос `viki_offline_request_v1`
+
+`viki/workflows.py:SCHEMA` — канонический запрос, общий для CLI, Python и web.
+Поля (`_REQUEST_KEYS`): `schema`, `kind`, `episode`, `lane`, `plan`
+(`{requested, run_id}`), `config`, `inputs`, `upstream`, `details`,
+`dependencies`, `fingerprint`. `kind` ограничен `RESERVED_KINDS`; `lane` ∈
+`cpu|gpu` (`_OPTION_KEYS` — `plan_id`, `lane`).
+
+Алиасы разрешаются **до** постановки в очередь: `plan.requested` — имя/алиас
+плана, `plan.run_id` — конкретный прогон. После `_resolve_plan` идентичность
+входа — это конкретный `run_id` (пины `plan:manifest` + `plan:plan_h5`), а имя
+плана остаётся информационным алиасом: переключение активного плана не должно
+инвалидировать уже поставленную работу.
+
+### 13.2 Нейтральные `jobs.py` / `job_resources.py`
+
+`jobs.py` не зависит от `server/`: durable-записи задач, состояние
+`{queued,running,finalizing,interrupted,error,cancelled}` (терминальные —
+`interrupted/error/cancelled`). `job_resources.ResourceAdmission` — общие
+OS-CPU/GPU-lane блокировки и резервирования по памяти/потокам: lane считается
+живым только пока foreign OS worker-lock это доказывает, устаревшие записи
+вычищаются (`_reconcile`). `resources.scene_gpu_lease()` — нейтральная
+**реентерабельная** GPU-аренда, общая для CLI-render и worker-пути.
+
+Worker повторяет preflight перед исполнением и проверяет отмену **до** принятия
+и публикации результата (`finalizing` защищает уже начатую публикацию от
+ложной метки `cancelled`). `retry` создаёт **новый** id (`attempt_from`
+указывает на исходный), а `interrupted`-попытки сохраняются в журнале, а не
+перезаписываются.
+
+### 13.3 Промпты и маски камер
+
+`perception/prompts.py`: схема `viki_camera_prompts_v1`
+(`CAMERA_PROMPTS_SCHEMA`) — неизменяемый seed кадрa 0, привязанный к съёмке:
+первый RGB hash (`expected_first_rgb_sha256`), исходный такт
+(`sync_us`, строго возрастающий), `K`, `T`/мир, объявленные роли и границы
+(`role` bound, координаты в декодированном кадре при `max_width ≤ 640`).
+`perception/masks.py`: схема `viki_camera_masks_v1` (`CAMERA_MASKS_SCHEMA`),
+NPZ-файл содержит ровно `{"ids","masks"}` — `ids (N,) int64` и
+`masks (N,H,W) bool`. Роли `person`/`object` объявляются явно (`roles`,
+`person_ids`, `object_ids`), и их **качество не проверяется** этой схемой:
+схема подтверждает идентичность и провенанс, но не корректность маски.
+
+### 13.4 Фотопластина, восстановление и рецепт
+
+`reconstruction/camera_plate.py` публикует immutable run:
+`plate.png` (временная медиана по наблюдённым пикселям), `holes.png`
+(255 = не наблюдалось/объект удалён), `depth.npz` (`depth_m`, `valid` —
+**измеренная** глубина, неизвестное остаётся NaN), `camera.json` (калибровка,
+регистрация и оба такта), `layers.json` (пины, политика). Предоставленные mesh и
+tracks только **удаляют** пиксели из плана маски и никогда не оценивают позу
+объекта или контакт.
+
+`reconstruction/inpainting.py` — восстановление **только RGB** с защитой
+наблюдённых пикселей (`photographic.py`: support = пиксель наблюдался хотя бы в
+одном кадре). Фотографический рецепт независим от Gaussian-обучения и
+использует **один текущий background на камеру** плюс предоставленные mesh и
+такты; он не заявляет независимый held-out результат, и кадры 0/4/6 RGB в нём
+не используются как независимая проверка. Поздние детали стадий — в README
+`viki/reconstruction/`, `viki/synthesis/` и `viki/export/` и в их acceptance-
+условиях; дополнительные точные ключи NPZ здесь не изобретаются.
 
 ### Full-rig reconstruction and articulated experiments (2026-11-23)
 
