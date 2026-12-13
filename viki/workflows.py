@@ -642,8 +642,18 @@ def _normalize_photographic_recipe(ep, config, options) -> dict:
     preflight = photographic_recipe_inputs(ep, cfg)
     value = _recipe_config_value(cfg)
     value["plan_id"] = preflight["plan"]["run_id"]
-    return _block(value, preflight["plan"], preflight["inputs"],
-                  preflight["upstream"], preflight["details"])
+    # A background mapping is unordered identity: JSON persistence sorts its
+    # keys, so pin/upstream list order must not inherit the caller's insertion
+    # order. Everything explicitly ordered (object IDs, frames, commands,
+    # camera lists) is passed through untouched.
+    inputs = sorted(preflight["inputs"],
+                    key=lambda entry: (str(entry.get("path", "")),
+                                       str(entry.get("name", ""))))
+    upstream = sorted(preflight["upstream"],
+                      key=lambda entry: (str(entry.get("stage", "")),
+                                         str(entry.get("run_id", ""))))
+    return _block(value, preflight["plan"], inputs, upstream,
+                  preflight["details"])
 
 
 def _execute_photographic_recipe(ep, config, plan, report):
