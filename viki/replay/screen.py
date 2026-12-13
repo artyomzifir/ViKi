@@ -22,6 +22,8 @@ from pathlib import Path
 
 import numpy as np
 
+from viki.contracts import strict_int64_vector
+
 logger = logging.getLogger(__name__)
 
 _POSITION_TOLERANCE_RAD = 1e-6
@@ -193,10 +195,7 @@ def screen_articulated(
         )
     if len(set(names)) != len(names):
         raise ValueError("command names contain duplicates")
-    times = np.asarray(timestamps_us)
-    if times.dtype.kind not in "iu":
-        raise ValueError("action timestamps must be integer microseconds")
-    times = times.astype(np.int64, copy=True)
+    times = strict_int64_vector(timestamps_us, name="action timestamps")
     demo = q[int(approach_frames) :]
     if len(demo) != len(times):
         raise ValueError(
@@ -230,7 +229,12 @@ def screen_articulated(
         timed = ~np.isnan(limits.speed)
         speed_check = _status(timed)
         if len(times) > 1:
-            dt_s = np.diff(times) / 1e6
+            # Python-int differences cannot wrap: ``int64.min -> int64.max`` is a
+            # real 2**64-1 us interval, while ``np.diff`` would report -1.
+            dt_s = np.asarray(
+                [int(times[i + 1]) - int(times[i]) for i in range(len(times) - 1)],
+                dtype=np.float64,
+            ) / 1e6
             rates = np.abs(np.diff(demo, axis=0)) / dt_s[:, None]
             if np.any(rates[:, timed] > limits.speed[None, timed] + _SPEED_TOLERANCE_RAD_S):
                 if verdict != "reject":

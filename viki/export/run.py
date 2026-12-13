@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from viki.contracts import Episode, cln_pose_keys
+from viki.contracts import Episode, cln_pose_keys, strict_int64_vector
 from viki.episode import read_status, stage_done
 from viki.labeling import load_labels, validate_labels
 from viki.retarget import load_archive, plan_episode
@@ -62,7 +62,7 @@ def _lerobot_format_limits(ep: Episode, fps: int) -> None:
         raw_names = str(plan["gripper_command_names_json"]) if (
             "gripper_command_names_json" in plan) else ""
         command = np.asarray(plan["gripper_command"])
-        times = np.asarray(plan["timestamps"])
+        times = strict_int64_vector(plan["timestamps"], name="action timestamps")
     if command.ndim != 2 or command.shape[1] != 1:
         names = []
         if raw_names.strip():
@@ -79,7 +79,11 @@ def _lerobot_format_limits(ep: Episode, fps: int) -> None:
     if int(times.size) < 2:
         return
     nominal_us = 1e6 / float(fps)
-    intervals = np.diff(times.astype(np.int64)).astype(np.float64)
+    # Python-int differences cannot wrap on a strictly increasing int64 clock.
+    intervals = np.asarray(
+        [int(times[i + 1]) - int(times[i]) for i in range(len(times) - 1)],
+        dtype=np.float64,
+    )
     tolerance_us = max(1.0, 0.02 * nominal_us)
     if np.any(np.abs(intervals - nominal_us) > tolerance_us):
         raise ValueError(
