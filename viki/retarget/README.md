@@ -518,3 +518,32 @@ Returned `diagnostics` has one entry per solved frame, separating optimizer
 errors. `report(diagnostic)` and `checkpoint(frame, q_rows)` are optional and
 their exceptions propagate; whole-path acceptance and retiming remain outside
 this helper.
+
+## Bounded clearance refinement
+
+`viki.retarget.refinement` is the flagged-frame loop of
+`scripts/refine_full_shadow_clearance.py`, exported as
+`refine_clearance_frames(kinematics, q, target_positions, target_rotations, *,
+frames, frozen_prefix_frames=0, report=None, profile=...)`. The caller supplies
+the mutable `PinocchioKinematics` and the current best path; `set_frame` always
+receives the original full frame index, and only the requested frames are
+re-solved, in ascending order.
+
+The immutable registered profile `shadow-clearance-refinement-v1` keeps the
+archived solve: pose position `100`, rotation `10`, temporal prior `0.02` to the
+previous saved row, hard inequalities `floor - 0.003` and
+`collision - 0.00001` on the exact linearisations, SLSQP bounds inset `1e-7`,
+`maxiter=100`, `ftol=1e-12`. The candidate is stored as `float32` **before**
+the postcheck, and its exact margins and palm error must satisfy
+`floor/collision >= 0` and `<= 0.0015 m / 1 deg`, exactly the archived local
+refinement; otherwise the call raises instead of keeping the row.
+
+Rows before `frozen_prefix_frames` are never solved and are returned bitwise;
+duplicate, non-integer, out-of-range, frame-0 and frozen-prefix frames are
+refused. The ledger reports optimizer `success`/message separately from the
+measured margins and errors. A refined row is not an accepted whole path: the
+caller must revalidate every state and retime the adjacent segments.
+
+`tests/unit_tests/retarget/test_refinement.py` fixes the objective, bounds,
+guards, float32 cast and prior chain. It was authored with the extraction and
+is executed by root.

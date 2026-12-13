@@ -34,6 +34,13 @@ from viki.retarget.framewise import (  # noqa: F401
     get_framewise_profile,
     solve_framewise_targets,
 )
+from viki.retarget.refinement import (  # noqa: F401
+    CLEARANCE_REFINEMENT_PROFILES,
+    SHADOW_CLEARANCE_REFINEMENT_V1,
+    ClearanceRefinementProfile,
+    get_clearance_refinement_profile,
+    refine_clearance_frames,
+)
 from viki.retarget.object_targets import (  # noqa: F401
     OBJECT_LIFT_RELATIVE_V1,
     OBJECT_TARGET_PROFILES,
@@ -75,6 +82,11 @@ __all__ = [
     "FramewiseProfile",
     "get_framewise_profile",
     "solve_framewise_targets",
+    "CLEARANCE_REFINEMENT_PROFILES",
+    "SHADOW_CLEARANCE_REFINEMENT_V1",
+    "ClearanceRefinementProfile",
+    "get_clearance_refinement_profile",
+    "refine_clearance_frames",
     "HUMAN_FROM_SHADOW",
     "HAND_FIT_PROFILES",
     "HandFitProfile",
