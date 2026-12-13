@@ -378,9 +378,10 @@ def test_bundle_is_published_without_staging_leftovers(tmp_path):
     assert (out / "episodes" / ep.id / "trajectory.npz").is_file()
     assert not list(tmp_path.glob(".bundle.partial-*"))
 
-    from viki.runs import load_run
+    from viki.runs import load_run, freshness
     record = json.loads((out / "episodes" / ep.id / "meta.json").read_text())
     run = load_run(ep, "export", record["export_run_id"])
+    assert freshness(ep, "export", run["run_id"])["state"] == "current"
     assert run["state"] == "done"
     assert run["outputs"]
     for entry in run["outputs"]:
@@ -400,11 +401,22 @@ def test_published_npz_is_plain_numpy_with_original_timestamps(tmp_path):
                                       np.arange(n, dtype=np.int64) * 33333)
 
 
+def _versioned_plan(ep):
+    from viki.retarget import register_plan
+    from viki.runs import recording
+    with recording(ep, "retarget", config={}, inputs=[]) as run:
+        run.complete([ep.plan_h5])
+    register_plan(ep, "test", run.run_id)
+    return run.run_id
+
+
 def test_label_change_between_normalize_and_execute_is_rejected(tmp_path):
     from viki.workflows import normalize_operation, execute_operation
     ep, _ = _planned_episode(tmp_path / "ep")
+    _versioned_plan(ep)
     request = normalize_operation(ep, "trajectory_export",
-                                  {"out_dir": str(tmp_path / "wf-bundle")})
+                                  {"out_dir": str(tmp_path / "wf-bundle")},
+                                  plan_id="test")
     meta = json.loads(ep.meta_path.read_text())
     meta["labels"] = {"task": "a different task"}
     ep.meta_path.write_text(json.dumps(meta))

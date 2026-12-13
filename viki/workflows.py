@@ -42,6 +42,7 @@ from viki.retarget import (
     validate_plan_id,
 )
 from viki.runs import digest, file_hash, freshness, json_value, manifest_path
+from viki.runs import artifact
 
 SCHEMA = "viki_offline_request_v1"
 
@@ -134,16 +135,20 @@ def _scoped_meta(ep: Episode) -> dict:
             "sha256": digest(subset), "fields": sorted(subset)}
 
 
-def _scoped_json_pin(path: Path, fields, name: str, exclude=None) -> dict | None:
-    """Pin selected JSON fields; a missing file is simply not pinned."""
+def _scoped_json_pin(ep: Episode, path: Path, fields, name: str,
+                     exclude=None) -> dict | None:
+    """Pin selected JSON fields with their actual scoped hash.
+
+    Uses the public run-artifact selector, so the entry carries the same
+    ``sha256`` a Run records and ``_changed_inputs`` can compare it.
+    """
     path = Path(path)
     if not path.is_file():
         return None
-    entry = {"path": str(path.resolve()), "name": name,
-             "json_fields": list(fields)}
+    selector = {"path": str(path.resolve()), "json_fields": list(fields)}
     if exclude:
-        entry["json_exclude"] = exclude
-    return entry
+        selector["json_exclude"] = exclude
+    return {"name": name, **artifact(ep, selector)}
 
 
 def _source_episode_pins(ep: Episode, camera: str) -> list[dict]:
@@ -712,31 +717,34 @@ def _normalize_trajectory_export(ep, config, options) -> dict:
     if out_dir.exists():
         raise ValueError(f"trajectory_export refuses an existing output: {out_dir}")
     plan = _resolve_plan(ep, options.get("plan_id", raw.get("plan_id")))
+    # The export consumes the pinned plan run, never whatever is active later.
+    selected = plan_episode(ep, plan["run_id"], require_current=True)
     pins = _plan_pins(ep, plan["run_id"])
     # Everything the bundle reads is pinned, including the scoped label/meta
     # view and the optional sidecars, so an edit between enqueue and execution
     # is rejected instead of silently exported. The export stage's own status
     # entry is excluded: writing it must not make this request stale.
-    if ep.cln_npz.is_file():
-        pins.append(_pin(ep.cln_npz, "cln"))
+    if selected.cln_npz.is_file():
+        pins.append(_pin(selected.cln_npz, "cln"))
     meta_pin = _scoped_json_pin(
-        ep.meta_path, ("labels", "task", "demonstrator", "calibration_preset"),
-        "meta_labels")
+        ep, ep.meta_path,
+        ("labels", "task", "demonstrator", "calibration_preset"), "meta_labels")
     if meta_pin:
         pins.append(meta_pin)
     status_pin = _scoped_json_pin(
-        ep.status_path, ("stages",), "status_scoped", {"stages": ["export"]})
+        ep, ep.status_path, ("stages",), "status_scoped",
+        {"stages": ["export"]})
     if status_pin:
         pins.append(status_pin)
     plan_status = _scoped_json_pin(
-        manifest_path(ep, "retarget", plan["run_id"]).parent / "status.json",
+        ep, manifest_path(ep, "retarget", plan["run_id"]).parent / "status.json",
         ("stages",), "plan_status_scoped", {"stages": ["export"]})
     if plan_status:
         pins.append(plan_status)
-    for stage, path in (("object_model", ep.object_models_npz),
-                        ("object_relative", ep.object_relative_npz),
-                        ("replay", ep.replay_h5)):
-        if path.is_file() and stage_done(ep, stage):
+    for stage, path in (("object_model", selected.object_models_npz),
+                        ("object_relative", selected.object_relative_npz),
+                        ("replay", selected.replay_h5)):
+        if path.is_file() and stage_done(selected, stage):
             pins.append(_pin(path, f"optional:{stage}"))
     normalized = {"out_dir": str(out_dir), "name": name,
                   "plan_id": plan["run_id"]}

@@ -383,6 +383,7 @@ class Run:
         for parent in self.value["dependencies"]:
             if freshness(self.ep, parent["stage"], parent["run_id"])["state"] != "current":
                 raise RuntimeError(f"upstream {parent['stage']} changed during {self.stage}")
+        outputs = list(outputs)
         staged = [artifact(self.ep, path) for path in outputs]
         if not staged or any(e["kind"] == "missing" for e in staged):
             raise RuntimeError(f"{self.stage} did not produce its declared outputs")
@@ -407,19 +408,18 @@ class Run:
                     f"{len(staged)} staged outputs")
             published = []
             for entry, path in zip(staged, final):
-                if path.exists():
-                    actual = artifact(self.ep, path)
-                    if (actual.get("sha256") != entry.get("sha256")
-                            or actual.get("bytes") != entry.get("bytes")):
-                        raise RuntimeError(
-                            f"{self.stage} published bytes differ from the "
-                            f"staged output at {path}")
-                    published.append(actual)
-                else:
-                    # Directory publication (a single atomic rename) happens
-                    # after staging completes; record the staged identity at the
-                    # final location the owner has committed to.
-                    published.append({**entry, "path": str(path)})
+                actual = artifact(self.ep, path)
+                if actual["kind"] == "missing":
+                    # Publication must be real before completion is claimed;
+                    # committing a path that does not exist is not a publish.
+                    raise RuntimeError(
+                        f"{self.stage} did not publish {path}")
+                if (actual.get("sha256") != entry.get("sha256")
+                        or actual.get("bytes") != entry.get("bytes")):
+                    raise RuntimeError(
+                        f"{self.stage} published bytes differ from the "
+                        f"staged output at {path}")
+                published.append(actual)
             self.value["outputs"] = published
         self.value.update(state="done", finished_at=self.now())
         if metrics is not None:
