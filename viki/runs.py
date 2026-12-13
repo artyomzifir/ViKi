@@ -336,8 +336,13 @@ class Run:
         if metrics is not None:
             self.value["metrics"] = json_value(metrics)
         self.save()
+        from viki.contracts import Episode
         from viki.episode import mark_stage
-        mark_stage(self.ep, self.stage, run_id=self.run_id, fingerprint=self.value["fingerprint"])
+        # A retarget run is created from the source episode root, but its status
+        # belongs to this run directory — not to the episode's active plan.
+        target = (Episode(self.ep.root, plan_run_dir=self.directory)
+                  if self.stage == "retarget" else self.ep)
+        mark_stage(target, self.stage, run_id=self.run_id, fingerprint=self.value["fingerprint"])
 
     def fail(self, exc):
         self.value.update(state="interrupted" if isinstance(exc, (KeyboardInterrupt, SystemExit)) else "error",
