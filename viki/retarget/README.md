@@ -490,3 +490,31 @@ frozen prefix; the archived control's own `HUMAN_FROM_SHADOW` and
 `calibration_to_robot`/`calibration_rotation_to_robot` steps (and its frozen
 prefix overwrite) stay outside this extraction, so reproducing the archive
 requires the caller to apply them in the same order.
+
+## Framewise constrained palm solve
+
+`viki.retarget.framewise` is the numerical loop extracted from the archived
+full-Shadow control, exported as
+`solve_framewise_targets(kinematics, target_positions, target_rotations, *,
+initial_q, frozen_prefix_q=None, profile=..., report=None, checkpoint=None)`.
+The caller supplies the existing mutable `PinocchioKinematics` and already
+constructed world-frame targets; the module loads no URDF, reads no data and
+does not retime or certify the whole path.
+
+The immutable registered profile `shadow-framewise-v1` keeps the old objective
+exactly: pose position weight `100`, rotation `10`, floor reserve `0.003 m`
+weight `1000`, collision reserve `0.00001 m` weight `2000`, temporal prior
+`0.02`, `max_nfev=100` and bounds inset `1e-7`. Each frame first solves the
+smooth branch without the collision term, measures the exact mesh clearance,
+and reruns the constrained branch from the prior only if that clearance is
+below the reserve. The saved row is `float32`, and that rounded value is the
+next frame's temporal prior.
+
+A non-empty `frozen_prefix_q` is stored as saved `float32` rows and never
+solved; its last row becomes the next prior and `set_frame` always receives the
+original full frame index. Without a prefix, frame 0 starts from `initial_q`.
+Returned `diagnostics` has one entry per solved frame, separating optimizer
+`success/status/nfev` from exact floor/collision margins and palm tracking
+errors. `report(diagnostic)` and `checkpoint(frame, q_rows)` are optional and
+their exceptions propagate; whole-path acceptance and retiming remain outside
+this helper.

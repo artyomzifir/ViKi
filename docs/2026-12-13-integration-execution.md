@@ -654,3 +654,57 @@ source/control/model data, default model, plan schema or solver change.
 
 - Root still verifies an actual good import, an incorrect world rejection and an
   altered-URDF rejection before any accepted run exists.
+
+---
+
+# Integration execution ledger — M3c framewise solver extraction
+
+Date: 2026-12-13. Source: the solve loop in
+`scripts/retarget_full_shadow_control.py`, from checkpoint setup through
+command assembly. No source script, data, model, default config or solver
+method was changed.
+
+## Completed (review pending)
+
+- New public `viki.retarget.framewise.solve_framewise_targets(...)`, exported
+  from `viki/retarget/__init__.py`, owns only the numerical solve. The caller
+  passes the existing mutable `PinocchioKinematics` and world-frame targets; no
+  URDF loading, robot assembly, filesystem, orchestration, timing or server
+  code moved into the module.
+- The immutable registered profile `shadow-framewise-v1` freezes the archived
+  objective exactly: pose position `100`, rotation `10`, floor reserve
+  `0.003 m` at `1000`, collision reserve `0.00001 m` at `2000`, temporal
+  `0.02`, `max_nfev=100`, bounds inset `1e-7`. No frame count, episode id,
+  file path or object id is hardcoded.
+- The two-branch flow is preserved: smooth `least_squares` without the
+  collision term, then exact `collision_margins` on the candidate, then a
+  constrained rerun from the clipped prior only when the exact margin is below
+  the reserve. The saved row is `float32` and is the next temporal prior.
+  Optimizer options and method are unchanged.
+- A frozen prefix is copied as saved `float32` rows and not solved; its last row
+  is the next prior, and `set_frame` uses the original full frame index. No
+  prefix starts frame 0 at `initial_q`. Aligned target shapes, finite/proper
+  rotations (`1e-5`), prefix length, and state dimensions/ranges are validated;
+  the state range check allows only the float32 storage tolerance `1e-6`.
+- `report` and `checkpoint` are optional callbacks, exceptions propagate, and
+  no module-global or shell state is used. Per-frame diagnostics expose
+  `max_nfev`, optimizer `success/status/nfev` for both branches, the selected
+  branch, exact collision/floor margins and tracking errors. Optimizer
+  termination is not labelled as accepted feasibility or tracking.
+- Narrow cases were added in `tests/unit_tests/retarget/test_framewise.py`
+  (profile constants/registry, exact objective/Jacobian, exact-collision
+  fallback restart, float32 prior roundtrip, frozen prefix and full indices,
+  honest termination, target/state/prefix rejection, callback cancellation).
+  They were **not run** by Goose.
+
+## Verification
+
+- `python3 -m py_compile` on the new module and test file: see report.
+- No pytest, Docker, full suite or real IK run was performed.
+
+## Limitations
+
+- Root must reproduce the real first five suffix states after the frozen
+  190-frame prefix and compare the commands with the archived original. This
+  extraction makes no numerical-equality, whole-path acceptance, collision
+  success or hardware claim; retiming and certification remain outside.

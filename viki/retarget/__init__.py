@@ -27,6 +27,13 @@ from viki.retarget.run import (  # noqa: F401
 )
 from viki.retarget.timing import command_velocity_margin, retime_commands  # noqa: F401
 from viki.retarget.hand_fit import fit_hand_geometry  # noqa: F401
+from viki.retarget.framewise import (  # noqa: F401
+    FRAMEWISE_PROFILES,
+    SHADOW_FRAMEWISE_V1,
+    FramewiseProfile,
+    get_framewise_profile,
+    solve_framewise_targets,
+)
 from viki.retarget.object_targets import (  # noqa: F401
     OBJECT_LIFT_RELATIVE_V1,
     OBJECT_TARGET_PROFILES,
@@ -63,6 +70,11 @@ __all__ = [
     "retime_commands",
     "command_velocity_margin",
     "fit_hand_geometry",
+    "FRAMEWISE_PROFILES",
+    "SHADOW_FRAMEWISE_V1",
+    "FramewiseProfile",
+    "get_framewise_profile",
+    "solve_framewise_targets",
     "HUMAN_FROM_SHADOW",
     "HAND_FIT_PROFILES",
     "HandFitProfile",
