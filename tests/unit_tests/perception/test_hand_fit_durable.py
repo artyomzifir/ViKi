@@ -43,10 +43,15 @@ def test_fit_hand_episode_no_fit_raises_and_preserves_source(tmp_path):
 
 def test_preflight_rejects_unknown_nested_and_cloud_keys(tmp_path):
     ep = _episode(tmp_path)
+    # Start from the complete, otherwise valid request shape so each negative
+    # case reaches its intended refusal instead of failing on the empty block.
+    snapshot = hf._fit_config_json()
+    bad_fit = {**snapshot, "fit": {**snapshot["fit"], "not_a_setting": 1}}
     with pytest.raises(ValueError, match="unknown hand_fit fit field"):
-        hf.fit_hand_input_preflight(ep, {"fit": {"not_a_setting": 1}, "cloud": {}})
+        hf.fit_hand_input_preflight(ep, bad_fit)
+    bad_cloud = {**snapshot, "cloud": {**snapshot["cloud"], "CLOUD_NOT_A_SETTING": False}}
     with pytest.raises(ValueError, match="exactly the known CLOUD"):
-        hf.fit_hand_input_preflight(ep, {"fit": {}, "cloud": {"CLOUD_BG_SUBTRACT": False}})
+        hf.fit_hand_input_preflight(ep, bad_cloud)
 
 
 def test_no_fit_leaves_symlinked_source_target_untouched(tmp_path):
