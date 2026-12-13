@@ -418,8 +418,14 @@ def photographic_render_inputs(ep: Episode, recipe_run_id: str) -> dict:
         upstream.append({"stage": "scene_background", "run_id": reference})
     if recipe.get("diagnostics"):
         from viki.benchmark import diagnostic_input_paths
-        for path in diagnostic_input_paths(ep, recipe, directory):
-            inputs.append({"path": str(path), "sha256": file_hash(Path(path))})
+        for item in diagnostic_input_paths(ep, recipe, directory):
+            if isinstance(item, dict):
+                inputs.append(artifact(ep, item))
+                continue
+            path = Path(item)
+            if not path.is_absolute():
+                path = path.resolve()
+            inputs.append({"path": str(path), "sha256": file_hash(path)})
     return {
         "inputs": inputs,
         "upstream": upstream,
