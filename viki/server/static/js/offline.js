@@ -32,6 +32,7 @@ let state = {
   health: null,
   selectedJob: null,
   savedEpisode: '',
+  savedDataset: '',
   episodes: [],
   prompt: null,
   detailSig: '',
@@ -254,11 +255,25 @@ async function loadEpisodes() {
   if (!sel.options.length) {
     el('episode').innerHTML = '<option value="">no episodes</option>';
     el('ep-meta').textContent = 'This dataset has no episodes.';
+    clearDetail();
     return;
   }
   sel.value = [...sel.options].some(o => o.value === state.savedEpisode)
     ? state.savedEpisode : sel.options[0].value;
   await selectEpisode();
+}
+
+const EMPTY_DETAIL = 'Completed jobs show validation metrics, tracking metrics and artifact links.';
+
+// Drop the shown job and render the empty result panel. Bumping the generation
+// also invalidates any in-flight detail request so it cannot repaint the box.
+function clearDetail() {
+  state.selectedJob = null;
+  state.detailSig = '';
+  state.detailGeneration += 1;
+  state.detailBusy = false;
+  const box = el('detail');
+  if (box) box.innerHTML = `<div class="hint">${EMPTY_DETAIL}</div>`;
 }
 
 async function selectEpisode() {
@@ -267,13 +282,13 @@ async function selectEpisode() {
   state.episodes = state.episodes.length
     ? state.episodes : (await api('GET', `/api/datasets/${encodeURIComponent(state.dataset)}/episodes`)).episodes || [];
   state.episode = state.episodes.find(ep => ep.id === id) || null;
-  if (!state.episode) return;
-  const sameEpisode = state.savedEpisode === id;
+  if (!state.episode) { clearDetail(); return; }
+  // A bare episode id is not unique across datasets: switching dataset back to
+  // the same id is a different episode, so its old job/detail must not survive.
+  const sameEpisode = state.savedEpisode === id && state.savedDataset === state.dataset;
   state.savedEpisode = id;
-  if (!sameEpisode) {
-    state.selectedJob = null;
-    state.detailSig = '';
-  }
+  state.savedDataset = state.dataset;
+  if (!sameEpisode) clearDetail();
   persist({ dataset: state.dataset, episode: id,
             job: sameEpisode ? state.selectedJob : null });
   const has = state.episode.has || {};

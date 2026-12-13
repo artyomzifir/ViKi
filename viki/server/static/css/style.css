@@ -693,3 +693,42 @@ button.scene-legend-row:focus-visible { outline: 1px solid var(--accent); outlin
   border-radius: 4px; padding: 6px;
 }
 .offline-advanced summary { cursor: pointer; color: var(--muted); font-size: 11px; }
+/* Offline form controls: the global control rule only dresses typed inputs, so
+   typeless text fields fell back to the white browser default. Scope the fix to
+   the offline tab — no global restyle — and give fields a usable width inside
+   the two-column layout. Checkboxes keep their native box. */
+.offline-tab input:not([type]),
+.offline-tab input:not([type="checkbox"]),
+.offline-tab input[type="search"],
+.offline-tab select,
+.offline-tab textarea {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 5px 8px;
+  font-family: inherit;
+  font-size: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+.offline-tab input:not([type="checkbox"]):focus,
+.offline-tab select:focus,
+.offline-tab textarea:focus { border-color: var(--accent); outline: none; }
+.offline-tab textarea {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+.offline-form .calib-sec .cfg-row { flex-wrap: wrap; }
+.offline-form .calib-sec .cfg-row [data-cfg],
+.offline-form .calib-sec .cfg-row [data-role="plan-name"] {
+  flex: 1 1 170px;
+  width: auto;
+  min-width: 150px;
+}
+.offline-form .calib-sec .cfg-row :is(input, select, textarea):not([type="checkbox"]) {
+  width: auto;
+  min-width: 150px;
+  max-width: 100%;
+}
