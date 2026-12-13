@@ -136,7 +136,8 @@ def test_exact_objective_constraints_bounds_and_options(monkeypatch):
     call = calls[0]
     assert call.method == "SLSQP"
     assert call.options == {"maxiter": 100, "ftol": 1e-12}
-    np.testing.assert_allclose(call.bounds, [[-1.0 + 1e-7], [1.0 - 1e-7]])
+    assert call.bounds.shape == (1, 2)
+    np.testing.assert_allclose(call.bounds, [[-1.0 + 1e-7, 1.0 - 1e-7]])
     np.testing.assert_array_equal(call.start, [np.float64(np.float32(0.2))])
     np.testing.assert_allclose(call.constraints[0]["fun"](np.array([0.0])),
                                [0.01 - 0.003, 0.001 - 0.00001])
@@ -183,7 +184,9 @@ def test_prefix_is_bitwise_full_indices_and_float32_is_postchecked(monkeypatch):
     fitted = 0.123456789123
 
     def factory(call, index):
-        return _result(fitted if index == 0 else call.start)
+        # Every selected row must land on its target; a prior input row would
+        # miss the tracking target and trip the postcheck (tested separately).
+        return _result(fitted)
 
     _patch_minimize(monkeypatch, factory)
     kin = _Kinematics()
@@ -197,7 +200,7 @@ def test_prefix_is_bitwise_full_indices_and_float32_is_postchecked(monkeypatch):
     )
     stored = np.float32(fitted)
     np.testing.assert_array_equal(q[:1], q_in[:1])
-    np.testing.assert_array_equal(q[1], np.array([[stored]], np.float32))
+    np.testing.assert_array_equal(q[1], np.array([stored], np.float32))
     np.testing.assert_array_equal(q[3], q_in[3])
     np.testing.assert_array_equal(q_in, before)
     assert kin.frames == [1, 2]
