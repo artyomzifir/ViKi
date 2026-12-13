@@ -50,3 +50,14 @@ The overall plan is **not complete**; this ledger records one task only.
   that these files are re-generatable from source data.
 - Docker-based test and CLI runs are recorded in the task report; no claim is
   made beyond their actual output.
+
+## Verification (supervising review)
+
+Supervising review accepted the manifest fixes in
+`viki/benchmark/fixture.py` and
+`tests/unit_tests/benchmark/test_fixture.py`; every M0.2+ item remains
+**pending**.
+
+- Full Docker suite: **700 passed, 13 skipped, 100 warnings in 41.48s**.
+- Real baseline fixture: **exit 0**.
+- Empty descriptor: **exit 1**.

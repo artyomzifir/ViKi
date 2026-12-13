@@ -119,18 +119,48 @@ def test_cli_returns_nonzero_on_failed_verification(tmp_path: Path, capsys) -> N
     assert payload["errors"][0]["code"] == "hash_mismatch"
 
 
-def test_empty_file_is_rejected(tmp_path: Path) -> None:
-    manifest = _write_fixture(tmp_path, {"a.bin": None})
-    (tmp_path / "a.bin").write_bytes(b"")
+def test_empty_file_with_matching_sha_passes(tmp_path: Path) -> None:
+    """An empty file is legitimate when its explicit digest is the b"" digest."""
+    (tmp_path / "empty.bin").write_bytes(b"")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({
+        "schema": SCHEMA,
+        "files": [{"path": "empty.bin", "sha256": hashlib.sha256(b"").hexdigest()}],
+    }))
+    report = verify_fixture(manifest, root=tmp_path)
+    assert report.ok, report.errors
+    assert [(f.path, f.status) for f in report.files] == [("empty.bin", "ok")]
+    assert report.errors == ()
+
+
+@pytest.mark.parametrize("payload", [
+    {"schema": SCHEMA, "files": []},
+    {"schema": SCHEMA},
+    None,
+])
+def test_empty_null_or_files_less_manifest_is_invalid(tmp_path: Path, payload) -> None:
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps(payload))
     report = verify_fixture(manifest, root=tmp_path)
     assert not report.ok
-    assert [(e.code, e.path) for e in report.errors] == [("empty_file", "a.bin")]
-    assert report.files[0].status == "empty"
+    assert [e.code for e in report.errors] == ["manifest_invalid"]
+    assert report.files == ()
+
+
+def test_non_utf8_manifest_text_is_invalid(tmp_path: Path) -> None:
+    manifest = tmp_path / "manifest.json"
+    manifest.write_bytes(b'\xff\xfe{"schema": ' + SCHEMA.encode())
+    report = verify_fixture(manifest, root=tmp_path)
+    assert not report.ok
+    assert [(e.code, e.path) for e in report.errors] == [("manifest_invalid", str(manifest))]
+    assert report.files == ()
 
 
 def test_invalid_metadata_type_is_rejected(tmp_path: Path) -> None:
-    manifest = tmp_path / "manifest.json"
-    manifest.write_text(json.dumps({"schema": SCHEMA, "metadata": ["not", "an", "object"], "files": []}))
+    manifest = _write_fixture(tmp_path, {"a.bin": None})
+    payload = json.loads(manifest.read_text())
+    payload["metadata"] = ["not", "an", "object"]
+    manifest.write_text(json.dumps(payload))
     report = verify_fixture(manifest, root=tmp_path)
     assert not report.ok
     assert [(e.code, e.path) for e in report.errors] == [("invalid_metadata", "metadata")]

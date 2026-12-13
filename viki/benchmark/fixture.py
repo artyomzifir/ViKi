@@ -78,20 +78,24 @@ def verify_fixture(manifest: str | Path, root: str | Path | None = None) -> Fixt
 
     errors: list[FixtureError] = []
     results: list[FixtureFileResult] = []
+    data = None
+    loaded = False
     try:
         data = load_fixture(manifest_path)
+        loaded = True
     except FileNotFoundError:
         errors.append(FixtureError("manifest_missing", str(manifest_path), "manifest file not found"))
-        data = None
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         errors.append(FixtureError("manifest_invalid", str(manifest_path), f"cannot read manifest: {exc}"))
-        data = None
 
     metadata: dict = {}
     files: list = []
-    if data is not None:
+    if loaded:
         if not isinstance(data, dict):
-            errors.append(FixtureError("manifest_invalid", str(manifest_path), "top level must be an object"))
+            errors.append(FixtureError(
+                "manifest_invalid", str(manifest_path),
+                f"top level must be an object, got {type(data).__name__}",
+            ))
         else:
             if data.get("schema") != SCHEMA:
                 errors.append(FixtureError(
@@ -104,10 +108,17 @@ def verify_fixture(manifest: str | Path, root: str | Path | None = None) -> Fixt
                     "invalid_metadata", "metadata", "metadata must be an object",
                 ))
                 metadata = {}
-            files = data.get("files", [])
-            if not isinstance(files, list):
-                errors.append(FixtureError("manifest_invalid", "files", "files must be a list"))
+            if "files" not in data:
+                errors.append(FixtureError("manifest_invalid", "files", "manifest must list files"))
                 files = []
+            else:
+                files = data["files"]
+                if not isinstance(files, list):
+                    errors.append(FixtureError("manifest_invalid", "files", "files must be a list"))
+                    files = []
+                elif not files:
+                    errors.append(FixtureError("manifest_invalid", "files", "manifest lists no files"))
+                    files = []
 
     seen: set[str] = set()
     for index, entry in enumerate(files):
@@ -155,10 +166,9 @@ def verify_fixture(manifest: str | Path, root: str | Path | None = None) -> Fixt
                 errors.append(FixtureError("missing_file", rel, "file does not exist"))
                 results.append(FixtureFileResult(rel, expected, None, "missing"))
                 continue
-            if resolved.stat().st_size == 0:
-                errors.append(FixtureError("empty_file", rel, "file is empty"))
-                results.append(FixtureFileResult(rel, expected, None, "empty"))
-                continue
+            # An empty file is legitimate here: this checks integrity against an
+            # explicit digest (whose owner may pin b"" as the expected content),
+            # not plausibility of non-emptiness.
             actual = sha256_file(resolved)
         except OSError as exc:
             errors.append(FixtureError("unreadable_file", rel, f"cannot read file: {exc}"))
