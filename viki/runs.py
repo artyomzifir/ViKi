@@ -96,8 +96,10 @@ def _file_hash(name, _dev, _inode, _size, _mtime, _ctime) -> str:
 def artifact(ep: Episode, path: str | Path) -> dict:
     # Keep the logical path (including a symlink) so changing a selected input
     # is detectable. Absolute external paths are intentionally explicit.
-    fields = path.get("json_fields") if isinstance(path, Mapping) else None
-    path = ep.root / path["path"] if isinstance(path, Mapping) else path
+    selector = path if isinstance(path, Mapping) else None
+    fields = selector.get("json_fields") if selector is not None else None
+    exclude = selector.get("json_exclude") if selector is not None else None
+    path = ep.root / selector["path"] if selector is not None else path
     path = Path(os.path.abspath(path))
     root = Path(os.path.abspath(ep.root))
     try:
@@ -107,8 +109,19 @@ def artifact(ep: Episode, path: str | Path) -> dict:
     if path.is_file():
         if fields is not None:
             data = json.loads(path.read_text())
-            return {"path": name, "kind": "json_fields", "json_fields": fields,
-                    "sha256": digest({key: data.get(key) for key in fields})}
+            selected = {key: data.get(key) for key in fields}
+            # A status snapshot excludes the exporting stage itself, so writing
+            # this run's completion cannot make its own input stale.
+            for parent, dropped in (exclude or {}).items():
+                value = selected.get(parent)
+                if isinstance(value, Mapping):
+                    selected[parent] = {key: item for key, item in value.items()
+                                        if key not in dropped}
+            entry = {"path": name, "kind": "json_fields",
+                     "json_fields": list(fields), "sha256": digest(selected)}
+            if exclude:
+                entry["json_exclude"] = exclude
+            return entry
         return {"path": name, "kind": "file", "sha256": file_hash(path),
                 "bytes": path.stat().st_size}
     if path.is_dir():
@@ -362,7 +375,7 @@ class Run:
             self.value["dependencies"].append(entry)
             self.save()
 
-    def complete(self, outputs, *, metrics=None):
+    def complete(self, outputs, *, metrics=None, publish=None):
         changed = [entry["path"] for entry in self.value["inputs"]
                    if artifact(self.ep, entry) != entry]
         if changed:
@@ -370,14 +383,44 @@ class Run:
         for parent in self.value["dependencies"]:
             if freshness(self.ep, parent["stage"], parent["run_id"])["state"] != "current":
                 raise RuntimeError(f"upstream {parent['stage']} changed during {self.stage}")
-        self.value["outputs"] = [artifact(self.ep, path) for path in outputs]
-        if not self.value["outputs"] or any(e["kind"] == "missing" for e in self.value["outputs"]):
+        staged = [artifact(self.ep, path) for path in outputs]
+        if not staged or any(e["kind"] == "missing" for e in staged):
             raise RuntimeError(f"{self.stage} did not produce its declared outputs")
         hooks = _hooks()
         if hooks is not None and hooks.before_complete is not None:
             # Gate completion only after inputs, upstream runs and outputs have
             # been verified; a cancel that arrives before this point wins.
             hooks.before_complete(self)
+        if publish is None:
+            self.value["outputs"] = staged
+        else:
+            # The owner's local publication step. It is a runtime-only callback
+            # carried by this exact worker, never serialized into a job/request.
+            # The staged bytes remain authoritative: a destination that already
+            # exists must hold exactly those bytes, otherwise publication has
+            # silently replaced or altered the artifact.
+            final = publish(self, [Path(path) for path in outputs])
+            final = [Path(path) for path in final]
+            if len(final) != len(staged):
+                raise RuntimeError(
+                    f"{self.stage} published {len(final)} paths for "
+                    f"{len(staged)} staged outputs")
+            published = []
+            for entry, path in zip(staged, final):
+                if path.exists():
+                    actual = artifact(self.ep, path)
+                    if (actual.get("sha256") != entry.get("sha256")
+                            or actual.get("bytes") != entry.get("bytes")):
+                        raise RuntimeError(
+                            f"{self.stage} published bytes differ from the "
+                            f"staged output at {path}")
+                    published.append(actual)
+                else:
+                    # Directory publication (a single atomic rename) happens
+                    # after staging completes; record the staged identity at the
+                    # final location the owner has committed to.
+                    published.append({**entry, "path": str(path)})
+            self.value["outputs"] = published
         self.value.update(state="done", finished_at=self.now())
         if metrics is not None:
             self.value["metrics"] = json_value(metrics)

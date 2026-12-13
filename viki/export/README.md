@@ -27,6 +27,16 @@ viki export <episode>... --out data/pick --format lerobot    # LeRobot
 <out>/episodes/<id>/object_relative.npz optional post-IK object-relative tracks
 ```
 
+The whole stage is written into one unique sibling temporary directory and
+published by a single atomic rename. An existing output directory is
+refused, never overwritten, and a cancelled or failed export publishes no
+partial bundle. Requests pin the scoped meta view (`labels`, `task`,
+`demonstrator`, `calibration_preset`), `cln.npz`, the status snapshot
+(excluding the export stage itself) and any optional `object_models` /
+`object_relative` / `replay` sidecar that will be consumed, so an edit
+between enqueue and execution rejects the request instead of exporting
+stale labels.
+
 Units are metres, radians, seconds and microseconds. Poses are in the
 **calibration** frame (ChArUco board origin) unless the key ends `_rig`, and the
 manifest says so rather than leaving it to be assumed.

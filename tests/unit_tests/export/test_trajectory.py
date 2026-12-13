@@ -356,3 +356,72 @@ def test_duplicate_joint_names_are_rejected(tmp_path):
     write_hdf5_archive(ep.plan_h5, plan)
     with pytest.raises(RuntimeError, match="no episodes could be exported"):
         export_trajectories([str(ep.root)], tmp_path / "bundle")
+
+
+def test_existing_output_is_refused_and_left_untouched(tmp_path):
+    ep, _ = _planned_episode(tmp_path / "ep")
+    out = tmp_path / "bundle"
+    out.mkdir()
+    (out / "keep.txt").write_text("published earlier")
+    with pytest.raises(FileExistsError, match="already exists"):
+        export_trajectories([str(ep.root)], out)
+    assert (out / "keep.txt").read_text() == "published earlier"
+    assert [p.name for p in out.iterdir()] == ["keep.txt"]
+
+
+def test_bundle_is_published_without_staging_leftovers(tmp_path):
+    ep, _ = _planned_episode(tmp_path / "ep")
+    out = export_trajectories([str(ep.root)], tmp_path / "bundle",
+                              name="published")
+    out = tmp_path / "bundle"
+    assert (out / "dataset.json").is_file()
+    assert (out / "episodes" / ep.id / "trajectory.npz").is_file()
+    assert not list(tmp_path.glob(".bundle.partial-*"))
+
+    from viki.runs import load_run
+    record = json.loads((out / "episodes" / ep.id / "meta.json").read_text())
+    run = load_run(ep, "export", record["export_run_id"])
+    assert run["state"] == "done"
+    assert run["outputs"]
+    for entry in run["outputs"]:
+        path = Path(entry["path"])
+        assert path.is_absolute() and path.is_file()
+        assert path == out or out in path.parents
+
+
+def test_published_npz_is_plain_numpy_with_original_timestamps(tmp_path):
+    ep, n = _planned_episode(tmp_path / "ep")
+    export_trajectories([str(ep.root)], tmp_path / "bundle")
+    with np.load(tmp_path / "bundle" / "episodes" / ep.id / "trajectory.npz",
+                 allow_pickle=False) as arrays:
+        for key in arrays.files:
+            assert arrays[key].dtype.hasobject is False
+        np.testing.assert_array_equal(arrays["timestamps"],
+                                      np.arange(n, dtype=np.int64) * 33333)
+
+
+def test_label_change_between_normalize_and_execute_is_rejected(tmp_path):
+    from viki.workflows import normalize_operation, execute_operation
+    ep, _ = _planned_episode(tmp_path / "ep")
+    request = normalize_operation(ep, "trajectory_export",
+                                  {"out_dir": str(tmp_path / "wf-bundle")})
+    meta = json.loads(ep.meta_path.read_text())
+    meta["labels"] = {"task": "a different task"}
+    ep.meta_path.write_text(json.dumps(meta))
+    with pytest.raises(ValueError, match="stale or was altered"):
+        execute_operation(request)
+    assert not (tmp_path / "wf-bundle").exists()
+
+
+def test_cancel_before_completion_publishes_nothing(tmp_path):
+    ep, _ = _planned_episode(tmp_path / "ep")
+    from viki.runs import execution_hooks
+
+    def veto(run):
+        raise KeyboardInterrupt("cancelled")
+
+    with pytest.raises(KeyboardInterrupt):
+        with execution_hooks(before_complete=veto):
+            export_trajectories([str(ep.root)], tmp_path / "bundle")
+    assert not (tmp_path / "bundle").exists()
+    assert not list(tmp_path.glob(".bundle.partial-*"))

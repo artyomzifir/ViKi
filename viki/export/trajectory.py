@@ -30,14 +30,16 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
 
 from viki.contracts import Episode, validate_command_timeline
-from viki.episode import read_status, stage_done
+from viki.episode import clear_stage, read_status, stage_done
 from viki.labeling import load_labels
 from viki.retarget import load_archive, plan_episode
 from viki.runs import recording, stage_provenance, load_run, manifest_path, atomic_json, code_identity
@@ -386,6 +388,11 @@ def _episode_bundle(ep: Episode) -> tuple[dict, dict]:
             "object_relative_stage": status.get("stages", {}).get("object_relative"),
         },
     })
+    # The bundle is a plain numpy artifact: no pickled object arrays, so every
+    # consumer can load it with allow_pickle=False and no torch/lerobot.
+    for key, value in arrays.items():
+        if np.asarray(value).dtype.hasobject:
+            raise ValueError(f"array {key!r} would require pickle; refusing to publish it")
     return arrays, record
 
 
@@ -405,91 +412,125 @@ def export_trajectories(
         <out>/episodes/<id>/meta.json          that episode's provenance record
     """
     out = Path(out_dir)
-    (out / "episodes").mkdir(parents=True, exist_ok=True)
+    # Never overwrite a published bundle: a consumer may still be reading it.
+    if out.exists():
+        raise FileExistsError(f"export output already exists: {out}")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    # The entire stage is written into one unique sibling directory. Nothing
+    # becomes visible at ``out`` until every episode and the manifest are done
+    # and a single atomic rename publishes the complete bundle.
+    staging = Path(tempfile.mkdtemp(prefix=f".{out.name}.partial-", dir=out.parent))
+    (staging / "episodes").mkdir()
+    staging_root = staging
 
-    index, skipped = [], []
-    for raw_id in episode_ids:
-        ep = Episode(root=Path(raw_id))
-        try:
-            ep = plan_episode(ep, plan_id, require_current=True)
-            if not stage_done(ep, "retarget") or not ep.plan_h5.exists():
-                raise ValueError("retarget has not produced a plan")
-            dest = out / "episodes" / ep.id
-            inputs = [ep.plan_h5, ep.cln_npz, ep.meta_path]
-            for stage, path in (("object_model", ep.object_models_npz),
-                                ("object_relative", ep.object_relative_npz), ("replay", ep.replay_h5)):
-                if stage_done(ep, stage) and path.is_file():
-                    inputs.append(path)
-            with recording(ep, "export", config={"format": "trajectory", "name": name,
-                            "schema_version": SCHEMA_VERSION, "out": str(out.absolute())},
-                           inputs=inputs, dependencies=["retarget", "prepare"]) as run:
-                arrays, record = _episode_bundle(ep)
-                record["export_run_id"] = run.run_id
-                dest.mkdir(parents=True, exist_ok=True)
-                np.savez_compressed(dest / "trajectory.npz", **arrays)
-                for key, path in (("object_model_included", ep.object_models_npz),
-                                  ("object_relative_included", ep.object_relative_npz)):
-                    target = dest / path.name
-                    if record["scene_perception"][key]:
-                        shutil.copy2(path, target)
-                    else:
-                        target.unlink(missing_ok=True)
-                _copy_provenance(ep, dest / "provenance", record["provenance"])
-                atomic_json(dest / "meta.json", record)
-                run.complete([p for p in dest.rglob("*") if p.is_file()])
-                shutil.copy2(run.path, dest / "provenance" / "export.json")
-        except Exception as exc:  # noqa: BLE001 - one bad episode must not lose the rest
-            skipped.append({"episode_id": ep.id, "why": f"{type(exc).__name__}: {exc}"})
-            logger.warning("skip %s: %s", ep.id, exc, exc_info=True)
-            continue
-        index.append(record)
-        logger.info("exported %s (%d frames, task=%r)", ep.id, record["frames"], record["task"])
+    def _publish(run, paths):
+        """Map staged run outputs to their committed locations in the bundle."""
+        return [out / Path(path).relative_to(staging_root) for path in paths]
 
-    if not index:
-        raise RuntimeError(
-            "no episodes could be exported: " + "; ".join(
-                f"{item['episode_id']}: {item['why']}" for item in skipped)
-        )
+    index, skipped, runs = [], [], []
+    try:
+        for raw_id in episode_ids:
+            ep = Episode(root=Path(raw_id))
+            try:
+                ep = plan_episode(ep, plan_id, require_current=True)
+                if not stage_done(ep, "retarget") or not ep.plan_h5.exists():
+                    raise ValueError("retarget has not produced a plan")
+                dest = staging / "episodes" / ep.id
+                inputs = [ep.plan_h5, ep.cln_npz, ep.meta_path]
+                for stage, path in (("object_model", ep.object_models_npz),
+                                    ("object_relative", ep.object_relative_npz), ("replay", ep.replay_h5)):
+                    if stage_done(ep, stage) and path.is_file():
+                        inputs.append(path)
+                with recording(ep, "export", config={"format": "trajectory", "name": name,
+                                "schema_version": SCHEMA_VERSION, "out": str(out.absolute())},
+                               inputs=inputs, dependencies=["retarget", "prepare"]) as run:
+                    arrays, record = _episode_bundle(ep)
+                    record["export_run_id"] = run.run_id
+                    dest.mkdir(parents=True, exist_ok=True)
+                    np.savez_compressed(dest / "trajectory.npz", **arrays)
+                    for key, path in (("object_model_included", ep.object_models_npz),
+                                      ("object_relative_included", ep.object_relative_npz)):
+                        target = dest / path.name
+                        if record["scene_perception"][key]:
+                            shutil.copy2(path, target)
+                        else:
+                            target.unlink(missing_ok=True)
+                    _copy_provenance(ep, dest / "provenance", record["provenance"])
+                    atomic_json(dest / "meta.json", record)
+                    shutil.copy2(run.path, dest / "provenance" / "export.json")
+                    run.complete([p for p in dest.rglob("*") if p.is_file()],
+                                 publish=_publish)
+            except Exception as exc:  # noqa: BLE001 - one bad episode must not lose the rest
+                skipped.append({"episode_id": ep.id, "why": f"{type(exc).__name__}: {exc}"})
+                logger.warning("skip %s: %s", ep.id, exc, exc_info=True)
+                continue
+            runs.append(run)
+            index.append(record)
+            logger.info("exported %s (%d frames, task=%r)", ep.id, record["frames"], record["task"])
 
-    robots = sorted({r["robot_key"] for r in index if r["robot_key"]})
-    manifest = {
-        "schema": SCHEMA,
-        "schema_version": SCHEMA_VERSION,
-        "name": name or out.name,
-        "created_at": datetime.now(timezone.utc).isoformat(),
-        "code_sha256": code_identity()["sha256"],
-        "units": {
-            "position": "m", "rotation": "rotation matrix, row-major",
-            "angle": "rad", "time": "s", "timestamps": "us (host monotonic)",
-            "joint_velocity": "rad/s", "joint_acceleration": "rad/s^2",
-            "gripper_command": "declared hand/wrist joint coordinates; radians "
-                               "for an articulated Shadow hand, unknown otherwise",
-            "gripper_opening": "normalised, 0 closed .. 1 open when available; "
-                               "NaN for an articulated hand with no scalar opening",
-            "source_timestamps_us": "us (recording clock) when declared by the plan",
-            "source_frame_indices": "recording frame index when declared by the plan",
-        },
-        "command_semantics": _command_semantics(None),
-        "frames": {
-            "poses": "calibration frame (ChArUco board origin) unless a key says _rig",
-            "hand_*": "rig frame (reference camera); T_calibration_rig is in plan.h5",
-        },
-        "robots": robots,
-        "episode_count": len(index),
-        "total_frames": int(sum(r["frames"] for r in index)),
-        # Say plainly what this version does and does not guarantee.
-        "screening": (
-            "PROVENANCE ONLY. Trajectory bundles contain geometric plans without a "
-            "simulation success verdict or mandatory labels. An optional "
-            "dry-run checks plan values only. Each "
-            "episode's meta.json records what was actually run."
-        ),
-        "episodes": index,
-        "skipped": skipped,
-    }
-    (out / "dataset.json").write_text(json.dumps(manifest, indent=2, sort_keys=True))
-    logger.info("trajectory bundle: %d episode(s), %d frames -> %s",
-                len(index), manifest["total_frames"], out)
+        if not index:
+            raise RuntimeError(
+                "no episodes could be exported: " + "; ".join(
+                    f"{item['episode_id']}: {item['why']}" for item in skipped)
+            )
+
+        robots = sorted({r["robot_key"] for r in index if r["robot_key"]})
+        manifest = {
+            "schema": SCHEMA,
+            "schema_version": SCHEMA_VERSION,
+            "name": name or out.name,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "code_sha256": code_identity()["sha256"],
+            "units": {
+                "position": "m", "rotation": "rotation matrix, row-major",
+                "angle": "rad", "time": "s", "timestamps": "us (host monotonic)",
+                "joint_velocity": "rad/s", "joint_acceleration": "rad/s^2",
+                "gripper_command": "declared hand/wrist joint coordinates; radians "
+                                   "for an articulated Shadow hand, unknown otherwise",
+                "gripper_opening": "normalised, 0 closed .. 1 open when available; "
+                                   "NaN for an articulated hand with no scalar opening",
+                "source_timestamps_us": "us (recording clock) when declared by the plan",
+                "source_frame_indices": "recording frame index when declared by the plan",
+            },
+            "command_semantics": _command_semantics(None),
+            "frames": {
+                "poses": "calibration frame (ChArUco board origin) unless a key says _rig",
+                "hand_*": "rig frame (reference camera); T_calibration_rig is in plan.h5",
+            },
+            "robots": robots,
+            "episode_count": len(index),
+            "total_frames": int(sum(r["frames"] for r in index)),
+            # Say plainly what this version does and does not guarantee.
+            "screening": (
+                "PROVENANCE ONLY. Trajectory bundles contain geometric plans without a "
+                "simulation success verdict or mandatory labels. An optional "
+                "dry-run checks plan values only. Each "
+                "episode's meta.json records what was actually run."
+            ),
+            "episodes": index,
+            "skipped": skipped,
+        }
+        (staging / "dataset.json").write_text(
+            json.dumps(manifest, indent=2, sort_keys=True))
+        # The one publication point: a rename on the same filesystem. A
+        # concurrent creator is refused rather than overwritten.
+        if out.exists():
+            raise FileExistsError(f"export output appeared during export: {out}")
+        os.rename(staging, out)
+        staging = None
+        logger.info("trajectory bundle: %d episode(s), %d frames -> %s",
+                    len(index), manifest["total_frames"], out)
+    except BaseException as exc:
+        # No partial bundle is ever published. Runs that already marked
+        # themselves done must not keep a claim to outputs that were discarded.
+        for run in runs:
+            if run.value.get("state") == "done":
+                run.fail(exc)
+                clear_stage(run.ep, "export")
+        raise
+    finally:
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
     return str(out)
 
 
