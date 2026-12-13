@@ -35,7 +35,9 @@ def _episode(tmp_path, frames=5):
     )
     names = (*ARM, *HAND)
     control = {
-        "commands": np.zeros((frames, len(names)), dtype=np.float64),
+        # The control-archive profile only accepts commands saved as float32;
+        # a float64 fixture is refused before any provenance check runs.
+        "commands": np.zeros((frames, len(names)), dtype=np.float32),
         "joint_names": np.asarray(names),
         "timestamps": times - 1000,
         "source_timestamps": times,
@@ -56,15 +58,18 @@ def _episode(tmp_path, frames=5):
         "source_sha256": file_hash(root / "cln.npz"),
         "source_inputs": {},
     }
-    report_path = tmp_path / "report.json"
-    report_path.write_text(json.dumps(report))
     urdf_path = tmp_path / "assembly.urdf"
     urdf_path.write_text(
         '<robot name="x"><link name="l"><visual><geometry>'
         '<mesh filename="missing.obj"/></geometry></visual></link></robot>'
     )
+    # The persisted report must carry the verified URDF identity of the URDF
+    # actually supplied; otherwise every case is refused for an unspecified
+    # assembly before its own field is examined.
     report["new_urdf"] = str(urdf_path)
     report["new_urdf_sha256"] = file_hash(urdf_path)
+    report_path = tmp_path / "report.json"
+    report_path.write_text(json.dumps(report))
     return Episode(root=root), control_path, report_path, urdf_path, control, report
 
 
@@ -135,10 +140,14 @@ def test_rows_and_source_clock_must_match_cln(tmp_path):
 
 
 def test_declared_hand_fit_requires_that_track(tmp_path):
-    ep, control_path, report_path, urdf_path, _, _ = _episode(tmp_path)
+    ep, control_path, report_path, urdf_path, _, report = _episode(tmp_path)
     with np.load(ep.cln_npz) as cln:
         reduced = {key: cln[key] for key in cln.files if not key.startswith("hand_fit")}
     np.savez(ep.cln_npz, **reduced)
+    # Only the declared hand-fit track is missing; the recorded provenance is
+    # re-bound to the rewritten cln.npz so the hand_fit check is the one reached.
+    report["source_sha256"] = file_hash(ep.cln_npz)
+    report_path.write_text(json.dumps(report))
     with pytest.raises(ValueError, match="hand_fit"):
         _call(ep, control_path, report_path, urdf_path, human_pose_source="hand_fit")
     _assert_no_run(ep)
@@ -159,13 +168,16 @@ def test_cln_world_must_equal_report_source_world(tmp_path):
 
 
 def test_alter_urdf_is_rejected_before_any_run(tmp_path):
-    ep, control_path, report_path, urdf_path, _, report = _episode(tmp_path)
-    urdf_path.write_text(
+    ep, control_path, report_path, urdf_path, _, _ = _episode(tmp_path)
+    # The report still declares the canonical assembly; the caller supplies a
+    # different one, which must be refused by byte identity, not by name.
+    altered = tmp_path / "altered.urdf"
+    altered.write_text(
         '<robot name="altered"><link name="l"><visual><geometry>'
         '<mesh filename="missing.obj"/></geometry></visual></link></robot>'
     )
     with pytest.raises(ValueError, match="verified URDF identity"):
-        _call(ep, control_path, report_path, urdf_path)
+        _call(ep, control_path, report_path, altered)
     _assert_no_run(ep)
 
 
