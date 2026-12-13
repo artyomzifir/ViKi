@@ -125,6 +125,24 @@ tolerance is declared, no mismatching hash was blessed, and per-frame mask
 trees are left to durable import manifests rather than expanded here.
 
 
+## Named-plan probe (benchmark driver)
+
+`run_hocap_named_plan_probe.py` (public `run_named_plan_probe`) is a
+**benchmark driver, not a core pipeline stage**. It probes one target on the
+benchmark-specific 190-frame protocol — two objects with an oracle reference
+supplied by the caller — and writes a report. The caller chooses fresh paths and
+must provide the required source layout; the driver never runs tests and never
+overwrites an existing destination.
+
+```bash
+docker compose run --rm --entrypoint python3 cli \
+  scripts/run_hocap_named_plan_probe.py \
+  --source ... --root data/probes/NEW_EP --report data/probes/NEW_REPORT
+```
+
+Final evidence for this driver, including its CLI guards, is in
+[`../../docs/2026-12-13-integration-acceptance.md`](../../docs/2026-12-13-integration-acceptance.md).
+
 ## Public API
 
 `import viki.benchmark` re-exports the dataset connector only; batch, report,

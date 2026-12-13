@@ -4,6 +4,11 @@ Date: 2026-12-13. Branch: `codex/integrate-experimental-pipeline`.
 Plan: [experimental pipeline integration](2026-12-13-experimental-pipeline-integration-plan.md).
 The overall plan is **not complete**; this ledger records one task only.
 
+> **Status notice.** Intermediate "unverified" entries below are dated commit
+> notes and are kept as written. Final root acceptance, with the actual results
+> and limitations, is in
+> [`2026-12-13-integration-acceptance.md`](2026-12-13-integration-acceptance.md).
+
 ## Completed (review pending)
 
 - **M0.1 — read-only fixture integrity check.**

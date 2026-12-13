@@ -52,8 +52,12 @@ experimental.
 LaMa/MI-GAN/FLUX three-backend comparison belongs to the benchmark reports and
 is no longer a hard requirement.
 
-Tests were not run for this refactor; root `--help`, the single-background
-composite sanity and the full suite remain to be run separately.
+Verification is recorded in
+[`../docs/2026-12-13-integration-acceptance.md`](../docs/2026-12-13-integration-acceptance.md):
+19 `--help` checks passed, public `--` forwarding and refusal of the legacy
+`--frames 0` form pass, and the single-background composite actually produced 4
+MP4 from 4 frames with full decoding (`single-background-acceptance.json`).
+Final test counts live in that report rather than being duplicated here.
 
 
 ## HO-Cap experiment drivers
@@ -74,5 +78,8 @@ algorithms, protocols and report text live in `viki/benchmark/`:
 | `score_scene_backends.py` | `viki.benchmark.run_scene_backend_comparison` |
 | `compare_scene_backends.py` | `viki.benchmark.run_scene_training_orchestrator` |
 
-`run_hocap_named_plan_probe.py` no longer launches `pytest`; tests run from the
-repository top level.
+`run_hocap_named_plan_probe.py` no longer launches `pytest` (tests run from the
+repository top level). Its CLI now **requires** `--source`, `--root` and
+`--report`; `--help` and a bare invocation do no work, existing destinations are
+refused, and it never runs the test suite. It makes no claim of routine
+four-case probe success.

@@ -46,8 +46,11 @@ configurable here; they remain code-owned by each method.
 
 `list_retarget_methods()` / `retarget_method_info(name)` expose the registry:
 legacy `default` (unchanged existing behaviour) and both articulated methods as
-`experimental`, CPU lane. R2 has not been accepted, so neither articulated
-method is marked production-ready.
+`experimental`, CPU lane. R2 was accepted only procedurally: the original
+prefix-free path passed all 831 frames (RMS 0.729 mm, max 4.051 mm), while the
+second 828-frame participant numerically failed tracking and clearance; both
+articulated methods therefore remain experimental. See
+[`../../docs/2026-12-13-integration-acceptance.md`](../../docs/2026-12-13-integration-acceptance.md).
 
 ## Named plans and calculation history
 
