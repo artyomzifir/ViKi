@@ -163,6 +163,8 @@ def capabilities():
 
 
 def _recent_runs(ep, stages: tuple[str, ...], limit: int = 50) -> list[dict]:
+    from viki.runs import freshness
+
     rows = []
     for stage in stages:
         for path in (ep.intermediates_dir / "runs" / stage).glob("*/manifest.json"):
@@ -170,8 +172,15 @@ def _recent_runs(ep, stages: tuple[str, ...], limit: int = 50) -> list[dict]:
                 value = json.loads(path.read_text())
             except (OSError, ValueError):
                 continue
+            config = value.get("config") if isinstance(value.get("config"), dict) else {}
+            camera_id = config.get("camera_id") or config.get("camera")
+            try:
+                check = freshness(ep, stage, value.get("run_id"))
+            except Exception as exc:  # noqa: BLE001 - inventory never breaks options
+                check = {"state": "unknown", "reasons": [str(exc)]}
             rows.append({"stage": stage, "run_id": value.get("run_id"),
-                         "state": value.get("state"), "created_at": value.get("created_at")})
+                         "state": value.get("state"), "created_at": value.get("created_at"),
+                         "camera_id": camera_id, "freshness": check})
     rows.sort(key=lambda row: str(row.get("created_at") or ""), reverse=True)
     return rows[:limit]
 

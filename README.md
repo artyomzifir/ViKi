@@ -291,7 +291,12 @@ render and trajectory export, a read-only normalized-request preview, the
 CPU/GPU worker health, and the shared job queue with progress, cancel, retry,
 validation/tracking metrics and job-bound artifact links. The form submits the
 same canonical request the CLI normalizes; no stage algorithm runs in the
-browser or in FastAPI. Photo preview is the batch artifact; any interactive
-WebGL view remains an approximation. Physical execution and clearance stay
-explicitly unverified. Frame transport and a mask canvas editor are not part of
-this panel — they need a dedicated timestamped-frame API.
+browser or in FastAPI. Presets are applied into typed controls (including
+object-pose provenance, all four prefix pins, every recipe camera and the
+renderer profile) and the effective normalized request is shown read-only.
+Recipes can map captured and reserved cameras to camera-labelled background
+revisions. Completed jobs show the bound run's manifest metrics (FK tracking
+vs designed target, kinematic FCL acceptance) separately from physical/task
+success, plus verified MP4 artifacts with native timing. Any interactive WebGL
+view remains an approximation. A mask canvas editor is not part of this panel —
+it needs a dedicated timestamped-frame/prompt API.

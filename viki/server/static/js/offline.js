@@ -14,6 +14,8 @@ const OPERATIONS = [
 ];
 
 const TERMINAL = new Set(['done', 'error', 'cancelled', 'interrupted']);
+const CAN_RETRY = new Set(['error', 'cancelled', 'interrupted']);
+const STORE_KEY = 'viki-offline-v1';
 
 let root = null;
 let timer = 0;
@@ -26,8 +28,21 @@ let state = {
   jobs: [],
   health: null,
   selectedJob: null,
+  savedEpisode: '',
+  detailSig: '',
+  detailGeneration: 0,
+  detailBusy: false,
   busy: false,
 };
+
+function savedState() {
+  try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {}; }
+  catch { return {}; }
+}
+function persist(patch) {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...savedState(), ...patch })); }
+  catch { /* storage disabled: the panel still works */ }
+}
 
 // ── small DOM helpers ─────────────────────────────────────────────────────
 
@@ -91,6 +106,44 @@ function cameraIds() {
   const cams = state.options?.captured_cameras || [];
   return cams.map(c => (typeof c === 'string' ? c : c.id || c.camera_id)).filter(Boolean);
 }
+// Cameras in a photographic session are not only the captured ones: a preset
+// may carry a reserved camera's background that the capture list omits.
+function recipeCameras() {
+  const seen = new Set();
+  const out = [];
+  const add = id => {
+    if (id && !seen.has(String(id))) { seen.add(String(id)); out.push(String(id)); }
+  };
+  cameraIds().forEach(add);
+  for (const preset of state.options?.normalization_presets || []) {
+    if (preset.operation !== 'photographic_recipe') continue;
+    for (const camera of Object.keys(preset.config?.backgrounds || {})) add(camera);
+  }
+  for (const run of state.options?.background_runs || []) add(run.camera_id);
+  return out;
+}
+function recipeCameraIds() {
+  const ids = new Set(recipeCameras());
+  for (const run of state.options?.background_runs || []) {
+    if (run.camera_id) ids.add(String(run.camera_id));
+  }
+  return [...ids];
+}
+function backgroundOptions(camera, backgrounds, selected = '') {
+  const rows = backgrounds.filter(run => !run.camera_id || String(run.camera_id) === String(camera));
+  const options = rows.map(run => {
+    const stateText = run.freshness?.state || run.state || '';
+    const invalid = run.state !== 'done'
+      || (run.freshness?.state && run.freshness.state !== 'current');
+    return `<option value="${escAttr(run.run_id)}" ${String(run.run_id) === String(selected) ? 'selected' : ''}
+      ${invalid ? 'disabled' : ''}>${esc(run.run_id)}${run.camera_id ? ' · ' + esc(run.camera_id) : ''}
+      ${stateText ? ' · ' + esc(stateText) : ''}${invalid ? ' · unavailable' : ''}</option>`;
+  }).join('');
+  const known = rows.some(run => String(run.run_id) === String(selected)) || !selected;
+  return emptyOption('— background revision —', !selected)
+    + options
+    + (!known ? `<option value="${escAttr(selected)}" selected>${esc(selected)} · preset</option>` : '');
+}
 function currentOperation() {
   return el('operation')?.value || OPERATIONS[0];
 }
@@ -143,6 +196,7 @@ function attachShell() {
   el('episode').addEventListener('change', () => selectEpisode().catch(showError));
   el('refresh').addEventListener('click', () => loadOptions().catch(showError));
   el('operation').addEventListener('change', () => {
+    persist({ operation: currentOperation() });
     renderForm();
     syncOperationMeta();
   });
@@ -182,7 +236,8 @@ async function loadEpisodes() {
     el('ep-meta').textContent = 'This dataset has no episodes.';
     return;
   }
-  sel.value = sel.options[0].value;
+  sel.value = [...sel.options].some(o => o.value === state.savedEpisode)
+    ? state.savedEpisode : sel.options[0].value;
   await selectEpisode();
 }
 
@@ -191,13 +246,25 @@ async function selectEpisode() {
   const { episodes } = await api('GET', `/api/datasets/${encodeURIComponent(state.dataset)}/episodes`);
   state.episode = (episodes || []).find(ep => ep.id === id) || null;
   if (!state.episode) return;
+  const sameEpisode = state.savedEpisode === id;
+  state.savedEpisode = id;
+  if (!sameEpisode) {
+    state.selectedJob = null;
+    state.detailSig = '';
+  }
+  persist({ dataset: state.dataset, episode: id,
+            job: sameEpisode ? state.selectedJob : null });
   const has = state.episode.has || {};
   el('ep-meta').innerHTML = esc(state.episode.path || id)
     + `<br>plan ${has.plan ? 'present' : 'missing'} · cln ${has.cln ? 'present' : 'missing'}`
     + ` · object ${has.object_model ? 'present' : 'missing'}`;
-  state.selectedJob = null;
   await loadOptions();
   await refreshJobs();
+  if (state.selectedJob) {
+    const job = state.jobs.find(row => row.id === state.selectedJob);
+    if (job) await showDetail(job.id).catch(() => { /* keep queue visible */ });
+    else persist({ job: null });
+  }
 }
 
 async function loadMethods() {
@@ -296,12 +363,14 @@ function articulatedForm() {
       ${textField('prefix_control', 'prefix control .npz', 'path to control npz')}
       ${textField('prefix_report', 'prefix report .json', 'path to report json')}
       ${textField('prefix_sha256', 'control SHA-256', 'required pin')}
-      ${textField('prefix_source_sha256', 'source SHA-256', 'optional lineage pin')}
+      ${textField('prefix_source_sha256', 'source SHA-256', 'required lineage pin')}
       <div class="hint" data-role="prefix-hint"></div>`, true)}
     ${section('Initial state', `
-      ${textField('initial_q', 'initial q', 'comma-separated joint values', 'Optional; used by methods without a prefix.')}`, true)}
+      ${textField('initial_q', 'initial q', 'comma-separated joint values', 'Sent only to prefix-free methods; omitted for prefix methods.')}`.replace('<section', '<section data-role="initial-section"'), true)}
     ${section('Object tracking (optional)', `
       ${textField('object_tracks_path', 'object tracks', 'workspace path to tracks')}
+      ${textField('object_pose_provenance', 'pose provenance', 'declared source of object poses',
+    'Required with object tracks; it is recorded, not interpreted.')}
       ${textField('object_ids', 'object IDs', 'comma-separated')}
       ${numberField('min_object_confidence', 'min confidence', '0.5', '0.01')}
       <div class="hint">Leave empty unless the selected method consumes object motion.</div>`, true)}
@@ -311,12 +380,16 @@ function articulatedForm() {
 function recipeForm() {
   const plans = state.options?.plans || [];
   const backgrounds = state.options?.background_runs || [];
-  const cams = cameraIds();
-  const camRows = cams.length ? cams.map(cam => `
+  const cams = recipeCameraIds();
+  const camRows = cams.length ? cams.map(cam => {
+    const presetRow = (state.options?.normalization_presets || [])
+      .find(p => p.operation === 'photographic_recipe' && p.config?.backgrounds?.[cam]);
+    const presetRun = presetRow?.config?.backgrounds?.[cam] || '';
+    return `
     <div class="cfg-row"><label>${esc(cam)}</label>
-      <select data-camera="${escAttr(cam)}">${emptyOption('— background revision —')}
-      ${options(backgrounds, 'run_id', r => `${r.run_id}${r.state ? ' · ' + r.state : ''}`)}</select>
-    </div>`).join('') : '<div class="hint">No captured cameras reported for this episode.</div>';
+      <select data-camera="${escAttr(cam)}">${backgroundOptions(cam, backgrounds, presetRun)}</select>
+    </div>`;
+  }).join('') : '<div class="hint">No captured cameras reported for this episode.</div>';
   const assetPaths = (state.options?.object_assets || []).map(a =>
     a.manifest || a.path || a.assets_path || a.object_assets_path || '').filter(Boolean);
   return `
@@ -334,6 +407,8 @@ function recipeForm() {
     ${section('Object asset source', `
       ${textField('object_assets_path', 'asset manifest', 'workspace path to viki_supplied_mesh_tracks_v1',
     'Mesh root stays workspace-relative inside the manifest.', 'offline-assets')}
+      ${textField('renderer_profile', 'renderer profile', 'registry profile',
+    'Preset values are preserved; the renderer profile is code-owned and validated by the backend.')}
       <div class="cfg-row"><label>Comparison camera</label><select data-cfg="comparison_camera">
         ${emptyOption('— none —')}${options(cams, null, c => c)}
       </select></div>
@@ -414,8 +489,10 @@ function syncMethodMeta() {
   }
   const prefix = root.querySelector('[data-role="prefix-hint"]');
   if (prefix) prefix.textContent = info?.requires_prefix
-    ? 'The selected method requires a pinned prefix; all three prefix fields are submitted.'
+    ? 'The selected method requires a pinned prefix; control, report and both SHA-256 pins are submitted.'
     : 'This method has no prefix; prefix fields are omitted from the request.';
+  const initial = root.querySelector('[data-role="initial-section"]');
+  if (initial) initial.hidden = !!info?.requires_prefix;
   const plan = el('plan-name');
   if (plan && !plan.value) plan.value = `plan-${(currentMethod() || 'articulated').slice(0, 60)}`;
 }
@@ -508,19 +585,26 @@ function buildRequest() {
     if (!config.assembly_urdf) throw new Error('Assembly URDF is required.');
     if (!config.fitting_urdf) throw new Error('Fitting URDF is required.');
     if (info?.requires_prefix) {
-      for (const key of ['prefix_control', 'prefix_report', 'prefix_sha256']) {
+      for (const key of ['prefix_control', 'prefix_report', 'prefix_sha256', 'prefix_source_sha256']) {
         if (!value(key)) throw new Error(`Method ${method} requires ${key}.`);
       }
       Object.assign(config, {
         prefix_control: value('prefix_control'),
         prefix_report: value('prefix_report'),
         prefix_sha256: value('prefix_sha256'),
+        prefix_source_sha256: value('prefix_source_sha256'),
       });
-      if (value('prefix_source_sha256')) config.prefix_source_sha256 = value('prefix_source_sha256');
+    } else {
+      const initial = listValue('initial_q');
+      if (initial) config.initial_q = initial.map(Number);
     }
-    const initial = listValue('initial_q');
-    if (initial) config.initial_q = initial.map(Number);
-    if (value('object_tracks_path')) config.object_tracks_path = value('object_tracks_path');
+    if (value('object_tracks_path')) {
+      config.object_tracks_path = value('object_tracks_path');
+      if (!value('object_pose_provenance')) {
+        throw new Error('object_pose_provenance is required with object tracks.');
+      }
+      config.object_pose_provenance = value('object_pose_provenance');
+    }
     const ids = listValue('object_ids');
     if (ids) config.object_ids = ids;
     const min = value('min_object_confidence');
@@ -541,6 +625,7 @@ function buildRequest() {
     if (!Object.keys(backgrounds).length) throw new Error('Select at least one camera background revision.');
     if (!asset) throw new Error('Object asset manifest path is required.');
     body.config = { plan_id: plan, backgrounds, object_assets_path: asset };
+    if (value('renderer_profile')) body.config.renderer_profile = value('renderer_profile');
     if (value('comparison_camera')) body.config.comparison_camera = value('comparison_camera');
     body.config.diagnostics = bool('diagnostics');
     return body;
@@ -633,9 +718,15 @@ async function refreshJobs() {
   renderHealth();
   renderJobs();
   const selected = state.jobs.find(j => j.id === state.selectedJob);
-  if (selected && TERMINAL.has(selected.state) && selected.state !== 'done') {
-    // terminal failure/cancel: keep the visible detail in sync
+  if (selected && !state.detailBusy) {
+    const sig = jobSignature(selected);
+    if (sig !== state.detailSig) await showDetail(selected.id).catch(() => { /* next poll */ });
   }
+}
+
+function jobSignature(job) {
+  return [jobState(job), job.finished_at ?? '', JSON.stringify(job.progress || {}),
+          job.error || ''].join('|');
 }
 
 function renderHealth() {
@@ -693,7 +784,7 @@ function renderJobs() {
       <span class="perc-bar"><i style="width:${pct}%"></i></span>
       <span>
         ${st === 'queued' || st === 'running' ? `<button data-act="cancel" data-id="${escAttr(job.id)}">✕</button>` : ''}
-        ${terminal ? `<button data-act="retry" data-id="${escAttr(job.id)}">↻</button>` : ''}
+        ${CAN_RETRY.has(st) ? `<button data-act="retry" data-id="${escAttr(job.id)}">↻</button>` : ''}
         ${st === 'done' ? `<button data-act="results" data-id="${escAttr(job.id)}">≡</button>` : ''}
       </span>
     </div>`;
@@ -731,18 +822,28 @@ async function retryJob(id) {
 
 async function showDetail(id) {
   state.selectedJob = id;
+  persist({ job: id });
+  const gen = ++state.detailGeneration;
+  state.detailBusy = true;
   const box = el('detail');
-  if (!box) return;
+  if (!box) { state.detailBusy = false; return; }
   box.innerHTML = '<div class="hint">loading job…</div>';
-  const job = await api('GET', `/api/offline/jobs/${encodeURIComponent(id)}`);
-  const st = jobState(job);
-  let results = null;
-  if (st === 'done') {
-    try { results = await api('GET', `/api/offline/jobs/${encodeURIComponent(id)}/results`); }
-    catch (err) { results = { error: String(err.message || err) }; }
+  try {
+    const job = await api('GET', `/api/offline/jobs/${encodeURIComponent(id)}`);
+    if (gen !== state.detailGeneration) return;
+    const st = jobState(job);
+    let results = null;
+    if (st === 'done') {
+      try { results = await api('GET', `/api/offline/jobs/${encodeURIComponent(id)}/results`); }
+      catch (err) { results = { error: String(err.message || err) }; }
+    }
+    if (gen !== state.detailGeneration) return;
+    state.detailSig = jobSignature(job);
+    renderJobs();
+    box.innerHTML = detailHTML(job, results, st);
+  } finally {
+    if (gen === state.detailGeneration) state.detailBusy = false;
   }
-  renderJobs();
-  box.innerHTML = detailHTML(job, results, st);
 }
 
 function timeText(value) {
@@ -757,15 +858,51 @@ function jsonBlock(title, value) {
     <pre class="offline-json">${esc(JSON.stringify(value, null, 2))}</pre>`;
 }
 
+const METRIC_LABELS = {
+  position_rmse_mm: 'FK position RMSE (mm)',
+  position_max_mm: 'FK position max (mm)',
+  orientation_max_rad: 'orientation max (rad)',
+  accepted_kinematic_control: 'kinematic FCL acceptance',
+  physical_success: 'physical success',
+  task_success: 'task success',
+  hardware_ready: 'hardware ready',
+  frames: 'frames',
+  source_pose: 'target source',
+  method: 'method',
+  solver_status: 'solver status',
+  cameras: 'cameras',
+  videos: 'videos',
+  diagnostics: 'diagnostic previews',
+  grasp_success: 'grasp success',
+  synthesis_ready: 'synthesis ready',
+};
+
+function metricRows(metrics) {
+  if (!metrics || typeof metrics !== 'object') return '';
+  return Object.entries(metrics).map(([key, value]) => {
+    const text = typeof value === 'string' ? value
+      : typeof value === 'number' ? String(value)
+        : typeof value === 'boolean' ? (value ? 'true' : 'false')
+          : JSON.stringify(value);
+    return `<div class="hint"><b>${esc(METRIC_LABELS[key] || key)}:</b> ${esc(text)}</div>`;
+  }).join('');
+}
+
+function acceptedMetrics(results) {
+  return (results?.runs || []).filter(run =>
+    run.bound && run.freshness?.state === 'current' && run.metrics);
+}
+
 function detailHTML(job, results, st) {
   const progress = job.progress || {};
-  const metrics = job.result?.metrics ?? progress.metrics ?? null;
-  const validation = job.result?.validation ?? progress.validation ?? null;
-  const tracking = job.result?.tracking ?? progress.tracking ?? null;
-  const clearance = job.result?.clearance ?? progress.clearance ?? null;
   const artifacts = results?.artifacts || [];
   const runs = results?.runs || [];
+  const boundMetrics = acceptedMetrics(results);
+  const videos = artifacts.filter(a => /\.(mp4|webm|mov|mkv)$/i.test(a.name));
   const images = artifacts.filter(a => /\.(png|jpe?g|webp)$/i.test(a.name));
+  const kinematic = boundMetrics
+    .map(run => run.metrics?.accepted_kinematic_control)
+    .find(value => typeof value === 'boolean');
   return `
     <div class="hint">
       <b>${esc((job.kind || '').replaceAll('_', ' '))}</b> · ${esc(st)} · lane ${esc(job.lane || '?')}<br>
@@ -776,25 +913,34 @@ function detailHTML(job, results, st) {
     </div>
     ${job.error ? `<div class="hint offline-error"><b>error:</b> ${esc(job.error)}</div>` : ''}
     ${results?.error ? `<div class="hint offline-error">results: ${esc(results.error)}</div>` : ''}
-    ${metrics || validation || tracking || clearance
-      ? `<div class="hint"><b>Validation and tracking metrics (as reported).</b>
-         Physical execution and clearance are unverified.</div>
-         ${jsonBlock('validation', validation || metrics)}${jsonBlock('tracking', tracking)}
-         ${jsonBlock('clearance', clearance)}`
-      : (job.result ? `<div class="hint"><b>Job result</b></div>
+    ${boundMetrics.length
+      ? `<div class="hint"><b>Run manifest metrics — server-reported.</b>
+         FK tracking is compared with the designed target; physical execution and task success are separate.</div>
+         ${boundMetrics.map(run => `<div class="hint"><b>${esc(run.stage)}/${esc(run.run_id)}</b></div>
+           ${metricRows(run.metrics)}`).join('')}
+         ${kinematic === true
+    ? '<div class="hint"><b>Kinematic FCL report:</b> accepted for the current bound run. Physical execution and task success remain unverified.</div>'
+    : kinematic === false
+      ? '<div class="hint offline-error"><b>Kinematic FCL report:</b> rejected for the current bound run.</div>'
+      : ''}`
+      : (job.result ? `<div class="hint"><b>Job result</b> (no bound run metrics reported)</div>
          <pre class="offline-json">${esc(JSON.stringify(job.result, null, 2))}</pre>` : '')}
+    ${progress && Object.keys(progress).length ? jsonBlock('Progress detail', progress) : ''}
     ${runs.length ? `<div class="hint"><b>Runs</b></div>
       ${runs.map(run => `<div class="hint">${esc(run.stage)}/${esc(run.run_id)} ·
         ${run.bound ? 'bound' : 'not bound'} · ${esc(run.freshness?.state || '')}
         ${(run.freshness?.reasons || []).length ? '<br>' + esc((run.freshness.reasons || []).join('; ')) : ''}</div>`).join('')}` : ''}
+    ${videos.length ? `<div class="hint"><b>Batch video</b> — verified MP4 artifacts, native timing.</div>
+      ${videos.map(video => `<div class="hint">${esc(video.name)}</div>
+        <video class="offline-video" controls preload="metadata" src="${escAttr(video.download)}"></video>`).join('')}` : ''}
+    ${!videos.length && images.length ? `<div class="hint"><b>Batch image artifact</b> — final backend output.</div>
+      <img class="offline-preview-img" alt="batch preview" src="${escAttr(images[0].download)}">` : ''}
     ${artifacts.length ? `<div class="hint"><b>Artifacts</b> (current, job-bound outputs only)</div>
       ${artifacts.map(a => `<div class="hint"><a href="${escAttr(a.download)}">${esc(a.name)}</a>
         · ${Math.round((a.bytes || 0) / 1024)} KiB · ${esc((a.sha256 || '').slice(0, 12))}</div>`).join('')}` : ''}
-    ${images.length ? `<div class="hint"><b>Preview artifact</b> — final batch output</div>
-      <img class="offline-preview-img" alt="batch preview" src="${escAttr(images[0].download)}">` : ''}
     <div class="offline-actions">
       ${st === 'queued' || st === 'running' ? `<button data-act="cancel" data-id="${escAttr(job.id)}">Cancel</button>` : ''}
-      ${TERMINAL.has(st) ? `<button data-act="retry" data-id="${escAttr(job.id)}">Retry</button>` : ''}
+      ${CAN_RETRY.has(st) ? `<button data-act="retry" data-id="${escAttr(job.id)}">Retry</button>` : ''}
       <button data-action="toggleJobs">Open global jobs</button>
     </div>`;
 }
@@ -816,7 +962,14 @@ export async function mount(view) {
   });
   renderForm();
   try {
+    const saved = savedState();
+    state.dataset = saved.dataset || '';
+    state.savedEpisode = saved.episode || '';
+    state.selectedJob = saved.job || null;
     await loadMethods();
+    if (saved.operation && [...el('operation').options].some(o => o.value === saved.operation)) {
+      el('operation').value = saved.operation;
+    }
     await loadDatasets();
     await refreshJobs();
   } catch (err) {

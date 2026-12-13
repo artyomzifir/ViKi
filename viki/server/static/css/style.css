@@ -676,3 +676,7 @@ button.scene-legend-row:focus-visible { outline: 1px solid var(--accent); outlin
   .offline-tab { grid-template-columns: 1fr; overflow-y: auto; }
   .offline-left, .offline-side, .offline-form { overflow: visible; }
 }
+.offline-video {
+  width: 100%; margin: 4px 0 8px; border: 1px solid var(--border);
+  border-radius: 4px; background: #000; display: block;
+}

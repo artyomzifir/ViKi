@@ -302,6 +302,7 @@ class OfflineJobStore:
             check = freshness(ep, stage, run_id)
             runs.append({"stage": stage, "run_id": run_id, "bound": bound,
                          "freshness": check,
+                         "metrics": manifest.get("metrics"),
                          "outputs": [entry.get("path") for entry in manifest.get("outputs", [])]})
             if not bound or check["state"] != "current":
                 continue
