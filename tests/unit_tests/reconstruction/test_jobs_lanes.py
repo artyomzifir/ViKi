@@ -3,6 +3,7 @@
 Covers lane filtering, tears of terminal states for retry, attempt identity and
 startup reconciliation limited to the worker's own lane.
 """
+import json
 import time
 from uuid import uuid4
 from pathlib import Path
@@ -118,3 +119,54 @@ def test_retry_drops_previous_run_identity(tmp_path):
     store._change(job["id"], run_id="20260101T000000-abcdef123456")
     fresh = store.retry(job["id"])
     assert "run_id" not in fresh
+
+
+def _heartbeat(path, lane, cgroup_mb, updated_at):
+    atomic_json(path, {"updated_at": updated_at, "worker_id": f"{lane}-worker",
+                       "capabilities": {"lane": lane},
+                       "budgets": {"host_available_mb": 60000, "host_headroom_mb": 1024,
+                                   "cgroup_limit_mb": cgroup_mb, "promised_ram_mb": 0,
+                                   "promised_threads": 0, "cpu_threads": 16,
+                                   "gpu_threads": 8, "total_threads": 24,
+                                   "reservations": []}})
+
+
+def test_health_reports_each_worker_container_budget(tmp_path, monkeypatch):
+    """The web process' cgroup ceiling must never stand in for a worker's."""
+    from viki import job_resources
+
+    class Observer:
+        def __init__(self, directory):
+            self.directory = Path(directory)
+
+        def snapshot(self):
+            return {"host_available_mb": 99999, "host_headroom_mb": 512,
+                    "cgroup_limit_mb": 777, "promised_ram_mb": 0,
+                    "promised_threads": 0, "cpu_threads": 2, "gpu_threads": 1,
+                    "total_threads": 3, "reservations": []}
+
+    monkeypatch.setattr(job_resources, "ResourceAdmission", Observer)
+    store = OfflineJobStore(tmp_path / "queue")
+    now = time.time()
+    _heartbeat(store.directory / "cpu-worker.json", "cpu", 11264, now)
+    _heartbeat(store.directory / "worker.json", "gpu", 20480, now)
+
+    lanes = store.health_by_lane()
+    assert lanes["cpu"]["online"] is True and lanes["gpu"]["online"] is True
+    assert lanes["cpu"]["budgets"]["cgroup_limit_mb"] == 11264
+    assert lanes["gpu"]["budgets"]["cgroup_limit_mb"] == 20480
+    assert lanes["cpu"]["budgets"]["source"] == "worker"
+
+    legacy = store.health()  # legacy worker.json is the GPU lane's file
+    assert legacy["budgets"]["cgroup_limit_mb"] == 20480
+    assert legacy["budgets"]["cgroup_limit_mb"] != 777
+
+    # A legacy heartbeat without budgets reports unknown cgroup, not the web
+    # container's limit nor an invented worker figure.
+    value = json.loads((store.directory / "worker.json").read_text())
+    value.pop("budgets")
+    atomic_json(store.directory / "worker.json", value)
+    missing = store.health()["budgets"]
+    assert missing["cgroup_limit_mb"] is None
+    assert missing["source"] == "observer"
+    assert store.health_by_lane()["gpu"]["budgets"]["cgroup_limit_mb"] is None

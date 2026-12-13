@@ -206,6 +206,26 @@ class OfflineJobStore:
             atomic_json(self._path(fresh["id"]), fresh)
             return fresh
 
+    @staticmethod
+    def _budgets(value, snapshot):
+        """Budgets a worker reported in its heartbeat beat the web process' view.
+
+        ``ResourceAdmission.snapshot()`` measures *this* process, so the web
+        container's cgroup ceiling says nothing about a separate worker
+        container. A worker writes the budgets it actually sees every two
+        seconds; prefer those. Queue-level reservations stay live from the
+        snapshot, since they change with every job.
+        """
+        reported = value.get("budgets")
+        if isinstance(reported, dict) and reported:
+            return {**reported, "source": "worker",
+                    "reservations": snapshot.get("reservations", []),
+                    "promised_ram_mb": snapshot.get("promised_ram_mb"),
+                    "promised_threads": snapshot.get("promised_threads")}
+        # Legacy worker without heartbeat budgets: host/reservation figures are
+        # still useful, but the observer's cgroup limit is not the worker's.
+        return {**snapshot, "cgroup_limit_mb": None, "source": "observer"}
+
     def health(self):
         from viki.job_resources import ResourceAdmission
         path = self.directory / "worker.json"
@@ -215,7 +235,7 @@ class OfflineJobStore:
                    for job in self.list()
                    if job.get("state") == "queued" and job.get("waiting")]
         return {**value, "online": time.time() - value.get("updated_at", 0) < 10,
-                "budgets": ResourceAdmission(self.directory).snapshot(),
+                "budgets": self._budgets(value, ResourceAdmission(self.directory).snapshot()),
                 "waiting": waiting}
 
     def health_by_lane(self):
@@ -235,7 +255,7 @@ class OfflineJobStore:
             path = self.directory / name
             value = json.loads(path.read_text()) if path.is_file() else {}
             return {**value, "online": time.time() - value.get("updated_at", 0) < 10,
-                    "budgets": budgets,
+                    "budgets": self._budgets(value, budgets),
                     "waiting": [entry for entry in waiting if entry["lane"] == lane]}
 
         return {"cpu": lane_health("cpu", "cpu-worker.json"),
