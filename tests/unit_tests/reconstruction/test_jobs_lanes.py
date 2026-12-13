@@ -1,0 +1,90 @@
+"""Focused offline-lane checks. Committed unexecuted (no goose test run).
+
+Covers lane filtering, tears of terminal states for retry, attempt identity and
+startup reconciliation limited to the worker's own lane.
+"""
+import time
+from uuid import uuid4
+from pathlib import Path
+
+import pytest
+
+from viki.jobs import OfflineJobStore, _job_lane
+from viki.runs import atomic_json
+
+
+def _job(store, kind, *, lane=None, state="queued"):
+    job_id = uuid4().hex
+    job = {"schema": "viki_offline_job_v1", "id": job_id, "kind": kind,
+           "episode": "/tmp/episode", "config": {}, "state": state,
+           "created_at": time.time(), "progress": {}, "cancel_requested": False}
+    if lane:
+        job["lane"] = lane
+    atomic_json(store._path(job_id), job)
+    return job
+
+
+def test_legacy_kinds_infer_lane():
+    assert _job_lane({"kind": "scene_prepare"}) == "cpu"
+    assert _job_lane({"kind": "scene_train"}) == "gpu"
+    assert _job_lane({"kind": "anything", "lane": "cpu"}) == "cpu"
+    assert _job_lane({"kind": "x", "request": {"lane": "gpu"}}) == "gpu"
+
+
+def test_worker_lane_filter(tmp_path, monkeypatch):
+    store = OfflineJobStore(tmp_path / "queue")
+    cpu = _job(store, "scene_prepare", lane="cpu")
+    gpu = _job(store, "scene_train", lane="gpu")
+    executed = []
+    monkeypatch.setattr(store, "_execute", lambda job: executed.append(job["id"]))
+    store.work(lane="cpu", once=True)
+    assert executed == [cpu["id"]]
+    executed.clear()
+    store.work(lane="gpu", once=True)
+    assert executed == [gpu["id"]]
+
+
+def test_lane_locks_are_separate(tmp_path):
+    store = OfflineJobStore(tmp_path)
+    with (tmp_path / ".worker.lock").open("a"):
+        pass
+    store.work(lane="cpu", once=True)  # must not contend with the GPU lock
+    with (tmp_path / ".cpu-worker.lock").open("a"):
+        pass
+
+
+def test_retry_only_terminal_and_never_overwrites(tmp_path):
+    store = OfflineJobStore(tmp_path)
+    queued = _job(store, "scene_prepare", lane="cpu")
+    with pytest.raises(ValueError, match="cannot retry"):
+        store.retry(queued["id"])
+
+    failed = _job(store, "scene_prepare", lane="cpu", state="error")
+    fresh = store.retry(failed["id"])
+    assert fresh["id"] != failed["id"]
+    assert fresh["attempt_from"] == failed["id"]
+    assert fresh["state"] == "queued"
+    assert fresh["config"] == failed["config"]
+    assert store.get(failed["id"])["state"] == "error"
+
+
+def test_retry_keeps_pinned_request_verbatim(tmp_path):
+    store = OfflineJobStore(tmp_path)
+    request = {"schema": "viki_offline_request_v1", "kind": "replay",
+               "lane": "cpu", "episode": "/tmp/ep", "plan": {"requested": "p", "run_id": "r1"}}
+    job = _job(store, "replay", state="cancelled")
+    value = store.get(job["id"])
+    value.update(request=request, lane="cpu")
+    atomic_json(store._path(job["id"]), value)
+    fresh = store.retry(job["id"])
+    assert fresh["request"] == request
+    assert fresh["attempt_from"] == job["id"]
+
+
+def test_reconcile_only_touches_own_lane(tmp_path):
+    store = OfflineJobStore(tmp_path)
+    cpu_running = _job(store, "scene_prepare", lane="cpu", state="running")
+    gpu_running = _job(store, "scene_train", lane="gpu", state="running")
+    store.work(lane="cpu", once=True)
+    assert store.get(cpu_running["id"])["state"] == "interrupted"
+    assert store.get(gpu_running["id"])["state"] == "running"

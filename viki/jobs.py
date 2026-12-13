@@ -1,7 +1,9 @@
-"""Neutral disk-backed offline jobs, executed by a separate CLI/Compose worker.
+"""Neutral disk-backed offline jobs, executed by separate CLI/Compose workers.
 
 Requests contain data, never Python callbacks or shell commands. One advisory
-worker lock serializes consumers. Web-server restarts do not own this worker.
+worker lock per lane serializes consumers; a job carries a canonical request
+(see :mod:`viki.workflows`) or a legacy scene-job payload. Web-server restarts
+do not own these workers.
 """
 from __future__ import annotations
 
@@ -19,6 +21,40 @@ from uuid import uuid4
 
 from viki.contracts import Episode, ScenePreparationConfig, SceneCleaningConfig, GaussianTrainingConfig, ObjectAssetConfig
 from viki.runs import atomic_json, manifest_path, freshness, Run
+
+_TERMINAL_STATES = frozenset({"interrupted", "error", "cancelled"})
+_GPU_KINDS = frozenset({"scene_train", "scene_eval", "mask_track",
+                        "background_restore", "photographic_render"})
+_STAGE_OF_KIND = {"scene_prepare": "reconstruction", "scene_clean": "scene_clean",
+                  "scene_train": "scene_train", "scene_objects": "scene_objects",
+                  "scene_eval": "scene_eval"}
+_LANES: dict[str, str] | None = None
+
+
+def _registry_lanes() -> dict[str, str]:
+    global _LANES
+    if _LANES is None:
+        try:
+            from viki.workflows import list_capabilities
+            _LANES = {cap.kind: cap.lane for cap in list_capabilities()}
+        except Exception:  # registry unavailable: fall back to the known set
+            _LANES = {}
+    return _LANES
+
+
+def _job_lane(job) -> str:
+    """Lane of a job from its canonical request, explicit field or registry."""
+    lane = job.get("lane")
+    if lane in ("cpu", "gpu"):
+        return lane
+    request = job.get("request") or {}
+    if request.get("lane") in ("cpu", "gpu"):
+        return request["lane"]
+    kind = job.get("kind")
+    registry = _registry_lanes()
+    if kind in registry:
+        return registry[kind]
+    return "gpu" if kind in _GPU_KINDS else "cpu"
 
 
 class OfflineJobStore:
@@ -48,6 +84,18 @@ class OfflineJobStore:
         if episode is not None:
             values = [v for v in values if v["episode"] == str(Path(episode).resolve())]
         return sorted(values, key=lambda v: v["created_at"], reverse=True)
+
+    def submit_operation(self, ep: Episode, kind: str, config, **options):
+        """Normalize a canonical request (pinned inputs/deps) and enqueue it."""
+        from viki.workflows import normalize_operation
+        request = normalize_operation(ep, kind, config, **options)
+        job_id = uuid4().hex
+        job = {"schema": "viki_offline_job_v1", "id": job_id, "kind": request["kind"],
+               "lane": request["lane"], "episode": request["episode"],
+               "request": request, "state": "queued", "created_at": time.time(),
+               "progress": {}, "cancel_requested": False}
+        atomic_json(self._path(job_id), job)
+        return job
 
     def submit_prepare(self, ep: Episode, cfg: ScenePreparationConfig, *, force=False):
         from viki.reconstruction import validate_preparation_config
@@ -114,6 +162,22 @@ class OfflineJobStore:
         atomic_json(self._path(job_id),value)
         return value
 
+    def retry(self, job_id):
+        """Requeue a terminal job as a new attempt; the original is untouched."""
+        with self._lock():
+            original = self.get(job_id)
+            if original["state"] not in _TERMINAL_STATES:
+                raise ValueError(f"cannot retry a {original['state']} job")
+            fresh = json.loads(json.dumps(original))
+            for key in ("id", "state", "created_at", "started_at", "finished_at",
+                        "result", "error", "traceback", "progress",
+                        "cancel_requested", "finalizing"):
+                fresh.pop(key, None)
+            fresh.update(id=uuid4().hex, state="queued", created_at=time.time(),
+                         progress={}, cancel_requested=False, attempt_from=job_id)
+            atomic_json(self._path(fresh["id"]), fresh)
+            return fresh
+
     def health(self):
         path = self.directory / "worker.json"
         value = json.loads(path.read_text()) if path.is_file() else {}
@@ -144,23 +208,7 @@ class OfflineJobStore:
                 atomic_json(self._path(job_id), value)
 
         try:
-            from viki.reconstruction import prepare_scene_inputs, clean_scene_inputs, train_gaussian_scene, build_scene_objects
-            config = dict(job["config"])
-            ep = Episode(Path(job["episode"]))
-            if job["kind"] == "scene_prepare":
-                config["cameras"] = tuple(config.get("cameras", ()))
-                result = prepare_scene_inputs(ep,ScenePreparationConfig(**config),report=progress,force=job.get("force",False))
-            elif job["kind"] == "scene_clean":
-                result = clean_scene_inputs(ep,job["source_run_id"],SceneCleaningConfig(**config),report=progress)
-            elif job["kind"] == "scene_train":
-                result = train_gaussian_scene(ep,job["source_run_id"],GaussianTrainingConfig(**config),report=progress,resume_run_id=job.get("resume_run_id"))
-            elif job["kind"] == "scene_eval":
-                from viki.reconstruction import evaluate_gaussian_scene
-                result=evaluate_gaussian_scene(ep,job["source_run_id"],Episode(Path(config["evaluation_episode"])),report=progress,evaluation_role=config.get("evaluation_role","test"))
-            elif job["kind"] == "scene_objects":
-                result = build_scene_objects(ep,job["source_run_id"],ObjectAssetConfig(**config),report=progress)
-            else:
-                raise ValueError(f"unsupported offline operation: {job['kind']}")
+            result = self._dispatch(job, progress)
             # Honour a cancellation arriving during the final artifact write.
             progress(stage="done")
             self._change(job_id, state="done", result=result, finished_at=time.time())
@@ -176,22 +224,76 @@ class OfflineJobStore:
             if torch is not None and torch.cuda.is_available():
                 torch.cuda.empty_cache()
 
-    def work(self, *, once=False, stop=None):
-        """Run a single worker; a crashed running job is marked interrupted.
+    def _dispatch(self, job, report):
+        """One dispatcher: canonical requests and legacy payloads alike."""
+        if job.get("request"):
+            from viki.workflows import execute_operation
+            return execute_operation(job["request"], report=report)
+        return self._dispatch_legacy(job, report)
 
-        Taking the exclusive worker lock proves no previous worker is alive.
-        No timeout guesses whether an expensive stage has crashed.
+    def _dispatch_legacy(self, job, progress):
+        from viki.reconstruction import prepare_scene_inputs, clean_scene_inputs, train_gaussian_scene, build_scene_objects
+        config = dict(job["config"])
+        ep = Episode(Path(job["episode"]))
+        if job["kind"] == "scene_prepare":
+            config["cameras"] = tuple(config.get("cameras", ()))
+            return prepare_scene_inputs(ep,ScenePreparationConfig(**config),report=progress,force=job.get("force",False))
+        if job["kind"] == "scene_clean":
+            return clean_scene_inputs(ep,job["source_run_id"],SceneCleaningConfig(**config),report=progress)
+        if job["kind"] == "scene_train":
+            return train_gaussian_scene(ep,job["source_run_id"],GaussianTrainingConfig(**config),report=progress,resume_run_id=job.get("resume_run_id"))
+        if job["kind"] == "scene_eval":
+            from viki.reconstruction import evaluate_gaussian_scene
+            return evaluate_gaussian_scene(ep,job["source_run_id"],Episode(Path(config["evaluation_episode"])),report=progress,evaluation_role=config.get("evaluation_role","test"))
+        if job["kind"] == "scene_objects":
+            return build_scene_objects(ep,job["source_run_id"],ObjectAssetConfig(**config),report=progress)
+        raise ValueError(f"unsupported offline operation: {job['kind']}")
+
+    def _confirmed_run(self, job):
+        """Return the finished manifest only when its stored identity is proven."""
+        run_id = (job.get("progress") or {}).get("run_id")
+        stage = _STAGE_OF_KIND.get(job.get("kind"))
+        if not run_id or not stage:
+            return None
+        path = manifest_path(Episode(Path(job["episode"])), stage, run_id)
+        if not path.is_file():
+            return None
+        run = json.loads(path.read_text())
+        if run.get("state") != "done":
+            return None
+        outputs = run.get("outputs") or []
+        if not outputs or any(not Path(entry.get("path", "")).is_file() for entry in outputs):
+            return None
+        return run, run_id
+
+    def work(self, *, lane=None, once=False, stop=None):
+        """Run one worker for a lane; lane=None keeps the legacy all-lane mode.
+
+        Taking the exclusive lane lock proves no previous worker for that lane is
+        alive. No timeout guesses whether an expensive stage has crashed.
         """
         stop = stop or threading.Event()
-        with (self.directory / ".worker.lock").open("a") as lock:
+        if lane not in (None, "cpu", "gpu"):
+            raise ValueError("lane must be 'cpu', 'gpu' or None")
+        lock_name = f".cpu-worker.lock" if lane == "cpu" else ".worker.lock"
+        health_name = "cpu-worker.json" if lane == "cpu" else "worker.json"
+        with (self.directory / lock_name).open("a") as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as exc:
-                raise RuntimeError("offline worker already running for this queue") from exc
-            for job in self.list():
+                raise RuntimeError(f"{lane or 'scene'} worker already running for this queue") from exc
+            jobs = [job for job in self.list()
+                    if lane is None or _job_lane(job) == lane]
+            for job in jobs:
                 if job["state"] == "running":
+                    confirmed = self._confirmed_run(job)
+                    if confirmed is not None:
+                        _, run_id = confirmed
+                        self._change(job["id"], state="done", result={"run_id": run_id},
+                                     finished_at=time.time())
+                        continue
                     run_id = job.get("progress",{}).get("run_id")
-                    stage = {"scene_prepare":"reconstruction","scene_clean":"scene_clean","scene_train":"scene_train","scene_objects":"scene_objects","scene_eval":"scene_eval"}.get(job["kind"])
+                    stage = _STAGE_OF_KIND.get(job["kind"])
                     if run_id and stage:
                         path = manifest_path(Episode(Path(job["episode"])),stage,run_id)
                         if path.is_file():
@@ -201,25 +303,30 @@ class OfflineJobStore:
                                 atomic_json(path,run)
                     self._change(job["id"], state="interrupted", error="previous worker exited", finished_at=time.time())
             heartbeat_stop = threading.Event()
+            worker_id = uuid4().hex
+            capabilities = {"lane": lane or "all"}
 
             def heartbeat():
                 while not heartbeat_stop.is_set():
-                    atomic_json(self.directory / "worker.json", {"updated_at": time.time(), "worker_id": worker_id,
+                    atomic_json(self.directory / health_name, {"updated_at": time.time(), "worker_id": worker_id,
                         "capabilities":capabilities})
                     heartbeat_stop.wait(2)
 
-            worker_id = uuid4().hex
-            capabilities = {"sam2_refinement":bool(importlib.util.find_spec("sam2")),"neural_masks":bool(importlib.util.find_spec("torch") and importlib.util.find_spec("torchvision")),
-                            "gaussian_training":bool(importlib.util.find_spec("torch") and importlib.util.find_spec("gsplat"))}
-            if importlib.util.find_spec("torch"):
-                import torch
-                capabilities["cuda_available"] = torch.cuda.is_available()
-                capabilities["gaussian_training"] &= capabilities["cuda_available"]
+            if lane != "cpu":
+                capabilities["sam2_refinement"]=bool(importlib.util.find_spec("sam2"))
+                capabilities["neural_masks"]=bool(importlib.util.find_spec("torch") and importlib.util.find_spec("torchvision"))
+                capabilities["gaussian_training"]=bool(importlib.util.find_spec("torch") and importlib.util.find_spec("gsplat"))
+                if importlib.util.find_spec("torch"):
+                    import torch
+                    capabilities["cuda_available"] = torch.cuda.is_available()
+                    capabilities["gaussian_training"] &= capabilities["cuda_available"]
             thread = threading.Thread(target=heartbeat, daemon=True)
             thread.start()
             try:
                 while not stop.is_set():
-                    pending = [v for v in reversed(self.list()) if v["state"] == "queued"]
+                    pending = [v for v in reversed(self.list())
+                               if v["state"] == "queued"
+                               and (lane is None or _job_lane(v) == lane)]
                     if pending:
                         self._execute(pending[0])
                     if once:
@@ -229,4 +336,4 @@ class OfflineJobStore:
             finally:
                 heartbeat_stop.set()
                 thread.join()
-                atomic_json(self.directory / "worker.json", {"updated_at": 0, "worker_id": worker_id})
+                atomic_json(self.directory / health_name, {"updated_at": 0, "worker_id": worker_id})

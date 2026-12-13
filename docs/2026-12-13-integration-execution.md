@@ -1188,3 +1188,39 @@ after `BaseException`) and `tests/unit_tests/test_jobs_relocation.py` (alias
 identity, no `viki.server` import in `viki/jobs.py`) are committed unexecuted
 and are therefore not evidence. Root must still verify the legacy scene-job API
 and real two-process lease contention/reentrancy.
+
+## M6c — offline CPU/GPU lanes ledger (unverified)
+
+First M6c commit, no new production stages.
+
+- `OfflineJobStore.submit_operation(ep, kind, config, **options)` builds the
+  canonical request through `viki.workflows.normalize_operation` (public
+  validate/factory, pinned input SHA-256, pinned upstream runs, dependency
+  versions, fingerprint) and only then atomically enqueues it. The lane comes
+  from the operation registry (`request["lane"]`), not from a caller guess.
+- `work(lane=...)`: `lane="cpu"` takes `.cpu-worker.lock` and heartbeats
+  `cpu-worker.json` without importing torch or probing CUDA; `lane="gpu"` keeps
+  `.worker.lock`/`worker.json` and reports GPU capabilities; `lane=None` keeps
+  the previous all-lane worker so the legacy `SceneJobStore.work(once=True)`
+  API still runs both kinds. Legacy payloads infer their lane from the registry
+  with a fixed fallback. Pending jobs are FIFO within a lane; concurrent cancel
+  and enqueue stay serialized by `.state.lock`.
+- One dispatcher: canonical jobs call `execute_operation` (which re-normalizes
+  and rejects stale/altered requests before admitting a run); legacy payloads
+  keep their existing direct stage dispatch through the same function.
+- Startup reconciliation only inspects the worker's own lane. A `running` job
+  whose stored `progress.run_id`/manifest is `done` and whose manifest outputs
+  all exist is marked `done`; anything unproven is marked `interrupted` (a
+  still-`running` stage manifest is also rewritten to `interrupted`). No finish
+  is guessed from elapsed time.
+- `retry(job_id)` only accepts `interrupted`/`error`/`cancelled`; it writes a
+  new job with a new ID and `attempt_from`, copying the original config and, for
+  canonical jobs, the exact pinned request (including the input run ID), so an
+  active-plan switch cannot alter a queued attempt. Nothing is overwritten.
+
+Not implemented in this commit: the run-registration completion/cancel hook,
+RAM/thread admission between lanes, and renderer encoding progress. Those are
+the planned follow-up commits. `tests/unit_tests/reconstruction/test_jobs_lanes.py`
+(lane filter, separate locks, retry rules, pinned request identity, own-lane
+reconcile) is committed **unexecuted** and is not evidence. Root must run the
+process-level checks.
