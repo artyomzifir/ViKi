@@ -82,11 +82,6 @@ def compose_camera_video(ep,layers_dir,robot_run_id,backgrounds,*,object_run_id,
                                              height*comparison_rows,fps)
         encoders['object_check']=_open_encoder(videos/'object_check.mp4',width*2,height*2,fps)
         first=next(iter(images))
-        # diagnostics compare panels[1] against panel[0]; with a single background
-        # fall back to the same selected panel instead of indexing past the list.
-        second=next((name for name in images if name!=first),first)
-        # panels[0] is the original RGB, so a background's panel index is 1 + its order.
-        second_panel=1+list(images).index(second)
         successful=False
         try:
             with RecordedSceneReader(ep,(layers['camera'],)) as reader:
@@ -117,7 +112,7 @@ def compose_camera_video(ep,layers_dir,robot_run_id,backgrounds,*,object_run_id,
                     encoders['mesh_objects'][0].stdin.write(np.ascontiguousarray(object_image).tobytes())
                     empty=images[first].copy()
                     cv2.putText(empty,'Person + four tabletop props removed',(10,23),cv2.FONT_HERSHEY_SIMPLEX,.5,(245,245,245),1)
-                    object_grid=np.concatenate((np.concatenate((panels[0],empty),1),np.concatenate((object_image,panels[min(second_panel,len(panels)-1)]),1)),0)
+                    object_grid=np.concatenate((np.concatenate((panels[0],empty),1),np.concatenate((object_image,panels[1]),1)),0)
                     encoders['object_check'][0].stdin.write(np.ascontiguousarray(object_grid).tobytes())
                     if i in (0,layers['frames']//2,layers['frames']-1):
                         for name,value in [('comparison',grid),('objects',object_grid)]:
