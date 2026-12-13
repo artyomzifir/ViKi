@@ -32,6 +32,11 @@ def test_legacy_kinds_infer_lane():
 
 
 def test_worker_lane_filter(tmp_path, monkeypatch):
+    from viki import job_resources
+    # Dispatch is what this test isolates: give admission a deterministic host
+    # with no container ceiling so host load cannot keep scene_train queued.
+    monkeypatch.setattr(job_resources, "memory_available_mb", lambda: 65536)
+    monkeypatch.setattr(job_resources, "_cgroup_limit_mb", lambda: None)
     store = OfflineJobStore(tmp_path / "queue")
     cpu = _job(store, "scene_prepare", lane="cpu")
     gpu = _job(store, "scene_train", lane="gpu")
