@@ -21,13 +21,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # ── Intel RealSense SDK ───────────────────────────────────────────────────────
 # Source: https://github.com/realsenseai/librealsense/blob/master/doc/distribution_linux.md
+# The repo tracks the newest release, so an unpinned install silently moved the
+# SDK from 2.58.4 to 2.59.2 and changed the capture stack. The version is pinned
+# to the one the working images report via `dpkg-query`; bump it deliberately.
+ARG LIBREALSENSE2_VERSION=2.58.4-0~realsense.19926
 RUN mkdir -p /etc/apt/keyrings && \
     curl -sSf https://librealsense.realsenseai.com/Debian/librealsenseai.asc \
         | gpg --dearmor | tee /etc/apt/keyrings/librealsenseai.gpg > /dev/null && \
     echo "deb [signed-by=/etc/apt/keyrings/librealsenseai.gpg] https://librealsense.realsenseai.com/Debian/apt-repo jammy main" \
         | tee /etc/apt/sources.list.d/librealsense.list && \
     apt-get update && apt-get install -y --no-install-recommends \
-        librealsense2 librealsense2-dev \
+        librealsense2=${LIBREALSENSE2_VERSION} \
+        librealsense2-dev=${LIBREALSENSE2_VERSION} \
     && rm -rf /var/lib/apt/lists/*
 
 # ── Azure Kinect SDK (libk4a + k4a-tools) ────────────────────────────────────
@@ -142,10 +147,17 @@ CMD ["/bin/bash"]
 # repeated it). nvcc and Python.h are present because torch's JIT extensions
 # (gsplat, Warp) compile CUDA kernels on first use.
 FROM runtime AS gpu-runtime
+# The NVIDIA 12.8 repo receives point releases. torch's JIT extensions (gsplat,
+# Warp) compile against these headers, so the toolkit is pinned to the versions
+# the working GPU images report via `dpkg-query` instead of tracking the repo.
+ARG CUDA_NVCC_VERSION=12.8.93-1
+ARG CUDA_CUDART_DEV_VERSION=12.8.90-1
 RUN curl -fsSL https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/cuda-keyring_1.1-1_all.deb -o /tmp/cuda-keyring.deb \
     && dpkg -i /tmp/cuda-keyring.deb && rm /tmp/cuda-keyring.deb \
     && apt-get update && apt-get install -y --no-install-recommends \
-        cuda-nvcc-12-8 cuda-cudart-dev-12-8 python3-dev \
+        cuda-nvcc-12-8=${CUDA_NVCC_VERSION} \
+        cuda-cudart-dev-12-8=${CUDA_CUDART_DEV_VERSION} \
+        python3-dev \
     && rm -rf /var/lib/apt/lists/*
 ENV CUDA_HOME=/usr/local/cuda-12.8 \
     PATH=/usr/local/cuda-12.8/bin:${PATH} \

@@ -4,6 +4,31 @@
 [`AGENTS.md`](../AGENTS.md) for the stage map and the commands. This file records
 the extra build inputs that are not the Dockerfile itself.
 
+## System SDK and toolkit pins
+
+APT packages that come from third-party repositories are version-pinned in the
+Dockerfile, because those repositories do not keep old releases and an unpinned
+`apt-get install` silently tracks the newest one. A real build showed the drift:
+the RealSense repo had moved to `librealsense2=2.59.2` while the working images
+report `2.58.4-0~realsense.19926`.
+
+| package | pin | where |
+|---|---|---|
+| `librealsense2`, `librealsense2-dev` | `2.58.4-0~realsense.19926` | `ARG LIBREALSENSE2_VERSION` (base stage) |
+| `libk4a1.4`, `libk4a1.4-dev`, `k4a-tools` | `1.4.1` | exact `.deb` URLs from Microsoft's 18.04 pool |
+| `libsoundio1` | `1.1.0-1` | exact `.deb` URL from the Ubuntu universe pool |
+| `cuda-nvcc-12-8` | `12.8.93-1` | `ARG CUDA_NVCC_VERSION` (gpu-runtime stage) |
+| `cuda-cudart-dev-12-8` | `12.8.90-1` | `ARG CUDA_CUDART_DEV_VERSION` (gpu-runtime stage) |
+
+The pins are the versions the accepted images report via `dpkg-query -W`; they
+are deliberate build anchors, like the Torch/CUDA wheel anchors and the two
+`nvidia-*` sets below. Bump a pin only with a recorded reason, and only one at
+a time. The K4A and `libsoundio1` pins are the URLs themselves, so they need no
+extra version argument.
+
+No OS mass upgrade is implied: the base stays `ubuntu:22.04` and only the named
+third-party packages are constrained.
+
 ## Python dependency constraints (M1.2)
 
 | file | used by |

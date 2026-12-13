@@ -295,3 +295,25 @@ The pinned descriptor's `metadata.lineage.frozen_prefix_candidate` and
 `84a870d67441c9257fc995ed23b801e2bb5d84aec3160cb43e540ccdb4ec7fc7`; the report
 file entry was added to `files` only because it was missing. All other hashes
 are unchanged; no baseline or data was modified.
+
+### Camera SDK and CUDA toolkit version pins (2026-12-13)
+
+A real Docker build exposed environment drift: the old image reports
+`librealsense2=2.58.4-0~realsense.19926` and `librealsense2-dev` at the same
+version, `libk4a1.4` / `k4a-tools` at `1.4.1`, `libsoundio1` at `1.1.0-1`,
+`cuda-cudart-dev-12-8=12.8.90-1` and `cuda-nvcc-12-8=12.8.93-1`, while a fresh
+unpinned `apt-get install` selected `librealsense2=2.59.2` from the moving
+RealSense repository. The probe build was cancelled rather than accepting a
+different capture stack than the one the accepted results were produced with.
+
+`docker/Dockerfile` now pins the source SDK/toolkit versions with ARG defaults
+consumed as `=${ARG}`: `LIBREALSENSE2_VERSION=2.58.4-0~realsense.19926` and
+`CUDA_NVCC_VERSION=12.8.93-1` / `CUDA_CUDART_DEV_VERSION=12.8.90-1`. The K4A
+packages and `libsoundio1` were already pinned by exact `.deb` URLs and are
+unchanged. No OS upgrade, no other package pin, no dependency re-resolution.
+`docker/README.md` records the pin table and its provenance.
+
+**Status: source versions pinned, actual build not yet accepted.** No image was
+built, installed or tested as part of this change; a full build and the
+resulting `dpkg-query` diff against the versions above still have to be run and
+recorded by root.
