@@ -8,6 +8,13 @@ from viki.retarget.adapters import (  # noqa: F401
     CylinderGripperAdapter,
     GripperAdapter,
 )
+from viki.contracts import ArticulatedRetargetConfig  # noqa: F401
+from viki.retarget.articulated_config import (  # noqa: F401
+    RetargetMethodInfo,
+    config_from_articulated_options,
+    list_retarget_methods,
+    retarget_method_info,
+)
 from viki.retarget.grippers import (  # noqa: F401
     DEFAULT_GRIPPER,
     ToolGripperConfig,
@@ -65,6 +72,11 @@ from viki.retarget.hand_profiles import (  # noqa: F401
 )
 
 __all__ = [
+    "ArticulatedRetargetConfig",
+    "RetargetMethodInfo",
+    "config_from_articulated_options",
+    "list_retarget_methods",
+    "retarget_method_info",
     "list_plans", "plan_episode", "select_plan", "validate_plan_id",
     "load_archive", "write_hdf5_archive",
     "control_plan_archive",

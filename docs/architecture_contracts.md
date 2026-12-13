@@ -252,6 +252,24 @@ BatchResult` → `write_hdf5_archive(path, values)`.
 `hand_to_ee_*`, гриппер, adapter, `pose_source` (`landmarks|hand_fit`),
 object-grasp параметры, `approach_sec`, веса `BatchWeights`, опции `BatchOptions`.
 
+`ArticulatedRetargetConfig` (`contracts.py`) — frozen pre-solve DTO for the two
+articulated methods: `method`, `assembly_urdf`, `fitting_urdf`,
+`base_position` (XYZ world metres, required), `base_rpy_deg` (zeros),
+`object_tracks_path` (optional; native when `None`, then
+`object_pose_provenance` is required), `object_ids`, `min_object_confidence`
+(0.5), `prefix_control`/`prefix_report`/`prefix_sha256` and `initial_q`.
+`shadow-verified-continuation-v1` requires all three prefix fields and rejects
+`initial_q`; `shadow-anatomical-object-v1` is prefix-free and forbids them.
+Constructor validation rejects bools in numeric fields, non-finite values, wrong
+shapes, unknown methods and duplicate object IDs; it never rewrites files. File
+paths are normalised lexically against the module-derived workspace root
+(`/app` in Docker), not the CWD. `viki.retarget.config_from_articulated_options`
+adds JSON-key/required-field checks;
+`list_retarget_methods`/`retarget_method_info` register legacy `default` plus
+both articulated methods as `experimental`, CPU lane, with R2 acceptance still
+pending. Solver weights and clearance thresholds are intentionally not
+configurable.
+
 `RetargetTargets` — `timestamps (T,)`, `position_rig (T,3)`,
 `rotation_rig (T,3,3)`, `confidence (T,)`, `valid (T,)`,
 `gripper_opening (T,)`, `fps`, `pose_source`, `position_anchor`.

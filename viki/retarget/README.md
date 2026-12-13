@@ -21,6 +21,34 @@ The PoC consumes the hand landmarks and palm orientation in `cln.npz` and writes
   or by clearing the Retarget-tab checkbox. After retarget,
   `viki object-relative <episode>` writes a diagnostic relative trajectory.
 
+## Articulated method configuration
+
+`ArticulatedRetargetConfig` (`viki.contracts`) is the immutable pre-solve
+configuration for the two articulated methods. Required fields are `method`,
+`assembly_urdf`, `fitting_urdf` and `base_position` (XYZ world metres);
+`base_rpy_deg` defaults to zeros. Optional inputs are `object_tracks_path`
+(native episode tracks when `None`, and then `object_pose_provenance` is
+required), `object_ids`, `min_object_confidence` (default `0.5`), the three
+`prefix_*` fields and `initial_q` (exactly 8 entries).
+
+- `shadow-verified-continuation-v1` requires all of `prefix_control`,
+  `prefix_report` and a 64-hex `prefix_sha256`, and rejects `initial_q`.
+- `shadow-anatomical-object-v1` is prefix-free: the prefix fields are forbidden;
+  `initial_q` is meaningful only here.
+
+`config_from_articulated_options(mapping)` rejects unknown JSON keys, missing
+required fields, booleans in numeric fields, wrong shapes and non-finite values.
+Relative file paths are lexically normalised against the workspace root derived
+from the module location (`/app` inside Docker), never the process CWD, so CLI
+and HTTP resolve the same file. Construction performs no filesystem writes and
+loads no SDK/GPU code. Solver weights and clearance thresholds are not
+configurable here; they remain code-owned by each method.
+
+`list_retarget_methods()` / `retarget_method_info(name)` expose the registry:
+legacy `default` (unchanged existing behaviour) and both articulated methods as
+`experimental`, CPU lane. R2 has not been accepted, so neither articulated
+method is marked production-ready.
+
 ## Named plans and calculation history
 
 Every `retarget_episode(..., plan_id="name")` writes a new

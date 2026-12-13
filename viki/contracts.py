@@ -21,6 +21,7 @@ Artifact chain (see ``Episode``)::
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from enum import IntEnum
 from pathlib import Path
@@ -35,6 +36,54 @@ Outcome = Literal["good", "bad", "unrated"]
 Verdict = Literal["pass", "reject", "dry-run", "unverified"]
 
 _INT64_MAX = int(np.iinfo(np.int64).max)
+
+# Repository/workspace root derived from this module, not from the process CWD.
+# In the Docker image the tracked tree is mounted at /app, so this is /app.
+WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
+
+
+def normalize_workspace_path(value, *, name: str = "path") -> str:
+    """Return a workspace-relative path as an absolute normalised string.
+
+    Relative paths resolve against :data:`WORKSPACE_ROOT` so CLI and HTTP see
+    the same location regardless of the caller's working directory. This is a
+    lexical operation: it neither reads nor writes the filesystem.
+    """
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} must be a non-empty string")
+    path = Path(value)
+    if not path.is_absolute():
+        path = WORKSPACE_ROOT / path
+    return os.path.normpath(str(path))
+
+
+def _finite_float(value, *, name: str) -> float:
+    """Coerce a real scalar to a finite float, rejecting bools and strings."""
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value, (int, float, np.integer, np.floating)
+    ):
+        raise ValueError(f"{name} must be a finite number, not {type(value).__name__}")
+    result = float(value)
+    if not np.isfinite(result):
+        raise ValueError(f"{name} must be finite")
+    return result
+
+
+def _finite_tuple(value, *, name: str, length: int) -> tuple[float, ...]:
+    if isinstance(value, (str, bytes)) or not hasattr(value, "__len__"):
+        raise ValueError(f"{name} must be a sequence of {length} finite numbers")
+    items = tuple(value)
+    if len(items) != length:
+        raise ValueError(f"{name} must contain exactly {length} numbers")
+    return tuple(
+        _finite_float(item, name=f"{name}[{index}]") for index, item in enumerate(items)
+    )
+
+
+def _nonempty_str(value, *, name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} must be a non-empty string")
+    return value
 
 
 def strict_int64_vector(values, *, name: str = "values") -> np.ndarray:
@@ -281,6 +330,141 @@ class ObjectAssetConfig:
     min_frame_support: int = 2
     max_points: int = 100000
     max_edge_m: float = .012
+
+
+ARTICULATED_RETARGET_METHODS = (
+    "shadow-verified-continuation-v1",
+    "shadow-anatomical-object-v1",
+)
+ARTICULATED_PREFIX_METHOD = ARTICULATED_RETARGET_METHODS[0]
+ARTICULATED_PREFIX_FREE_METHOD = ARTICULATED_RETARGET_METHODS[1]
+
+
+@dataclass(frozen=True)
+class ArticulatedRetargetConfig:
+    """Immutable, pre-solve configuration for an articulated retarget method.
+
+    The DTO validates names, shapes, finite numbers and the method/prefix
+    invariants in ``__post_init__``. Relative file paths are normalised against
+    :data:`WORKSPACE_ROOT`; construction performs no filesystem writes and
+    imports no SDK or GPU library. Numerical weights and clearance thresholds
+    are deliberately absent: they stay code-owned by the selected method.
+    """
+
+    method: str
+    assembly_urdf: str
+    fitting_urdf: str
+    base_position: tuple[float, float, float]
+    base_rpy_deg: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    object_tracks_path: str | None = None
+    object_ids: tuple[str, ...] = ()
+    object_pose_provenance: str | None = None
+    min_object_confidence: float = .5
+    prefix_control: str | None = None
+    prefix_report: str | None = None
+    prefix_sha256: str | None = None
+    initial_q: tuple[float, ...] | None = None
+
+    def __post_init__(self) -> None:
+        method = _nonempty_str(self.method, name="method").strip()
+        if method not in ARTICULATED_RETARGET_METHODS:
+            raise ValueError(
+                f"method must be one of {ARTICULATED_RETARGET_METHODS}, got {method!r}"
+            )
+        object.__setattr__(self, "method", method)
+
+        object.__setattr__(
+            self,
+            "assembly_urdf",
+            normalize_workspace_path(self.assembly_urdf, name="assembly_urdf"),
+        )
+        object.__setattr__(
+            self,
+            "fitting_urdf",
+            normalize_workspace_path(self.fitting_urdf, name="fitting_urdf"),
+        )
+        object.__setattr__(
+            self,
+            "base_position",
+            _finite_tuple(self.base_position, name="base_position", length=3),
+        )
+        object.__setattr__(
+            self,
+            "base_rpy_deg",
+            _finite_tuple(self.base_rpy_deg, name="base_rpy_deg", length=3),
+        )
+
+        tracks = self.object_tracks_path
+        if tracks is not None:
+            tracks = normalize_workspace_path(tracks, name="object_tracks_path")
+            object.__setattr__(self, "object_tracks_path", tracks)
+        provenance = self.object_pose_provenance
+        if provenance is not None:
+            provenance = _nonempty_str(
+                provenance, name="object_pose_provenance"
+            ).strip()
+            object.__setattr__(self, "object_pose_provenance", provenance)
+        if tracks is not None and provenance is None:
+            raise ValueError("object_pose_provenance is required for supplied object tracks")
+
+        if isinstance(self.object_ids, (str, bytes)) or not hasattr(self.object_ids, "__len__"):
+            raise ValueError("object_ids must be a tuple of non-empty strings")
+        ids = tuple(
+            _nonempty_str(object_id, name=f"object_ids[{index}]").strip()
+            for index, object_id in enumerate(self.object_ids)
+        )
+        if len(set(ids)) != len(ids):
+            raise ValueError("object_ids must be unique")
+        object.__setattr__(self, "object_ids", ids)
+
+        confidence = _finite_float(
+            self.min_object_confidence, name="min_object_confidence"
+        )
+        if not 0.0 <= confidence <= 1.0:
+            raise ValueError("min_object_confidence must be within [0, 1]")
+        object.__setattr__(self, "min_object_confidence", confidence)
+
+        prefix_control = self.prefix_control
+        prefix_report = self.prefix_report
+        prefix_sha256 = self.prefix_sha256
+        if prefix_control is not None:
+            prefix_control = normalize_workspace_path(
+                prefix_control, name="prefix_control"
+            )
+            object.__setattr__(self, "prefix_control", prefix_control)
+        if prefix_report is not None:
+            prefix_report = normalize_workspace_path(
+                prefix_report, name="prefix_report"
+            )
+            object.__setattr__(self, "prefix_report", prefix_report)
+        if prefix_sha256 is not None:
+            prefix_sha256 = _nonempty_str(prefix_sha256, name="prefix_sha256").strip()
+            if len(prefix_sha256) != 64 or any(
+                character not in "0123456789abcdefABCDEF" for character in prefix_sha256
+            ):
+                raise ValueError("prefix_sha256 must be a 64-character hexadecimal digest")
+            object.__setattr__(self, "prefix_sha256", prefix_sha256.lower())
+
+        supplied_prefix = (prefix_control, prefix_report, prefix_sha256)
+        if method == ARTICULATED_PREFIX_METHOD:
+            if any(value is None for value in supplied_prefix):
+                raise ValueError(
+                    "shadow-verified-continuation-v1 requires prefix_control, "
+                    "prefix_report and prefix_sha256"
+                )
+        elif any(value is not None for value in supplied_prefix):
+            raise ValueError(
+                "shadow-anatomical-object-v1 is prefix-free; prefix fields are forbidden"
+            )
+
+        initial_q = self.initial_q
+        if initial_q is not None:
+            if method == ARTICULATED_PREFIX_METHOD:
+                raise ValueError(
+                    "initial_q is only meaningful for the prefix-free method"
+                )
+            initial_q = _finite_tuple(initial_q, name="initial_q", length=8)
+            object.__setattr__(self, "initial_q", initial_q)
 
 
 @dataclass(frozen=True)

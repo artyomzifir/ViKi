@@ -898,3 +898,40 @@ orchestration, default model, data or v9 writer change.
   external import of `data/full_shadow_20261203/control/candidate.npz`, then a
   computed acceptance through the same report and a refusal after mutating one
   checked command (expected: fingerprint mismatch, no file written).
+
+---
+
+# Integration execution ledger — M3 articulated method config/registry
+
+Date: 2026-12-13. Configuration and registry only; no solver orchestration, CLI,
+HTTP or UI wiring, no default-model or artifact change.
+
+## Completed
+
+- `ArticulatedRetargetConfig` in `viki/contracts.py`: frozen DTO with `method`,
+  `assembly_urdf`, `fitting_urdf`, required XYZ `base_position`, zero-default
+  `base_rpy_deg`, optional `object_tracks_path`/`object_pose_provenance`
+  (provenance required for supplied tracks), `object_ids`,
+  `min_object_confidence=0.5`, optional `prefix_control`/`prefix_report`/
+  `prefix_sha256`, and optional 8-entry `initial_q`.
+- Constructor validation: only `shadow-verified-continuation-v1` and
+  `shadow-anatomical-object-v1`; continuation requires all prefix fields and
+  rejects `initial_q`; the prefix-free method forbids prefix fields. Bools are
+  rejected as numeric, shapes/hex/finite/confidence/unique-ID checks are strict,
+  and no solver weights or clearance thresholds are configurable.
+- Relative paths normalise lexically against the module-derived workspace root
+  (`/app` in Docker), independent of CWD; construction makes no filesystem write
+  and imports no SDK/GPU code.
+- `viki/retarget/articulated_config.py`: `config_from_articulated_options`
+  rejects unknown JSON keys and missing required values;
+  `list_retarget_methods`/`retarget_method_info` register legacy `default` and
+  both articulated methods (status `experimental`, lane `cpu`, prefix
+  prerequisite, `production_ready=False`). Exported from `viki.retarget`.
+- Focused tests added in `tests/unit_tests/retarget/test_articulated_config.py`;
+  contract documentation updated.
+
+## Not run / limitations
+
+- These focused pytest cases were **not run** in this task. No full suite, root
+  functional run, Docker build, solver invocation, CLI/HTTP/UI path, or
+  production-readiness claim. R2 remains unaccepted.
