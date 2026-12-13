@@ -146,3 +146,81 @@ they exercise no GPU, lock or hardware path.
 `PYTHONNOUSERSITE=1` follow-up, CUDA/SAM/LaMa/Warp/gsplat execution, camera
 capture, X11/GUI, two-Kinect topology and real hardware remain pending. Every
 M0.2+ plan item is still outstanding.
+
+---
+
+# Integration execution ledger — M1.2
+
+Date: 2026-12-13. Branch: current integration branch, after M1.1 (`aeb0b47`).
+Plan: [experimental pipeline integration](2026-12-13-experimental-pipeline-integration-plan.md).
+The overall plan is **not complete**; this ledger records one task only.
+
+## Completed (definition only, builds pending)
+
+- **M1.2 — pinned migrated dependency sets, no user site.** `docker/Dockerfile`
+  now consumes two checked-in constraint files instead of resolving latest:
+  `docker/constraints-runtime.txt` (103 pins) for `base`/`runtime`/`test` and
+  `docker/constraints-gpu.txt` (192 pins) for `gpu-runtime`, `gpu-test`,
+  `experimental` and `experimental-test`. Every project dependency install
+  carries the matching `-c`, `pip-compile` runs with
+  `--constraint docker/constraints-runtime.txt`, and both files are `COPY`ed
+  into the image before the first pip command.
+- **Provenance, not re-resolution.** The pins are exact observed versions from
+  the supervising agent's snapshots of the pre-M1.2 images:
+  `/tmp/viki-baseline-runtime-image.json` (runtime image, no user site) and
+  `/tmp/viki-baseline-gpu-effective.json` (GPU image with the user-site
+  experiment environment). Names are PEP 503 normalised. Details, omissions
+  (pip/setuptools/wheel, build tooling, viki, sam-2) and the deliberate
+  difference between the runtime CUDA 12.9 and GPU/Torch CUDA 12.8 `nvidia-*`
+  wheel sets are in [`docker/README.md`](../docker/README.md).
+- **Anchors preserved.** Torch 2.8.0 / torchvision 0.23.0 (`+cu128`), the
+  audited SAM 2 commit, gsplat/ninja/LaMa/Warp pins and the exact
+  `experiments/requirements.txt` pins are unchanged. `trimesh==4.7.4` and
+  `pycollada==0.9.2` remain explicit in both constraint files. `rtmlib` stays
+  `--no-deps` with its real needs installed explicitly.
+- **User site disabled.** `PYTHONNOUSERSITE=1` is added to the `base` ENV, so
+  every stage inherits it once rebuilt; packages must come from the image or the
+  bind-mounted tree.
+- **Cameras unchanged.** No file under `viki/cameras/` and no camera device,
+  udev or xHCI wiring in the Dockerfile/Compose was touched.
+
+## Unverified / remaining limitations
+
+- **No image was built in this task and no clean-build success is claimed.** The
+  supervising agent builds `runtime`, `test`, `gpu-runtime`, `gpu-test`,
+  `experimental` and `experimental-test` after this commit.
+- The cached `test` image used for the suite run below predates this change: it
+  contains neither the `PYTHONNOUSERSITE=1` ENV nor the constraints, so the run
+  proves only that sources and stage wiring are unchanged, not that the new
+  resolver configuration works.
+- `pip-compile` against the runtime constraints, the GPU/Torch CUDA 12.8
+  downgrade of the runtime 12.9 wheels, and the experimental install against
+  the GPU constraints have not been executed.
+- No CUDA/SAM/LaMa/Warp/gsplat execution, camera capture, X11/GUI or two-Kinect
+  topology was re-validated.
+- `viki-server`/`scene-worker` runtime behaviour is unchanged by design; no
+  feature work was added.
+
+## Verification (executed)
+
+All commands were run on 2026-12-13 against the current branch. They exercise
+the compose file, the Dockerfile text and the unchanged Python sources only;
+they do **not** build any image.
+
+- `python3` comparison of the two snapshots: GPU set is a strict superset of the
+  runtime set; the only cross-set version differences are the seven
+  `nvidia-*-cu12` wheels (12.9 runtime vs 12.8 GPU), as expected from the Torch
+  anchor.
+- Generated files checked by inspection: no duplicate names, no `pip`/`viki`/
+  build-tooling entries, `trimesh==4.7.4` and `pycollada==0.9.2` present.
+- `docker compose --profile tools --profile experimental config --quiet`:
+  **exit 0** (only the pre-existing unset-`DISPLAY` warnings).
+- `git diff --check`: clean.
+- `docker compose run --rm test` (pre-existing cached `viki` image, no build):
+  **700 passed, 13 skipped, 100 warnings in 41.91s**, exit 0. This image has
+  the old ENV and no constraints, so it validates sources and stage wiring
+  only.
+
+**Still unverified:** every build, every constraint resolution, the user-site
+isolation effect in a rebuilt image, GPU and experimental installs, and all
+hardware paths.

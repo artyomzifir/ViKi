@@ -3,7 +3,8 @@ FROM ubuntu:22.04 AS base
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app
+    PYTHONPATH=/app \
+    PYTHONNOUSERSITE=1
 
 # ── System deps ───────────────────────────────────────────────────────────────
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -60,18 +61,25 @@ RUN echo 'libk4a1.4 libk4a1.4/accepted-eula-hash string 0f5d5c5de396e4fee4c0753a
 # No pyk4a — we use our own ctypes wrapper over libk4a.so
 WORKDIR /app
 
-COPY pyproject.toml .
+# Checked-in constraints carry the exact versions of the pre-M1.2 images (see
+# docker/README.md). Every project dependency install below is constrained by
+# one of them, and pip-compile resolves against the checked-in file instead of
+# quietly picking the latest release. Build tooling itself (pip-tools, build,
+# setuptools, wheel) is intentionally not constrained.
+COPY docker/constraints-runtime.txt docker/constraints-gpu.txt docker/
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install pip-tools typing_extensions && \
-    pip-compile pyproject.toml -o requirements.txt && \
-    pip install -r requirements.txt
+    pip-compile --constraint docker/constraints-runtime.txt \
+        pyproject.toml -o requirements.txt && \
+    pip install -c docker/constraints-runtime.txt -r requirements.txt
 
 # The source tree is never baked into the image: docker-compose.yml bind-mounts
 # ./viki -> /app/viki at runtime and PYTHONPATH=/app makes it importable. We only
 # install an editable link (the stub package dir is enough) so the `viki` console
 # script and package metadata exist; the real modules come from the bind mount.
 RUN mkdir -p viki && touch viki/__init__.py
-RUN --mount=type=cache,target=/root/.cache/pip pip install --no-deps -e .
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --no-deps -c docker/constraints-runtime.txt -e .
 
 # ── Perception backend: RTMPose-Hand via rtmlib on ONNX Runtime (CUDA) ────────
 # rtmlib hard-depends on opencv-python, which would fight the
@@ -88,11 +96,15 @@ RUN --mount=type=cache,target=/root/.cache/pip pip install --no-deps -e .
 # site-packages/nvidia/*/lib which is NOT on the default loader path — without
 # the ldconfig entry below the CUDA EP fails to load and ORT *silently* falls
 # back to CPU. (rtmpose.py also calls onnxruntime.preload_dlls() as a backstop.)
+# The runtime constraints pin these wheels to the CUDA 12.9 set the runtime
+# image was validated with; the GPU stage overrides them with the CUDA 12.8
+# set Torch 2.8.0+cu128 requires.
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install "onnxruntime-gpu>=1.22" "tqdm>=4.66" onnx \
+    pip install -c docker/constraints-runtime.txt \
+        "onnxruntime-gpu>=1.22" "tqdm>=4.66" onnx \
         nvidia-cuda-runtime-cu12 nvidia-cudnn-cu12 nvidia-cublas-cu12 \
         nvidia-cufft-cu12 nvidia-curand-cu12 && \
-    pip install --no-deps rtmlib && \
+    pip install --no-deps -c docker/constraints-runtime.txt rtmlib && \
     ls -d /usr/local/lib/python3.*/dist-packages/nvidia/*/lib \
         > /etc/ld.so.conf.d/nvidia-pip.conf && ldconfig
 
@@ -113,7 +125,8 @@ CMD ["/bin/bash"]
 # requirements.txt above, so this resolves from cache. Never a parent of a
 # runtime target.
 FROM runtime AS test
-RUN --mount=type=cache,target=/root/.cache/pip pip install -e ".[dev]"
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -c docker/constraints-runtime.txt -e ".[dev]"
 CMD ["/bin/bash"]
 
 # ── GPU runtime ───────────────────────────────────────────────────────────────
@@ -138,11 +151,18 @@ ENV CUDA_HOME=/usr/local/cuda-12.8 \
     MAX_JOBS=2
 
 ARG SAM2_COMMIT=2b90b9f5ceec907a1c18123530e92e794ad901a4
+# Torch keeps its own compatible CUDA wheel set: the nvidia-*-cu12 versions in
+# constraints-gpu.txt are the 12.8 set that torch 2.8.0+cu128 requires and
+# therefore differ from the runtime image's 12.9 set. Do not substitute the
+# runtime pins here.
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --index-url https://download.pytorch.org/whl/cu128 \
+    pip install -c docker/constraints-gpu.txt \
+        --index-url https://download.pytorch.org/whl/cu128 \
         "torch==2.8.0" "torchvision==0.23.0" && \
-    pip install "gsplat==1.5.3" "ninja==1.11.1.4" "plyfile==1.1.2" && \
-    pip install "hydra-core==1.3.2" "iopath==0.1.10" "pillow>=9.4.0" \
+    pip install -c docker/constraints-gpu.txt \
+        "gsplat==1.5.3" "ninja==1.11.1.4" "plyfile==1.1.2" && \
+    pip install -c docker/constraints-gpu.txt \
+        "hydra-core==1.3.2" "iopath==0.1.10" "pillow>=9.4.0" \
         "diffusers==0.41.0" "transformers==5.20.2" "accelerate==1.12.0" \
         "peft==0.18.1" "huggingface-hub==1.33.0" "open3d-cpu==0.19.0" \
         "imageio-ffmpeg==0.6.0" "trimesh==4.7.4" "pycollada==0.9.2" \
@@ -154,7 +174,8 @@ CMD ["/bin/bash"]
 # ── GPU test ──────────────────────────────────────────────────────────────────
 # CUDA/backend smoke and integration checks on top of the exact GPU runtime.
 FROM gpu-runtime AS gpu-test
-RUN --mount=type=cache,target=/root/.cache/pip pip install -e ".[dev]"
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -c docker/constraints-gpu.txt -e ".[dev]"
 CMD ["/bin/bash"]
 
 # ── Experimental ──────────────────────────────────────────────────────────────
@@ -162,12 +183,14 @@ CMD ["/bin/bash"]
 # supported pipeline; see experiments/README.md.
 FROM gpu-runtime AS experimental
 COPY experiments/requirements.txt /tmp/experiment-requirements.txt
-RUN python3 -m pip install --no-cache-dir -r /tmp/experiment-requirements.txt
+RUN python3 -m pip install --no-cache-dir \
+    -c docker/constraints-gpu.txt -r /tmp/experiment-requirements.txt
 WORKDIR /app
 ENV PYTHONPATH=/app
 CMD ["/bin/bash"]
 
 # ── Experimental test ─────────────────────────────────────────────────────────
 FROM experimental AS experimental-test
-RUN --mount=type=cache,target=/root/.cache/pip pip install -e ".[dev]"
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -c docker/constraints-gpu.txt -e ".[dev]"
 CMD ["/bin/bash"]
