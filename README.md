@@ -281,3 +281,17 @@ synthesis remain pending. See the
 [implementation and real HO-Cap results](docs/2026-11-23-neural-scene-reconstruction.md),
 [reconstruction API](viki/reconstruction/README.md), and
 [scene job/recipe contracts](viki/synthesis/README.md).
+
+## Offline tab (web)
+
+The **Offline** tab drives the durable `viki.workflows` API without a terminal:
+episode + dataset selection, operation from `/api/offline/methods`, typed
+(config preset) forms for articulated retarget, photographic recipe, photographic
+render and trajectory export, a read-only normalized-request preview, the
+CPU/GPU worker health, and the shared job queue with progress, cancel, retry,
+validation/tracking metrics and job-bound artifact links. The form submits the
+same canonical request the CLI normalizes; no stage algorithm runs in the
+browser or in FastAPI. Photo preview is the batch artifact; any interactive
+WebGL view remains an approximation. Physical execution and clearance stay
+explicitly unverified. Frame transport and a mask canvas editor are not part of
+this panel — they need a dedicated timestamped-frame API.

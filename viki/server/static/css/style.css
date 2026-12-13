@@ -647,3 +647,32 @@ button.scene-legend-row:focus-visible { outline: 1px solid var(--accent); outlin
 @media (max-width: 900px) { .scene-studio-tab { grid-template-columns: 1fr; } .scene-previews { grid-template-columns: 1fr; } }
 .scene-viewport { height: clamp(280px, 48vh, 680px); min-width: 0; position: relative; background: #111820; }
 .scene-viewport canvas { display: block; }
+
+/* Offline tab — episode + operation, typed request form, queue/results. */
+.offline-tab {
+  display: grid; grid-template-columns: 300px minmax(0, 1fr) 340px;
+  gap: 10px; padding: 10px; height: 100%; min-height: 0; overflow: hidden;
+}
+.offline-left, .offline-side { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.offline-form {
+  min-width: 0; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px; padding: 2px;
+}
+.offline-form .calib-sec { flex: 0 0 auto; }
+.offline-actions { display: flex; gap: 8px; margin-top: 8px; }
+.offline-actions button { flex: 1; }
+.offline-error { color: var(--red); }
+.offline-json {
+  max-height: 280px; overflow: auto; font-size: 10px; line-height: 1.35;
+  background: var(--bg, #0d1117); border: 1px solid var(--border);
+  border-radius: 4px; padding: 8px; margin: 4px 0; white-space: pre-wrap;
+}
+.offline-preview-img {
+  max-width: 100%; border-radius: 4px; border: 1px solid var(--border);
+  display: block; margin-top: 6px;
+}
+.offline-tab .ret-vector { display: grid; grid-template-columns: 1fr repeat(3, 70px); gap: 6px; align-items: end; }
+@media (max-width: 1100px) {
+  .offline-tab { grid-template-columns: 1fr; overflow-y: auto; }
+  .offline-left, .offline-side, .offline-form { overflow: visible; }
+}
