@@ -286,8 +286,9 @@ def build_tables() -> str:
         r"\midrule\endhead",
     ]
     for name, object_id, result in object_rows:
+        escaped_object_id = object_id.replace('_', r'\_')
         lines.append(
-            f"{_short_name(name)} & {object_id.replace('_', r'\_')} & "
+            f"{_short_name(name)} & {escaped_object_id} & "
             f"{result['coverage'] * 100:.2f} & "
             f"{result['translation_mean_mm']:.2f} & {result['translation_p95_mm']:.2f} & "
             f"{result['rotation_mean_deg']:.2f} & {result['rotation_p95_deg']:.2f} " + r"\\"

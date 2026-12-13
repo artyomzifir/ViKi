@@ -39,7 +39,7 @@ def test_dto_accepts_canonical_layout_and_copies_arrays():
 @pytest.mark.parametrize(
     "kwargs,message",
     [
-        ({"joint_names": ("WRIST",) + NAMES[1:]}, "LM index order"),
+        ({"joint_names": (NAMES[1], NAMES[0]) + NAMES[2:]}, "LM index order"),
         ({"joints_palm_m": np.zeros((2, 20, 3))}, "joints_palm_m must have shape"),
         ({"palm_positions_world": np.zeros((3, 3))}, "palm_positions_world must have shape"),
         ({"valid": np.array([True])}, "valid must be one-dimensional"),

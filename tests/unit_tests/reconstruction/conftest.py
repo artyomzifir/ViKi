@@ -34,6 +34,13 @@ def recorded_episode(tmp_path):
 
 
 @pytest.fixture(autouse=True)
-def isolated_scene_gpu_lock(tmp_path,monkeypatch):
-    import viki.reconstruction.resources as resources
-    monkeypatch.setattr(resources,'_lock_directory',lambda:tmp_path/'gpu-locks')
+def isolated_scene_gpu_lock(tmp_path, monkeypatch):
+    # viki.resources.scene_gpu_lease() derives its lock directory from
+    # load().SCENE_JOBS_DIR, so override the user config overlay (not the
+    # frozen defaults) to isolate the real lease in tmp_path.
+    import viki.config as config
+    user_config = config._load_config
+    monkeypatch.setattr(
+        config, '_load_config',
+        lambda: {**user_config(), 'SCENE_JOBS_DIR': str(tmp_path / 'scene_jobs')},
+    )

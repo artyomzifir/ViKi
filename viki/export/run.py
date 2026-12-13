@@ -62,7 +62,12 @@ def _lerobot_format_limits(ep: Episode, fps: int) -> None:
         raw_names = str(plan["gripper_command_names_json"]) if (
             "gripper_command_names_json" in plan) else ""
         command = np.asarray(plan["gripper_command"])
-        times = strict_int64_vector(plan["timestamps"], name="action timestamps")
+        # Legacy plans carry a scalar action clock (``dt``/``fps``) instead of
+        # exact per-frame timestamps; only the command shape is checkable there.
+        times = (
+            strict_int64_vector(plan["timestamps"], name="action timestamps")
+            if "timestamps" in plan else None
+        )
     if command.ndim != 2 or command.shape[1] != 1:
         names = []
         if raw_names.strip():
@@ -76,7 +81,7 @@ def _lerobot_format_limits(ep: Episode, fps: int) -> None:
             f"{command.shape[1] if command.ndim == 2 else 'no'} named command "
             f"channels ({listed}); {_MULTICHANNEL_REFUSAL}"
         )
-    if int(times.size) < 2:
+    if times is None or int(times.size) < 2:
         return
     nominal_us = 1e6 / float(fps)
     # Python-int differences cannot wrap on a strictly increasing int64 clock.
