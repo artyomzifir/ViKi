@@ -7,14 +7,13 @@ import argparse
 import json
 from pathlib import Path
 import tempfile
-import warnings
 
 import cv2
 import numpy as np
 
 from viki.contracts import Episode
 from viki.perception import RecordedSceneReader
-from viki.reconstruction import reconstruction_artifact
+from viki.reconstruction import reconstruction_artifact,temporal_medoid_plate
 from viki.reconstruction.resources import scene_gpu_lease
 from viki.runs import atomic_json, artifact
 
@@ -94,25 +93,7 @@ def main():
                 person_union |= person
                 object_union |= objects
                 excluded[i] = cv2.dilate((person | objects).astype(np.uint8), np.ones((13, 13), np.uint8)).astype(bool)
-            plate = np.zeros((h, w, 3), np.uint8)
-            support = np.zeros((h, w), bool)
-            for top in range(0, h, 8):
-                bottom = min(h, top + 8)
-                valid = ~excluded[:, top:bottom]
-                colours = rgb[:, top:bottom]
-                with warnings.catch_warnings():
-                    warnings.simplefilter('ignore', RuntimeWarning)
-                    med = np.nanmedian(np.where(valid[..., None], colours, np.nan), axis=0)
-                delta = np.where(valid, np.abs(colours.astype(float) - med).sum(-1), np.inf)
-                index = delta.argmin(0)
-                yy, xx = np.indices(index.shape)
-                plate[top:bottom] = colours[index, yy, xx]
-                support[top:bottom] = valid.any(0)
-            holes = ~support
-            # Expand object removal beyond observed silhouette to cover contact shadows.
-            holes |= cv2.dilate(object_union.astype(np.uint8), np.ones((25, 25), np.uint8)).astype(bool)
-            holes = cv2.dilate(holes.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
-            plate[holes] = rgb[0][holes]
+            plate, holes, _ = temporal_medoid_plate(rgb, excluded, object_union=object_union)
             cv2.imwrite(str(args.out / 'plate.png'), cv2.cvtColor(plate, cv2.COLOR_RGB2BGR))
             cv2.imwrite(str(args.out / 'holes.png'), holes.astype(np.uint8) * 255)
             preview = plate.copy()

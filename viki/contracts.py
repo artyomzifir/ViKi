@@ -322,6 +322,78 @@ class SceneCleaningConfig:
 
 
 @dataclass(frozen=True)
+class PhotographicPlateConfig:
+    """Frozen numeric policy for photographic plates and measured depth.
+
+    Values are the ones the archived rig / fixed-camera runs used, so a
+    default-constructed config reproduces those artifacts exactly. Validation
+    is strict: kernels must be positive odd sizes, thresholds finite and
+    positive, and the table box must be a non-empty lower/upper pair. No
+    camera identifiers are stored here — camera intrinsics/extrinsics are an
+    argument of the consuming function.
+    """
+
+    hole_dilation: int = 9
+    tile_rows: int = 8
+    object_shadow_dilation: int = 25
+    min_samples: int = 2
+    temporal_spread_m: float = .02
+    local_spread_m: float = .01
+    table_bounds: tuple[tuple[float, float], tuple[float, float]] = (
+        (-0.6, -0.35),
+        (0.6, 0.35),
+    )
+    table_z_m: float = 0.
+    table_tolerance_m: float = .02
+
+    def __post_init__(self) -> None:
+        for name in ("hole_dilation", "object_shadow_dilation"):
+            size = getattr(self, name)
+            if isinstance(size, (bool, np.bool_)) or not isinstance(
+                size, (int, np.integer)
+            ):
+                raise ValueError(f"{name} must be a positive odd integer")
+            size = int(size)
+            if size <= 0 or size % 2 == 0:
+                raise ValueError(f"{name} must be a positive odd integer")
+            object.__setattr__(self, name, size)
+
+        rows = self.tile_rows
+        if isinstance(rows, (bool, np.bool_)) or not isinstance(rows, (int, np.integer)):
+            raise ValueError("tile_rows must be a positive integer")
+        if int(rows) < 1:
+            raise ValueError("tile_rows must be a positive integer")
+        object.__setattr__(self, "tile_rows", int(rows))
+
+        samples = self.min_samples
+        if isinstance(samples, (bool, np.bool_)) or not isinstance(
+            samples, (int, np.integer)
+        ):
+            raise ValueError("min_samples must be an integer >= 1")
+        if int(samples) < 1:
+            raise ValueError("min_samples must be an integer >= 1")
+        object.__setattr__(self, "min_samples", int(samples))
+
+        for name in ("temporal_spread_m", "local_spread_m", "table_tolerance_m"):
+            value = _finite_float(getattr(self, name), name=name)
+            if value <= 0.0:
+                raise ValueError(f"{name} must be positive")
+            object.__setattr__(self, name, value)
+        object.__setattr__(self, "table_z_m", _finite_float(self.table_z_m, name="table_z_m"))
+
+        bounds = self.table_bounds
+        if isinstance(bounds, (str, bytes)) or not hasattr(bounds, "__len__") or len(bounds) != 2:
+            raise ValueError("table_bounds must be ((x_min, y_min), (x_max, y_max))")
+        corners = tuple(
+            _finite_tuple(corner, name=f"table_bounds[{index}]", length=2)
+            for index, corner in enumerate(bounds)
+        )
+        if not (corners[0][0] < corners[1][0] and corners[0][1] < corners[1][1]):
+            raise ValueError("table_bounds lower corner must be below the upper corner")
+        object.__setattr__(self, "table_bounds", corners)
+
+
+@dataclass(frozen=True)
 class ObjectAssetConfig:
     object_id: int | None = None
     support_distance_m: float = .008

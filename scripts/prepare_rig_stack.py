@@ -1,12 +1,12 @@
 """Prepare camera-specific photographic backgrounds for an eight-view demo."""
-import argparse,json,multiprocessing,tempfile,warnings
+import argparse,json,multiprocessing,tempfile
 from concurrent.futures import ProcessPoolExecutor,as_completed
 from pathlib import Path
 import cv2,numpy as np
 from rig_stack_common import ROOT,SOURCE,CONTROL,SPLIT,CAMERAS,prepare_inventory,rgb_frames
 from viki.contracts import Episode
 from viki.perception import RecordedSceneReader
-from viki.reconstruction import reconstruction_artifact
+from viki.reconstruction import reconstruction_artifact,temporal_medoid_plate,measured_background_depth
 from viki.runs import atomic_json,file_hash,digest
 
 
@@ -108,17 +108,7 @@ def make_plate(camera):
             plate=cv2.cvtColor(cv2.imread(str(SOURCE/'inputs/plate.png')),cv2.COLOR_BGR2RGB)
             holes=cv2.imread(str(SOURCE/'inputs/holes.png'),0)>0
         else:
-            plate=np.zeros((height,width,3),np.uint8);support=np.zeros((height,width),bool)
-            for top in range(0,height,8):
-                bottom=min(height,top+8);valid=~excluded[:,top:bottom];colours=rgb[:,top:bottom]
-                with warnings.catch_warnings():
-                    warnings.simplefilter('ignore',RuntimeWarning)
-                    median=np.nanmedian(np.where(valid[...,None],colours,np.nan),axis=0)
-                delta=np.where(valid,np.abs(colours.astype(float)-median).sum(-1),np.inf)
-                index=delta.argmin(0);yy,xx=np.indices(index.shape)
-                plate[top:bottom]=colours[index,yy,xx];support[top:bottom]=valid.any(0)
-            holes=cv2.dilate((~support).astype(np.uint8),np.ones((9,9),np.uint8)).astype(bool)
-            plate[holes]=rgb[0][holes]
+            plate,holes,_=temporal_medoid_plate(rgb,excluded)
         cv2.imwrite(str(target/'plate.png'),cv2.cvtColor(plate,cv2.COLOR_RGB2BGR))
         cv2.imwrite(str(target/'holes.png'),holes.astype(np.uint8)*255)
         del rgb,excluded
@@ -128,19 +118,9 @@ def make_plate(camera):
     with RecordedSceneReader(Episode(Path(info['episode'])),(camera,)) as reader:
         for i in [0,count//2,count-1]:depth_rows.append(reader.read(camera,i,max_width=width).depth_m)
     depth=np.asarray(depth_rows)
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore',RuntimeWarning)
-        median=np.nanmedian(depth,axis=0);spread=np.nanmax(depth,axis=0)-np.nanmin(depth,axis=0)
-    valid=(np.isfinite(depth).sum(0)>=2)&(spread<.02)&~foreground_union
-    local=cv2.medianBlur(np.nan_to_num(median).astype(np.float32),3)
-    valid &= np.isfinite(median)&(np.abs(median-local)<.01)
-    K=np.asarray(info['K']);T=np.asarray(info['T_world_camera']);yy,xx=np.indices((height,width))
-    rays=np.stack((xx,yy,np.ones_like(xx)),-1)@np.linalg.inv(K).T@T[:3,:3].T
-    plane=-T[2,3]/np.where(np.abs(rays[...,2])>1e-8,rays[...,2],np.nan)
-    points=T[:3,3]+rays*plane[...,None]
-    table=(plane>0)&(np.abs(points[...,0])<.6)&(np.abs(points[...,1])<.35)
-    valid[table] &= np.abs(median[table]-plane[table])<.02
-    np.savez_compressed(folder/'background_depth.npz',depth_m=np.where(valid,median,np.nan).astype(np.float32),valid=valid)
+    measured,valid=measured_background_depth(depth,foreground_union,
+        {'K':info['K'],'T_world_camera':info['T_world_camera']})
+    np.savez_compressed(folder/'background_depth.npz',depth_m=measured,valid=valid)
     with np.load(CONTROL/'candidate.npz') as a:stamps=a['timestamps'].tolist();source_stamps=a['source_timestamps'].tolist()
     calibration={k:info[k] for k in ['id','width','height','K','T_world_camera']}
     atomic_json(target/'layers.json',{'camera':camera,'camera_calibration':calibration,'coordinate_frame':'hocap_tag_1',

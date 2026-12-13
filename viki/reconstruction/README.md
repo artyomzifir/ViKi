@@ -29,6 +29,17 @@ Public functions: `prepare_scene_inputs`, `clean_scene_inputs`,
 `reconstruction_artifact`, `recorded_preview`, `restore_camera_background`,
 `create_restorer`, and `import_camera_background`.
 
+Photographic background policies exposed by `viki.reconstruction`:
+`temporal_medoid_plate(rgb, excluded, *, hole_dilation=9, tile_rows=8,
+object_union=None, object_shadow_dilation=25)` returns
+`PlateResult(plate, holes, support)`; `measured_background_depth(depth,
+foreground_union, camera, *, min_samples=2, temporal_spread_m=.02,
+local_spread_m=.01, table_bounds=..., table_z_m=0., table_tolerance_m=.02)`
+returns `DepthResult(depth_m, valid)`; `default_plate_config()` returns the
+frozen `PhotographicPlateConfig`. The plate mask is `~support`, optionally
+unioned with the object silhouette widened by 25 px, then dilated by
+`hole_dilation` exactly once. Unknown measured depth stays NaN.
+
 All stages write immutable `intermediates/runs/<stage>/<run_id>/` directories
 with manifests, source/config/environment fingerprints and explicit readiness.
 Original recordings are retained; the recording's named world and metric scale
