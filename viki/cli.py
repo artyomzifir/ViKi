@@ -549,6 +549,35 @@ def _cmd_scene_prepare(a):
     print(json.dumps(result, indent=2))
 
 
+def _cmd_camera_plate(a):
+    import json
+    from pathlib import Path
+    from viki.reconstruction import CameraPlateConfig, PersonMaskRevision, prepare_camera_plate
+    meshes = []
+    for item in a.object_mesh or []:
+        name, _, path = item.partition('=')
+        if not name or not path:
+            raise SystemExit('--object-mesh must be ID=PATH')
+        meshes.append((name, Path(path)))
+    config = CameraPlateConfig(
+        camera_id=a.camera, camera_masks_run=a.masks_run,
+        camera_episode=Path(a.camera_episode) if a.camera_episode else None,
+        person_ids=tuple(a.person_ids) if a.person_ids else None,
+        additional_person_masks=tuple(PersonMaskRevision(run)
+                                      for run in a.person_mask_run or ()),
+        object_meshes=tuple(meshes),
+        object_tracks=Path(a.object_tracks) if a.object_tracks else None,
+        object_ids=tuple(a.object_ids or ()),
+        object_track_provenance=(json.loads(a.object_provenance)
+                                 if a.object_provenance else None),
+        object_hull_dilation_px=a.object_hull_dilation,
+        person_mask_dilation_px=a.person_dilation, max_width=a.max_width,
+        depth_sample_frames=tuple(a.depth_frames or ()))
+    result = prepare_camera_plate(_episode(a.episode), config,
+                                  report=lambda **v: print(json.dumps(v), file=sys.stderr))
+    print(json.dumps(dict(result), indent=2, default=str))
+
+
 def _cmd_scene_worker(a):
     import signal
     import threading
@@ -1100,6 +1129,22 @@ def _build_parser() -> argparse.ArgumentParser:
     shadow.add_argument("--coarse-stride",type=int,default=1,help="optional keyframe warm start; final solve/check still uses every original frame")
     shadow.add_argument("--fingers-from-plan",help="preserve an archived Shadow finger trajectory and solve only the arm with full assembly checks")
     shadow.set_defaults(func=_cmd_retarget_shadow)
+    pcp = sub.add_parser('camera-plate', help='pinned mask revisions -> photographic plate and measured depth')
+    pcp.add_argument('episode')
+    pcp.add_argument('--camera', required=True)
+    pcp.add_argument('--masks-run', required=True)
+    pcp.add_argument('--camera-episode')
+    pcp.add_argument('--person-ids', nargs='+', type=int)
+    pcp.add_argument('--person-mask-run', action='append', default=[])
+    pcp.add_argument('--object-mesh', action='append', default=[], metavar='ID=PATH')
+    pcp.add_argument('--object-tracks')
+    pcp.add_argument('--object-ids', nargs='+')
+    pcp.add_argument('--object-provenance', help='JSON provenance for supplied object tracks')
+    pcp.add_argument('--object-hull-dilation', type=int, default=25)
+    pcp.add_argument('--person-dilation', type=int, default=13)
+    pcp.add_argument('--max-width', type=int, default=0, help='0 uses the mask revision width')
+    pcp.add_argument('--depth-frames', nargs='+', type=int)
+    pcp.set_defaults(func=_cmd_camera_plate)
     sp = sub.add_parser("scene-prepare", help="prepare metric RGB-D observations and geometry for reconstruction")
     sp.add_argument("episode")
     sp.add_argument("--max-frames", type=int, default=24, help="sampled frames per camera; 0 uses the full recording")

@@ -48,6 +48,17 @@ def restore_camera_background(ep, layers_dir, backend, *, model_dir='models/reco
     if backend not in {'lama', 'migan', 'flux_klein'}:
         raise ValueError('unsupported local restoration backend')
     inputs = [source, plate, mask]
+    # A camera_plate run may carry measured background depth next to its
+    # layers. It is copied and validated, never regenerated or filled.
+    depth_source = None
+    for name in ("depth.npz", "background_depth.npz"):
+        candidate = layers_dir / name
+        if candidate.is_file():
+            depth_source = candidate
+            break
+    if depth_source is not None:
+        inputs.append(depth_source)
+    layers_bytes = source.read_bytes()
     starting_rgb = rgb
     active_mask = holes
     if initial_background_run:
@@ -91,6 +102,13 @@ def restore_camera_background(ep, layers_dir, backend, *, model_dir='models/reco
             output = run.directory / 'background.png'
             if not cv2.imwrite(str(output), cv2.cvtColor(restored, cv2.COLOR_RGB2BGR)):
                 raise OSError('background image write failed')
+            height, width = rgb.shape[:2]
+            depth_m, valid, depth_meta = _depth(depth_source, width, height)
+            if depth_source is not None:
+                depth_meta['sha256'] = hashlib.sha256(depth_source.read_bytes()).hexdigest()
+            depth_output = run.directory / 'background_depth.npz'
+            np.savez_compressed(depth_output, depth_m=depth_m, valid=valid)
+            (run.directory / 'layers.json').write_bytes(layers_bytes)
             value = {'backend': backend, 'camera': metadata['camera_calibration'],
                 'coordinate_frame': metadata['coordinate_frame'], 'source_layers': str(source),
                 'frames': metadata['frames'], 'timestamps_us': metadata['timestamps_us'],
@@ -99,11 +117,26 @@ def restore_camera_background(ep, layers_dir, backend, *, model_dir='models/reco
                 'active_edit_fraction': float(active_mask.mean()),
                 'initial_background_run': initial_background_run,
                 'background_policy': 'one static restored plate per calibrated camera',
+                'depth': {'path': depth_meta['source'], 'sha256': depth_meta['sha256'],
+                          'policy': depth_meta['policy'],
+                          'valid_fraction': depth_meta['valid_fraction'],
+                          'invalid_nan': True, 'inpainting': 'not_performed'},
+                'source_layers_sha256': hashlib.sha256(layers_bytes).hexdigest(),
                 'synthesis_ready': False}
             atomic_json(run.directory / 'background.json', value)
-            run.complete([output, run.directory / 'background.json'], metrics={
+            readback = cv2.cvtColor(cv2.imread(str(output), cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB)
+            if readback.shape != rgb.shape or not np.array_equal(readback, restored):
+                raise RuntimeError('background PNG readback differs from restored RGB')
+            with np.load(depth_output, allow_pickle=False) as saved:
+                if not _exact(saved['depth_m'], depth_m) or not _exact(saved['valid'], valid):
+                    raise RuntimeError('depth readback differs from its source')
+            if (run.directory / 'layers.json').read_bytes() != layers_bytes:
+                raise RuntimeError('layers readback differs from the source layers')
+            run.complete([output, depth_output, run.directory / 'background.json',
+                          run.directory / 'layers.json'], metrics={
                 'backend': backend, 'inference_seconds': elapsed, 'edited_fraction': float(holes.mean()),
-                'protected_pixels_unchanged': True, 'synthesis_ready': False})
+                'protected_pixels_unchanged': True,
+                'depth_valid_fraction': float(valid.mean()), 'synthesis_ready': False})
             return {'run_id': run.run_id, 'path': str(run.directory), 'metadata': value}
         finally:
             restorer.close()

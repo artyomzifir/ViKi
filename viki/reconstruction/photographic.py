@@ -167,7 +167,7 @@ def _temporal_medoid_plate(rgb, excluded, object_union, config: PhotographicPlat
     holes = cv2.dilate(holes.astype(np.uint8), _kernel(config.hole_dilation, name="hole_dilation")) > 0
     holes = np.asarray(holes, bool)
     plate[holes] = rgb[0][holes]  # legacy seed only; support is unchanged
-    return plate, holes, support
+    return PlateResult(plate, holes, support)
 
 
 def _validate_depth_inputs(depth, foreground_union, min_samples, config):
@@ -312,4 +312,4 @@ def _measured_background_depth(depth, foreground_union, camera, config: Photogra
         np.abs(median[table] - plane[table]) < config.table_tolerance_m
     )
     measured = np.where(valid, median, np.nan).astype(np.float32)
-    return measured, np.asarray(valid, bool)
+    return DepthResult(measured, np.asarray(valid, bool))

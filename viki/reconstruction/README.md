@@ -12,6 +12,7 @@ docker compose run --rm cli scene-prepare <episode> --max-frames 24 --max-width 
 docker compose run --rm cli scene-runs <episode>
 docker compose run --rm cli scene-clean <episode> --source-run <prepared_run> --enqueue
 docker compose run --rm cli scene-train <episode> --source-run <cleaned_run> --enqueue
+docker compose run --rm cli camera-plate <episode> --camera <id> --masks-run <camera_masks_run>
 ```
 
 The returned job/run IDs appear in Scene Studio and `/api/scene-studio/jobs`.
@@ -27,7 +28,8 @@ architecture is detected at runtime; `VIKI_SCENE_CUDA_ARCH_LIST` overrides it.
 Public functions: `prepare_scene_inputs`, `clean_scene_inputs`,
 `train_gaussian_scene`, their configuration validators, `list_reconstructions`,
 `reconstruction_artifact`, `recorded_preview`, `restore_camera_background`,
-`create_restorer`, and `import_camera_background`.
+`create_restorer`, `import_camera_background`, `prepare_camera_plate`,
+`validate_camera_plate_config`.
 
 Photographic background policies exposed by `viki.reconstruction`:
 `temporal_medoid_plate(rgb, excluded, *, hole_dilation=9, tile_rows=8,
@@ -122,6 +124,41 @@ remain possible. No empty-scene reshoot is required. `trained_gaussians=true`
 means optimization finished; `synthesis_ready=false` remains until object motion,
 composition, lighting/occlusion and final rendering are validated. See the real
 [HO-Cap experiment](../../docs/2026-11-23-neural-scene-reconstruction.md).
+
+## Camera plates from pinned mask revisions
+
+`prepare_camera_plate(ep, config, report=None)` builds one immutable
+`camera_plate` run from a recorded camera and explicitly selected, current
+`camera_masks` revisions: `plate.png`, `holes.png`, `depth.npz`
+(`depth_m`, `valid`), `camera.json`, `preview.png` and `layers.json`.
+`CameraPlateConfig` is frozen and strict: camera ID, primary mask revision,
+optional extra person-mask revisions (unioned), an optional supplied object
+mesh per object plus an explicit pose track with declared provenance, the
+archived convex-hull removal policy, and a `PhotographicPlateConfig`. Nothing
+about a rig is assumed — no camera ID, count or world is read from the code.
+
+Every frame of the source recording is read through `RecordedSceneReader` at
+the mask revision's rectified resolution (or an explicit `max_width`, which must
+match — masks are never resampled). RGB and the removal mask are streamed into
+memmaps; the temporal medoid, the mobile-person dilation and the optional
+projected object hulls follow the archived functions exactly. The measured
+depth uses source sample indices `0`, `middle`, `last`, and unknown depth stays
+`NaN`. Provided object meshes/tracks only *remove* pixels: no object pose or
+contact geometry is estimated.
+
+Preflight fails before allocation if a mask frame is missing or the mask
+revision's camera, calibration, world or source clock differs from the
+recording. The run pins the mask files, source RGB, calibration files, mesh and
+track hashes with provenance, depends on each mask revision, and completes only
+after reading every artifact back. The recording stays read-only and progress is
+reported once per frame.
+
+Distinct reviewed material stays explicit: a plate/hole pair supplied from an
+older camera is imported with `import_camera_background`, not produced by a
+special camera branch here. `restore_camera_background` accepts a
+`camera_plate` run directory directly and copies its measured depth and
+`layers.json` into its own versioned run; absent depth is recorded as unknown
+all-NaN and is never invented.
 
 ## Reviewed photographic backgrounds
 
