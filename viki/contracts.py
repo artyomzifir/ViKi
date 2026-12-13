@@ -22,10 +22,12 @@ Artifact chain (see ``Episode``)::
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from enum import IntEnum
 from pathlib import Path
-from typing import Literal, Optional, Protocol, Tuple, runtime_checkable
+from types import MappingProxyType
+from typing import Literal, Mapping, Optional, Protocol, Tuple, runtime_checkable
 
 import numpy as np
 
@@ -556,6 +558,79 @@ class ArticulatedRetargetConfig:
                 )
             initial_q = _finite_tuple(initial_q, name="initial_q", length=8)
             object.__setattr__(self, "initial_q", initial_q)
+
+
+PHOTOGRAPHIC_RENDERER_PROFILE = "warp-photographic-v1"
+PHOTOGRAPHIC_RENDERER_VERSION = "1"
+PHOTOGRAPHIC_RECIPE_SCHEMA = "viki_photographic_recipe_v1"
+
+_PHOTO_PLAN_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
+_PHOTO_CAMERA_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
+_PHOTO_RUN_ID = re.compile(r"[A-Za-z0-9_-]{1,120}")
+
+
+@dataclass(frozen=True)
+class PhotographicRecipeConfig:
+    """Strict, preflight-only configuration for a photographic scene recipe.
+
+    ``backgrounds`` maps each recorded camera ID to one current
+    ``scene_background`` run. ``object_assets_path`` names an existing
+    ``viki_supplied_mesh_tracks_v1`` manifest; its ``mesh_root`` stays
+    workspace-relative and its ``tracks`` stays relative to the manifest
+    directory. The renderer profile is fixed: changing kernels or the profile
+    name requires a new DTO version, not an override here.
+    """
+
+    plan_id: str
+    backgrounds: Mapping[str, str]
+    object_assets_path: str
+    renderer_profile: str = PHOTOGRAPHIC_RENDERER_PROFILE
+    comparison_camera: str | None = None
+    diagnostics: bool = False
+
+    def __post_init__(self) -> None:
+        plan_id = _nonempty_str(self.plan_id, name="plan_id").strip()
+        if not _PHOTO_PLAN_ID.fullmatch(plan_id):
+            raise ValueError("plan_id must match [A-Za-z0-9_-]{1,80}")
+        object.__setattr__(self, "plan_id", plan_id)
+
+        if not isinstance(self.backgrounds, Mapping):
+            raise ValueError("backgrounds must map camera IDs to background run IDs")
+        entries = {}
+        for camera_id, run_id in self.backgrounds.items():
+            camera_id = _nonempty_str(camera_id, name="background camera ID").strip()
+            run_id = _nonempty_str(run_id, name=f"background run for {camera_id}").strip()
+            if not _PHOTO_CAMERA_ID.fullmatch(camera_id):
+                raise ValueError(f"invalid background camera ID {camera_id!r}")
+            if not _PHOTO_RUN_ID.fullmatch(run_id):
+                raise ValueError(f"invalid background run ID {run_id!r}")
+            if camera_id in entries:
+                raise ValueError(f"duplicate background camera ID {camera_id!r}")
+            entries[camera_id] = run_id
+        if not entries:
+            raise ValueError("backgrounds must select at least one recorded camera")
+        object.__setattr__(self, "backgrounds", MappingProxyType(entries))
+
+        object.__setattr__(
+            self,
+            "object_assets_path",
+            normalize_workspace_path(self.object_assets_path, name="object_assets_path"),
+        )
+        profile = _nonempty_str(self.renderer_profile, name="renderer_profile").strip()
+        if profile != PHOTOGRAPHIC_RENDERER_PROFILE:
+            raise ValueError(
+                f"renderer_profile is fixed to {PHOTOGRAPHIC_RENDERER_PROFILE!r}"
+            )
+        object.__setattr__(self, "renderer_profile", profile)
+
+        comparison = self.comparison_camera
+        if comparison is not None:
+            comparison = _nonempty_str(comparison, name="comparison_camera").strip()
+            if comparison not in entries:
+                raise ValueError("comparison_camera must select a configured background")
+            object.__setattr__(self, "comparison_camera", comparison)
+        if type(self.diagnostics) is not bool:
+            raise ValueError("diagnostics must be a boolean")
 
 
 @dataclass(frozen=True)

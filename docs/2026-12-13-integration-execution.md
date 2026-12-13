@@ -1145,3 +1145,13 @@ unexecuted; it is therefore not evidence.
 - No CUDA render, Docker build, pytest suite or video encode was run here.
 - Primitive creation, normal recomputation and material parsing are only
   as correct as the copied code: no new geometry semantics are claimed.
+
+## Photographic recipe ledger — root pending
+
+The photographic batch recipe contracts, `viki/synthesis/photographic.py` and
+the public exports are committed without execution here (no tests, no
+acceptance script run). Root must still perform the actual save/load of the
+**8 recorded backgrounds** end to end and report the result. The untracked
+draft acceptance script was moved out of the repository to
+`/tmp/viki-goose-accept-photographic-draft.py`; no new experimental script is
+added in its place.

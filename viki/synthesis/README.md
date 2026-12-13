@@ -6,7 +6,25 @@ drafts retain `synthesis_ready=false`. The fixed-camera experiment below exports
 RGB videos and preserves the action clock without asserting a successful grasp.
 
 Public API: `SceneJobStore`, `save_scene_recipe`, `list_scene_recipes`,
-`scene_plan_motion`, `load_visual_geometry`.
+`scene_plan_motion`, `load_visual_geometry`, and the photographic batch
+recipe reader/writer `save_photographic_recipe` / `load_photographic_recipe` /
+`list_photographic_recipes`.
+
+## Photographic batch recipes
+
+`PhotographicRecipeConfig` is the strict preflight-only config: a named current
+plan, one current reviewed `scene_background` run per recorded camera, and one
+`viki_supplied_mesh_tracks_v1` object manifest. Saving pins the archived motion
+and object poses on the plan's exact source→action clock
+(`source_timestamps_us` / `source_frame_indices`); it never reruns IK/FK,
+estimates, interpolates or extrapolates. Requiring the supplied object clock to
+equal the plan source clock at those indices is a hard check. Loading refuses a
+stale plan, background, asset, mesh or output rather than repairing it.
+
+This path requires **no global Gaussian-splatting (GS) requirement**: fixed
+cameras consume the photographed background, and supplied object meshes provide
+surfaces hidden in the recording. Recipes keep `synthesis_ready=false`.
+
 
 `load_visual_geometry(visuals, *, models_dir='models', mesh_root=None,
 material_overrides=())` is the single CAD/material/primitive parser shared by
