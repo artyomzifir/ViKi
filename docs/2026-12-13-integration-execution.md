@@ -1106,3 +1106,42 @@ covers the name and action-map paths.
 
 No pytest, Docker build or full suite was run for this task; root performed the
 actual motion readback afterwards, no extras.
+
+# Integration execution ledger — M5b (shared CAD/material loading)
+
+The overall plan is **not complete**; this ledger records one task only.
+
+## Completed
+
+CAD, material and primitive parsing moved verbatim out of
+`MeshLayerRenderer.__init__` into the public
+`viki.synthesis.meshes.load_visual_geometry(visuals, *, models_dir='models',
+mesh_root=None, material_overrides=())`, returning `(geometry, mesh_inputs)`.
+The geometry tuples are the same 7-tuples in the same order with the same
+dtypes, triangle UVs, texture arrays, material-override rule, scale/normal
+transform, placement transform and mesh-input ordering. Two explicit checks
+were added ahead of parsing: a path that is not a regular file raises
+`missing robot mesh` (previously the Open3D read failed further downstream) and
+the existing `escapes model root` traversal guard is kept. Open3D is imported
+lazily inside the loader only.
+
+`MeshLayerRenderer` now calls the loader and keeps its own Open3D import plus
+the CPU ray grids (`rays`, `shadow_rays`) and `RaycastingScene`. The Warp batch
+`scripts/render_verified_rig_stack.py` calls the loader directly for robot and
+supplied object meshes, so it no longer builds a `MeshLayerRenderer` (and no
+longer allocates CPU rays) to reach the same geometry. `load_visual_geometry` is
+exported from `viki/synthesis/__init__.py`.
+
+Testing is **not run** for this task (the user requested no full suites and no
+focused test run). `tests/unit_tests/synthesis/test_meshes.py` is committed but
+unexecuted; it is therefore not evidence.
+
+## Unverified / remaining
+
+- Numerical reproduction (arrays/hashes and CUDA frames) must be checked
+  against the preserved original loader
+  `data/integration_baselines/shadow-control-20261203/sources/viki/synthesis/robot_layers.py`
+  (snapshot untouched) by the actual root rendering run.
+- No CUDA render, Docker build, pytest suite or video encode was run here.
+- Primitive creation, normal recomputation and material parsing are only
+  as correct as the copied code: no new geometry semantics are claimed.

@@ -7,6 +7,7 @@ import numpy as np
 from viki.retarget import plan_episode, load_archive
 from viki.runs import recording, atomic_json
 from viki.render import sample_uv_texture
+from .meshes import load_visual_geometry
 from .motion import load_plan_motion
 
 
@@ -31,59 +32,14 @@ class MeshLayerRenderer:
         self.o3d = o3d
         self.motion = motion
         self.camera = camera
-        self.geometry = []
-        self.mesh_inputs = []
+        self.geometry, self.mesh_inputs = load_visual_geometry(motion.robot_visuals,
+            models_dir=models_dir, mesh_root=mesh_root, material_overrides=material_overrides)
         self.light = np.array([-.35, -.25, 1.], np.float32)
         self.light /= np.linalg.norm(self.light)
         self.rays = camera_rays(camera, 2)
         self.shadow_rays = camera_rays(camera)
         self.table_bounds = table_bounds
         self.unlit = unlit
-        for visual in motion.robot_visuals:
-            if visual.get('mesh_path'):
-                root = Path(mesh_root).resolve() if mesh_root else (Path(models_dir) / 'robot_descriptions').resolve()
-                path = (root / visual['mesh_path']).resolve()
-                if not path.is_relative_to(root):
-                    raise ValueError('robot mesh escapes model root')
-                model = o3d.io.read_triangle_model(str(path))
-                if not model.meshes:
-                    raise ValueError(f'empty or unsupported robot mesh: {path}')
-                self.mesh_inputs.append(path)
-                self.mesh_inputs.extend(path.parent.glob('*.mtl'))
-                self.mesh_inputs.extend(p for p in path.parent.iterdir() if p.suffix.lower() in {'.png','.jpg','.jpeg'})
-                pieces = []
-                for part in model.meshes:
-                    material = model.materials[part.material_idx]
-                    texture = np.asarray(material.albedo_img) if material.albedo_img is not None else None
-                    colour=material.base_color[:3]
-                    if visual.get('override_material') or visual.get('name') in material_overrides:
-                        colour=visual['color'][:3]
-                        texture=None
-                    pieces.append((part.mesh, colour, texture))
-            else:
-                primitive = visual['primitive']
-                kind = primitive['type']
-                if kind == 'box':
-                    mesh = o3d.geometry.TriangleMesh.create_box(*primitive['size'])
-                    mesh.translate(-np.asarray(primitive['size']) / 2)
-                elif kind == 'cylinder':
-                    mesh = o3d.geometry.TriangleMesh.create_cylinder(primitive['radius'], primitive['length'])
-                elif kind == 'sphere':
-                    mesh = o3d.geometry.TriangleMesh.create_sphere(primitive['radius'])
-                else:
-                    raise ValueError(f'unsupported robot primitive: {kind}')
-                pieces = [(mesh, visual.get('color', [.7, .7, .7, 1])[:3], None)]
-            placement = np.asarray(visual['placement'], float)
-            scale = np.asarray(visual.get('scale', [1, 1, 1]), float)
-            for mesh, colour, texture in pieces:
-                if not mesh.has_vertex_normals():
-                    mesh.compute_vertex_normals()
-                vertices = (np.asarray(mesh.vertices) * scale) @ placement[:3, :3].T + placement[:3, 3]
-                normals = (np.asarray(mesh.vertex_normals) / scale) @ placement[:3, :3].T
-                normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-8)
-                self.geometry.append((visual['parent_joint'], vertices.astype(np.float32),
-                    normals.astype(np.float32), np.asarray(mesh.triangles, np.uint32), np.asarray(colour, np.float32),
-                    np.asarray(mesh.triangle_uvs).reshape(-1,3,2) if mesh.has_triangle_uvs() else None, texture))
 
     def render(self, index):
         o3d = self.o3d

@@ -13,7 +13,7 @@ from viki.retarget.solver import PinocchioKinematics
 from viki.retarget.frames import base_transform
 from viki.runs import atomic_json, file_hash
 from viki.synthesis import encode_action_video
-from viki.synthesis.robot_layers import MeshLayerRenderer
+from viki.synthesis.meshes import load_visual_geometry
 from viki.synthesis.warp_mesh import CudaRigRenderer
 from rig_stack_common import CAMERAS, CONTROL, ROOT, SOURCE
 
@@ -52,10 +52,9 @@ def main():
     kin = PinocchioKinematics(robot, 'rh_palm', actuated_joint_names=names, reference_q=commands[0],
         collision_pairs=0, collision_min_distance_m=.001)
     placements = np.asarray([base@kin.joint_placements(row) for row in commands])
-    motion = SimpleNamespace(robot_visuals=kin.visual_geometries(), robot_joint_placements=placements)
-    # The existing loader only parses CAD/materials here. Its CPU render method
-    # is never called: all rays and shading use CudaRigRenderer below.
-    robot_meshes = MeshLayerRenderer(motion, cameras[0])
+    # Shared CAD/material parsing only: the CPU ray grids are not allocated here,
+    # all rays and shading use CudaRigRenderer below.
+    robot_geometry, robot_inputs = load_visual_geometry(kin.visual_geometries())
     assets = json.loads((SOURCE/'supplied_meshes/assets.json').read_text())
     with np.load(SOURCE/'supplied_meshes/tracks.npz') as a:
         object_poses = a['poses_world'][:len(commands)].copy()
@@ -71,11 +70,10 @@ def main():
         raise ValueError('this rig demonstration requires valid object poses throughout')
     visuals = [{'parent_joint': object_names.index(o['id']), 'mesh_path': o['mesh'],
         'placement': o.get('T_track_mesh', np.eye(4).tolist()), 'scale': [1, 1, 1]} for o in assets['objects']]
-    objects = SimpleNamespace(robot_visuals=visuals, robot_joint_placements=object_poses)
-    object_meshes = MeshLayerRenderer(objects, cameras[0], mesh_root=assets['mesh_root'], unlit=True)
+    object_geometry, object_inputs = load_visual_geometry(visuals, mesh_root=assets['mesh_root'])
     parent_offset = placements.shape[1]
-    geometry = [(*g, False) for g in robot_meshes.geometry]
-    geometry += [(g[0]+parent_offset, *g[1:], True) for g in object_meshes.geometry]
+    geometry = [(*g, False) for g in robot_geometry]
+    geometry += [(g[0]+parent_offset, *g[1:], True) for g in object_geometry]
     poses = np.concatenate((placements, object_poses), axis=1)
     backgrounds = [cv2.cvtColor(cv2.imread(str(root/c/'background.png')), cv2.COLOR_BGR2RGB) for c in CAMERAS]
     depths = []
@@ -84,7 +82,7 @@ def main():
             depths.append(a['depth_m'].copy())
     renderer = CudaRigRenderer(geometry, cameras, backgrounds, depths)
     atomic_json(root/'renderer.json', {**renderer.metadata,
-        'mesh_inputs': [{'path': str(p), 'sha256': file_hash(p)} for p in sorted(set(robot_meshes.mesh_inputs+object_meshes.mesh_inputs))]})
+        'mesh_inputs': [{'path': str(p), 'sha256': file_hash(p)} for p in sorted(set(robot_inputs+object_inputs))]})
     print(json.dumps(renderer.metadata), flush=True)
     atomic_json(root/'render_status.json', {'state': 'running', 'frames': len(commands), 'backend': renderer.metadata})
     folders = [root/c/'render_frames' for c in CAMERAS]

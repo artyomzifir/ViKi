@@ -6,7 +6,18 @@ drafts retain `synthesis_ready=false`. The fixed-camera experiment below exports
 RGB videos and preserves the action clock without asserting a successful grasp.
 
 Public API: `SceneJobStore`, `save_scene_recipe`, `list_scene_recipes`,
-`scene_plan_motion`.
+`scene_plan_motion`, `load_visual_geometry`.
+
+`load_visual_geometry(visuals, *, models_dir='models', mesh_root=None,
+material_overrides=())` is the single CAD/material/primitive parser shared by
+the CPU layer renderer and the CUDA batch: it returns `(geometry, mesh_inputs)`
+where each geometry entry is `(parent_joint, vertices, normals, triangles,
+colour, triangle_uvs, texture)`. It imports Open3D lazily, rejects a mesh path
+outside the resolved model root and a mesh file that does not exist, and does
+not allocate camera rays, so the Warp backend can consume it without the CPU
+renderer. `MeshLayerRenderer` adds its own Open3D import, ray grids and
+`RaycastingScene` on top; the extraction did not change geometry, dtypes, UVs,
+materials, normal transforms or ordering.
 
 ## Exact action-clock video encoding
 
