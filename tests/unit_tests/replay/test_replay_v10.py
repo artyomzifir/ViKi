@@ -166,6 +166,10 @@ def test_v10_negative_angles_and_variable_clock_are_accepted(tmp_path):
     urdf = _urdf(tmp_path / "assembly.urdf", limits=(-2.0, 2.0))
     hand = np.full((4, 24), -1.5, dtype=np.float32)
     plan = _plan(tmp_path, urdf=urdf, hand=hand, intervals=[33333, 50000, 12345])
+    # The default q ramp moves ~104 mrad in 12 ms (>3 rad/s); hold the arm
+    # still so this case isolates the accepted negative hand angles and the
+    # variable clock from the dedicated speed-rejection cases below.
+    plan["q"] = np.zeros_like(plan["q"])
     ep = _replay(tmp_path, pytest.MonkeyPatch(), plan)
     with load_archive(ep.replay_h5) as arc:
         assert str(arc["verdict"]) == "dry-run"
