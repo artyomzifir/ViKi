@@ -88,3 +88,28 @@ def test_reconcile_only_touches_own_lane(tmp_path):
     store.work(lane="cpu", once=True)
     assert store.get(cpu_running["id"])["state"] == "interrupted"
     assert store.get(gpu_running["id"])["state"] == "running"
+
+
+def test_cancel_refused_after_finalizing(tmp_path):
+    store = OfflineJobStore(tmp_path)
+    job = _job(store, "scene_prepare", lane="cpu", state="running")
+    store._change(job["id"], finalizing=True)
+    with pytest.raises(ValueError, match="completion in progress"):
+        store.cancel(job["id"])
+    value = store.get(job["id"])
+    assert value["state"] == "running"
+    assert value["cancel_requested"] is False
+
+
+def test_cancel_accepted_before_completion(tmp_path):
+    store = OfflineJobStore(tmp_path)
+    job = _job(store, "scene_prepare", lane="cpu", state="running")
+    assert store.cancel(job["id"])["cancel_requested"] is True
+
+
+def test_retry_drops_previous_run_identity(tmp_path):
+    store = OfflineJobStore(tmp_path)
+    job = _job(store, "scene_prepare", lane="cpu", state="error")
+    store._change(job["id"], run_id="20260101T000000-abcdef123456")
+    fresh = store.retry(job["id"])
+    assert "run_id" not in fresh

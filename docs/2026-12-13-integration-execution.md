@@ -1224,3 +1224,35 @@ the planned follow-up commits. `tests/unit_tests/reconstruction/test_jobs_lanes.
 (lane filter, separate locks, retry rules, pinned request identity, own-lane
 reconcile) is committed **unexecuted** and is not evidence. Root must run the
 process-level checks.
+
+## M6c — completion/cancel hook follow-up (unverified)
+
+Small follow-up to the lanes commit, still no new operation kinds.
+
+- `viki.runs` gains optional local `execution_hooks(on_run_created,
+  before_complete)` (a context-local `ExecutionHooks`, not serialized into any
+  request). `Run.__init__` calls `on_run_created` after the manifest is first
+  saved and merges its returned metadata (the worker writes `job_id` there, so
+  restart reconciliation works even for stages that never call `report`). The
+  worker stores the first created run ID on the job for the same reason.
+- `Run.complete` calls `before_complete` before touching outputs. The job
+  worker uses it as an atomic gate under `.state.lock`: if cancel was requested
+  first it raises `KeyboardInterrupt` (job becomes `cancelled`, the stage marks
+  its run `interrupted`, and no accepted output exists); otherwise it sets
+  `finalizing`.
+- `OfflineJobStore.cancel` refuses while `finalizing` with a clear
+  `ValueError("cannot cancel: completion in progress")` and leaves the job
+  state/cancel flag untouched — no false cancellation of an accepted run. A
+  cancel that lands before finalizing still wins. The trailing
+  `progress(stage="done")` no longer cancels a job that already entered
+  finalization.
+- Reconciliation now also reads the worker-stored `run_id`, verifies a manifest
+  `job_id` match when present, and only promotes a running job to `done` when
+  the manifest is `done` and every recorded output exists.
+- `retry` drops the previous attempt's `run_id`.
+
+Still out of scope here: RAM/thread admission between lanes and renderer
+encoding progress. The new focused assertions in
+`tests/unit_tests/reconstruction/test_jobs_lanes.py` (cancel after finalizing
+refused, cancel before completion accepted, retry drops run identity) are
+committed **unexecuted** and are not evidence.

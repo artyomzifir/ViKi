@@ -27,7 +27,12 @@ _GPU_KINDS = frozenset({"scene_train", "scene_eval", "mask_track",
                         "background_restore", "photographic_render"})
 _STAGE_OF_KIND = {"scene_prepare": "reconstruction", "scene_clean": "scene_clean",
                   "scene_train": "scene_train", "scene_objects": "scene_objects",
-                  "scene_eval": "scene_eval"}
+                  "scene_eval": "scene_eval", "extract": "extract", "prepare": "prepare",
+                  "segment": "segment", "object_relative": "object_relative",
+                  "hand_fit": "hand_fit", "label": "label", "cloud": "cloud",
+                  "retarget": "retarget", "default_retarget": "retarget",
+                  "articulated_retarget": "retarget", "replay": "replay",
+                  "trajectory_export": "export", "photographic_render": "scene_render"}
 _LANES: dict[str, str] | None = None
 
 
@@ -114,6 +119,10 @@ class OfflineJobStore:
             if value["state"] == "queued":
                 value.update(state="cancelled", finished_at=time.time())
             elif value["state"] == "running":
+                if value.get("finalizing"):
+                    # The accepted run is already registering outputs; a
+                    # "cancelled" label here would falsely deny its result.
+                    raise ValueError("cannot cancel: completion in progress")
                 value["cancel_requested"] = True
             atomic_json(self._path(job_id), value)
             return value
@@ -170,7 +179,7 @@ class OfflineJobStore:
                 raise ValueError(f"cannot retry a {original['state']} job")
             fresh = json.loads(json.dumps(original))
             for key in ("id", "state", "created_at", "started_at", "finished_at",
-                        "result", "error", "traceback", "progress",
+                        "result", "error", "traceback", "progress", "run_id",
                         "cancel_requested", "finalizing"):
                 fresh.pop(key, None)
             fresh.update(id=uuid4().hex, state="queued", created_at=time.time(),
@@ -202,13 +211,38 @@ class OfflineJobStore:
         def progress(**fields):
             with self._lock():
                 value = self.get(job_id)
-                if value["cancel_requested"]:
+                if value["cancel_requested"] and not value.get("finalizing"):
                     raise KeyboardInterrupt("offline job cancelled")
                 value["progress"] = {**value.get("progress", {}), **fields}
                 atomic_json(self._path(job_id), value)
 
+        from viki.runs import execution_hooks
+
+        def on_run_created(run):
+            # Store the identity even for stages that never call report().
+            with self._lock():
+                value = self.get(job_id)
+                value.setdefault("run_id", run.run_id)
+                atomic_json(self._path(job_id), value)
+            return {"job_id": job_id}
+
+        def before_complete(run):
+            # Atomic completion gate: cancel either wins here or is refused.
+            with self._lock():
+                value = self.get(job_id)
+                if value["state"] != "running":
+                    raise KeyboardInterrupt("offline job is no longer runnable")
+                if value["cancel_requested"] and not value.get("finalizing"):
+                    raise KeyboardInterrupt("offline job cancelled before completion")
+                # Some operations register more than one run; the first
+                # completion opens the gate, later ones pass through it.
+                value["finalizing"] = True
+                atomic_json(self._path(job_id), value)
+
         try:
-            result = self._dispatch(job, progress)
+            with execution_hooks(on_run_created=on_run_created,
+                                 before_complete=before_complete):
+                result = self._dispatch(job, progress)
             # Honour a cancellation arriving during the final artifact write.
             progress(stage="done")
             self._change(job_id, state="done", result=result, finished_at=time.time())
@@ -251,7 +285,7 @@ class OfflineJobStore:
 
     def _confirmed_run(self, job):
         """Return the finished manifest only when its stored identity is proven."""
-        run_id = (job.get("progress") or {}).get("run_id")
+        run_id = job.get("run_id") or (job.get("progress") or {}).get("run_id")
         stage = _STAGE_OF_KIND.get(job.get("kind"))
         if not run_id or not stage:
             return None
@@ -259,6 +293,8 @@ class OfflineJobStore:
         if not path.is_file():
             return None
         run = json.loads(path.read_text())
+        if run.get("job_id") not in (None, job.get("id")):
+            return None
         if run.get("state") != "done":
             return None
         outputs = run.get("outputs") or []
@@ -292,7 +328,7 @@ class OfflineJobStore:
                         self._change(job["id"], state="done", result={"run_id": run_id},
                                      finished_at=time.time())
                         continue
-                    run_id = job.get("progress",{}).get("run_id")
+                    run_id = job.get("run_id") or job.get("progress",{}).get("run_id")
                     stage = _STAGE_OF_KIND.get(job["kind"])
                     if run_id and stage:
                         path = manifest_path(Episode(Path(job["episode"])),stage,run_id)

@@ -7,6 +7,8 @@ and upstream manifests, rather than rewriting historical results as 'stale'.
 from __future__ import annotations
 
 from contextlib import contextmanager
+import contextvars
+from dataclasses import dataclass
 from contextvars import ContextVar
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timezone
@@ -274,6 +276,38 @@ def list_runs(ep: Episode) -> list[dict]:
     return result
 
 
+@dataclass(frozen=True)
+class ExecutionHooks:
+    """Optional owner hooks for a durable execution context.
+
+    ``on_run_created`` returns manifest metadata (for example the job ID) and
+    is called before the first work; ``before_complete`` may veto completion by
+    raising ``KeyboardInterrupt`` (a successful cancel) before any output is
+    accepted. Neither carries callbacks across a job boundary: they exist only
+    inside the local worker that owns the queue.
+    """
+
+    on_run_created: object = None
+    before_complete: object = None
+
+
+_HOOKS: contextvars.ContextVar = contextvars.ContextVar("viki_execution_hooks", default=None)
+
+
+@contextmanager
+def execution_hooks(on_run_created=None, before_complete=None):
+    """Install local worker hooks for runs created inside this block."""
+    token = _HOOKS.set(ExecutionHooks(on_run_created, before_complete))
+    try:
+        yield
+    finally:
+        _HOOKS.reset(token)
+
+
+def _hooks():
+    return _HOOKS.get()
+
+
 class Run:
     def __init__(self, ep: Episode, stage: str, *, config: Any,
                  inputs=(), dependencies=()):
@@ -294,6 +328,12 @@ class Run:
                 self.value["dependencies"].append({"stage": parent, "run_id": ref["run_id"],
                                                    "sha256": file_hash(path) if path.is_file() else None})
         self.save()
+        hooks = _hooks()
+        if hooks is not None and hooks.on_run_created is not None:
+            metadata = hooks.on_run_created(self)
+            if metadata:
+                self.value.update(json_value(metadata))
+                self.save()
 
     @staticmethod
     def now():
@@ -322,6 +362,10 @@ class Run:
             self.save()
 
     def complete(self, outputs, *, metrics=None):
+        hooks = _hooks()
+        if hooks is not None and hooks.before_complete is not None:
+            # Last chance to reject a cancellation before any output is stored.
+            hooks.before_complete(self)
         changed = [entry["path"] for entry in self.value["inputs"]
                    if artifact(self.ep, entry) != entry]
         if changed:
