@@ -180,7 +180,7 @@ class OfflineJobStore:
             fresh = json.loads(json.dumps(original))
             for key in ("id", "state", "created_at", "started_at", "finished_at",
                         "result", "error", "traceback", "progress", "run_id",
-                        "cancel_requested", "finalizing"):
+                        "runs", "cancel_requested", "finalizing"):
                 fresh.pop(key, None)
             fresh.update(id=uuid4().hex, state="queued", created_at=time.time(),
                          progress={}, cancel_requested=False, attempt_from=job_id)
@@ -218,26 +218,35 @@ class OfflineJobStore:
 
         from viki.runs import execution_hooks
 
+        expected_stage = _STAGE_OF_KIND.get(job["kind"])
+
         def on_run_created(run):
-            # Store the identity even for stages that never call report().
+            # Store stage/run references even for stages that never call
+            # report(); only the job's expected primary stage owns run_id.
+            metadata = {"job_id": job_id}
             with self._lock():
                 value = self.get(job_id)
-                value.setdefault("run_id", run.run_id)
+                value.setdefault("runs", {})[run.stage] = run.run_id
+                if "run_id" not in value and (expected_stage is None
+                                              or run.stage == expected_stage):
+                    value["run_id"] = run.run_id
                 atomic_json(self._path(job_id), value)
-            return {"job_id": job_id}
+            return metadata
 
         def before_complete(run):
-            # Atomic completion gate: cancel either wins here or is refused.
+            # Atomic gate just before an accepted run is marked done. Only the
+            # expected primary stage opens finalizing; intermediate runs may
+            # still be cancelled while remaining work continues.
+            primary = expected_stage is None or run.stage == expected_stage
             with self._lock():
                 value = self.get(job_id)
                 if value["state"] != "running":
                     raise KeyboardInterrupt("offline job is no longer runnable")
                 if value["cancel_requested"] and not value.get("finalizing"):
                     raise KeyboardInterrupt("offline job cancelled before completion")
-                # Some operations register more than one run; the first
-                # completion opens the gate, later ones pass through it.
-                value["finalizing"] = True
-                atomic_json(self._path(job_id), value)
+                if primary:
+                    value["finalizing"] = True
+                    atomic_json(self._path(job_id), value)
 
         try:
             with execution_hooks(on_run_created=on_run_created,
@@ -283,24 +292,64 @@ class OfflineJobStore:
             return build_scene_objects(ep,job["source_run_id"],ObjectAssetConfig(**config),report=progress)
         raise ValueError(f"unsupported offline operation: {job['kind']}")
 
+    def _retarget_plan_matches(self, ep, job, run_id):
+        """Expected named output plan must resolve to this exact retarget run."""
+        plan = (job.get("request") or {}).get("plan") or {}
+        name = plan.get("requested")
+        if not name:
+            return True
+        try:
+            from viki.retarget import plan_episode
+            selected = plan_episode(ep, name, require_current=True)
+        except Exception:
+            return False
+        directory = getattr(selected, "plan_run_dir", None)
+        return directory is not None and Path(directory).name == run_id
+
     def _confirmed_run(self, job):
-        """Return the finished manifest only when its stored identity is proven."""
-        run_id = job.get("run_id") or (job.get("progress") or {}).get("run_id")
+        """Return ``(manifest, run_id)`` only for a verified, job-bound result."""
         stage = _STAGE_OF_KIND.get(job.get("kind"))
-        if not run_id or not stage:
+        if not stage:
             return None
-        path = manifest_path(Episode(Path(job["episode"])), stage, run_id)
-        if not path.is_file():
-            return None
-        run = json.loads(path.read_text())
-        if run.get("job_id") not in (None, job.get("id")):
-            return None
-        if run.get("state") != "done":
-            return None
-        outputs = run.get("outputs") or []
-        if not outputs or any(not Path(entry.get("path", "")).is_file() for entry in outputs):
-            return None
-        return run, run_id
+        ep = Episode(Path(job["episode"]))
+        job_id = job.get("id")
+        stored = job.get("run_id") or (job.get("progress") or {}).get("run_id")
+        candidates = [stored] if stored else []
+        if not candidates:
+            # Crash before the run ID reached the job file: find the manifest
+            # that carries this job's identity. No other run is considered.
+            root = manifest_path(ep, stage, "x").parent.parent
+            for path in sorted(root.glob("*/manifest.json")):
+                try:
+                    value = json.loads(path.read_text())
+                except (OSError, ValueError):
+                    continue
+                if value.get("job_id") == job_id and value.get("stage") == stage:
+                    candidates.append(value.get("run_id"))
+        for run_id in candidates:
+            if not isinstance(run_id, str) or not run_id:
+                continue
+            path = manifest_path(ep, stage, run_id)
+            if not path.is_file():
+                continue
+            run = json.loads(path.read_text())
+            if run.get("stage") != stage or run.get("run_id") != run_id:
+                continue
+            if run.get("job_id") is not None:
+                # Canonical jobs are strictly bound to their manifest identity.
+                if run["job_id"] != job_id:
+                    continue
+            else:
+                # Legacy manifest without a binding: accept only a legacy job
+                # whose proven progress identity names this exact run.
+                if job.get("schema") != "viki_scene_job_v1" or stored != run_id:
+                    continue
+            if stage == "retarget" and not self._retarget_plan_matches(ep, job, run_id):
+                continue
+            if freshness(ep, stage, run_id)["state"] != "current":
+                continue
+            return run, run_id
+        return None
 
     def work(self, *, lane=None, once=False, stop=None):
         """Run one worker for a lane; lane=None keeps the legacy all-lane mode.

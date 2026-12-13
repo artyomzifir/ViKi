@@ -1256,3 +1256,30 @@ encoding progress. The new focused assertions in
 `tests/unit_tests/reconstruction/test_jobs_lanes.py` (cancel after finalizing
 refused, cancel before completion accepted, retry drops run identity) are
 committed **unexecuted** and are not evidence.
+
+## M6c — verified reconcile and scoped completion gate (root-review fix, unverified)
+
+- `_confirmed_run` no longer stats `entry["path"]` relative to the CWD. It
+  accepts a finished job only when `freshness(ep, stage, run_id) == "current"`
+  (manifest fingerprint, source archive, inputs *and outputs* re-hashed).
+  Canonical jobs require the manifest `job_id` to equal the job ID; a legacy
+  manifest without `job_id` is accepted only for a `viki_scene_job_v1` job
+  whose proven `progress.run_id` names that exact run. Retarget promotion also
+  requires the expected named output plan to resolve to that run. Otherwise the
+  job stays `interrupted`; checkpoints are never deleted.
+- If the crash happened before the run ID reached the job file, recovery scans
+  only the job's expected stage directory for a manifest carrying this job's
+  ID.
+- `Run.__init__` merges hook metadata (`job_id`) into `Run.value` **before** the
+  first manifest save, so an abrupt kill cannot leave an unassociated running
+  manifest. `on_run_created` records stage→run references and only the job's
+  expected primary stage claims the job's `run_id`.
+- `before_complete` moved after input/upstream/output verification, immediately
+  before `state="done"`. Only the expected primary stage sets `finalizing`
+  (cancel is then clearly refused); intermediate runs still reject a pending
+  cancel but do not block a later cancellation of remaining work. A successful
+  cancel still raises before any `done` state, so no accepted run survives it.
+- `retry` also drops the per-stage `runs` references of the failed attempt.
+
+No job/request schema or algorithm change. `tests/unit_tests/...` unchanged, not
+run; root process kill/restart/cancel checks remain the evidence.

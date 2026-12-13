@@ -327,13 +327,14 @@ class Run:
                 path = manifest_path(ep, parent, ref["run_id"])
                 self.value["dependencies"].append({"stage": parent, "run_id": ref["run_id"],
                                                    "sha256": file_hash(path) if path.is_file() else None})
-        self.save()
+        # Owner metadata is merged before the manifest is first written, so a
+        # crash can never leave an unassociated running manifest behind.
         hooks = _hooks()
         if hooks is not None and hooks.on_run_created is not None:
             metadata = hooks.on_run_created(self)
             if metadata:
                 self.value.update(json_value(metadata))
-                self.save()
+        self.save()
 
     @staticmethod
     def now():
@@ -362,10 +363,6 @@ class Run:
             self.save()
 
     def complete(self, outputs, *, metrics=None):
-        hooks = _hooks()
-        if hooks is not None and hooks.before_complete is not None:
-            # Last chance to reject a cancellation before any output is stored.
-            hooks.before_complete(self)
         changed = [entry["path"] for entry in self.value["inputs"]
                    if artifact(self.ep, entry) != entry]
         if changed:
@@ -376,6 +373,11 @@ class Run:
         self.value["outputs"] = [artifact(self.ep, path) for path in outputs]
         if not self.value["outputs"] or any(e["kind"] == "missing" for e in self.value["outputs"]):
             raise RuntimeError(f"{self.stage} did not produce its declared outputs")
+        hooks = _hooks()
+        if hooks is not None and hooks.before_complete is not None:
+            # Gate completion only after inputs, upstream runs and outputs have
+            # been verified; a cancel that arrives before this point wins.
+            hooks.before_complete(self)
         self.value.update(state="done", finished_at=self.now())
         if metrics is not None:
             self.value["metrics"] = json_value(metrics)
