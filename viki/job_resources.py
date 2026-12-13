@@ -1,11 +1,11 @@
 """Neutral two-lane resource admission for offline workers.
 
 Each lane may hold one reservation at a time (one worker process per lane is
-proven by its OS worker lock). A reservation promises conservative per-kind
-hints; admission sums both lanes' promises and subtracts them from the memory
-the host/container actually has left, keeping a fixed headroom. An oversized or
-blocked job is left queued with a clear waiting reason; it is never started
-blindly.
+proven by its OS worker lock). A reservation promises a conservative per-job
+footprint; admission sums both lanes' promises and checks them against the
+host's available memory (keeping a fixed headroom) and, separately, against the
+container's total memory limit. An oversized or blocked job is left queued with
+a clear waiting reason; it is never started blindly.
 
 Stale reservations are not guessed away with timeouts. The current lane drops
 any foreign worker ID because it holds that lane's OS lock; the other lane is
@@ -16,7 +16,6 @@ from __future__ import annotations
 from contextlib import contextmanager
 import fcntl
 import json
-import os
 from pathlib import Path
 import time
 
@@ -46,6 +45,11 @@ THREADS: dict[str, int] = {
 }
 DEFAULT_RAM_MB = 4096
 DEFAULT_THREADS = 4
+_BACKGROUND_RESTORE_RAM_MB = {"lama": 3072, "migan": 3072, "flux_klein": 16384}
+_SCENE_BASE_MB = 2048
+_SCENE_OBS_MB = 8
+_MASK_BASE_MB = 3072
+_MASK_FRAME_MB = 16
 
 _LOCK = ".resource.lock"
 _STATE = ".resource-reservations.json"
@@ -53,8 +57,97 @@ _LANE_LOCKS = {"cpu": ".cpu-worker.lock", "gpu": ".worker.lock"}
 _MIB = 1024 * 1024
 
 
-def job_hint(kind: str) -> tuple[int, int]:
-    return RAM_MB.get(kind, DEFAULT_RAM_MB), THREADS.get(kind, DEFAULT_THREADS)
+def _config_int(name: str, default: int) -> int:
+    from viki import config
+    value = getattr(config, name, default)
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return default
+
+
+def _overrides() -> dict[str, int]:
+    from viki import config
+    raw = getattr(config, "OFFLINE_JOB_RAM_OVERRIDES_MB", {}) or {}
+    if not isinstance(raw, dict):
+        raise ValueError("OFFLINE_JOB_RAM_OVERRIDES_MB must be a mapping")
+    result = {}
+    for key, value in raw.items():
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError("OFFLINE_JOB_RAM_OVERRIDES_MB keys must be kinds")
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise ValueError(f"OFFLINE_JOB_RAM_OVERRIDES_MB[{key!r}] must be a positive integer")
+        result[key.strip()] = value
+    return result
+
+
+def _pinned_json(job, basename: str):
+    inputs = ((job or {}).get("request") or {}).get("inputs") or []
+    for entry in inputs:
+        path = entry.get("path")
+        if isinstance(path, str) and Path(path).name == basename:
+            try:
+                return json.loads(Path(path).read_text())
+            except (OSError, ValueError):
+                return None
+    return None
+
+
+def _timestamps_frames(job) -> int | None:
+    inputs = ((job or {}).get("request") or {}).get("inputs") or []
+    for entry in inputs:
+        if entry.get("name") != "source:timestamps":
+            continue
+        try:
+            data = json.loads(Path(entry["path"]).read_text())
+        except (KeyError, OSError, ValueError):
+            return None
+        if isinstance(data, list):
+            return len(data)
+        if isinstance(data, dict):
+            for key in ("timestamps", "frames", "times"):
+                if isinstance(data.get(key), list):
+                    return len(data[key])
+            return len(data)
+    return None
+
+
+def _request_footprint_mb(kind: str, job) -> int | None:
+    """Conservative footprint from the pinned request; None means fallback."""
+    request = (job or {}).get("request") or {}
+    config = request.get("config") or (job or {}).get("config") or {}
+    if kind == "background_restore":
+        return _BACKGROUND_RESTORE_RAM_MB.get(config.get("backend"))
+    if kind == "mask_track":
+        frames = _timestamps_frames(job)
+        if frames is None:
+            return None
+        return _MASK_BASE_MB + _MASK_FRAME_MB * max(0, frames - 4)
+    if kind in {"scene_train", "scene_eval"}:
+        scene = _pinned_json(job, "scene.json")
+        if not isinstance(scene, dict):
+            return None
+        observations = scene.get("observations")
+        if isinstance(observations, list):
+            count = len(observations)
+        else:
+            metrics = scene.get("metrics") or {}
+            count = metrics.get("observations")
+        if not isinstance(count, int) or count < 0:
+            return None
+        return _SCENE_BASE_MB + _SCENE_OBS_MB * count
+    return None
+
+
+def job_hint(kind: str, job=None) -> tuple[int, int]:
+    """``(ram_mb, threads)``; ``job`` adds request-scaled footprint and overrides."""
+    override = _overrides().get(kind)
+    if override is not None:
+        return override, THREADS.get(kind, DEFAULT_THREADS)
+    ram = _request_footprint_mb(kind, job) if job is not None else None
+    if ram is None:
+        ram = RAM_MB.get(kind, DEFAULT_RAM_MB)
+    return ram, THREADS.get(kind, DEFAULT_THREADS)
 
 
 def _proc_mem_available_mb() -> int | None:
@@ -67,48 +160,33 @@ def _proc_mem_available_mb() -> int | None:
     return None
 
 
-def _cgroup_available_mb() -> int | None:
-    candidates = (
-        (Path("/sys/fs/cgroup/memory.max"), Path("/sys/fs/cgroup/memory.current")),
-        (Path("/sys/fs/cgroup/memory/memory.limit_in_bytes"),
-         Path("/sys/fs/cgroup/memory/memory.usage_in_bytes")),
-    )
-    for limit_path, used_path in candidates:
+def _cgroup_limit_mb() -> int | None:
+    """Total (not remaining) container memory limit, when one is set."""
+    for path in (Path("/sys/fs/cgroup/memory.max"),
+                 Path("/sys/fs/cgroup/memory/memory.limit_in_bytes")):
         try:
-            limit_text = limit_path.read_text().strip()
-            if limit_text == "max":
+            text = path.read_text().strip()
+            if text == "max":
                 continue
-            limit = int(limit_text)
-            used = int(used_path.read_text().strip())
+            limit = int(text)
         except (OSError, ValueError):
             continue
-        if limit <= 0 or limit > 1 << 50:  # unlimited / nonsense
+        if limit <= 0 or limit > 1 << 50:
             continue
-        return max(0, (limit - used) // _MIB)
+        return limit // _MIB
     return None
 
 
 def memory_available_mb() -> int | None:
-    """The smaller of host MemAvailable and the cgroup's remaining limit."""
-    values = [value for value in (_proc_mem_available_mb(), _cgroup_available_mb())
-              if value is not None]
-    return min(values) if values else None
-
-
-def _config_int(name: str, default: int) -> int:
-    from viki import config
-    value = getattr(config, name, default)
-    try:
-        return max(0, int(value))
-    except (TypeError, ValueError):
-        return default
+    """Host MemAvailable in MiB (the headroom is applied by admission)."""
+    return _proc_mem_available_mb()
 
 
 class ResourceAdmission:
     """Atomic reservations for the CPU and GPU lanes of one queue directory."""
 
     def __init__(self, directory, *, headroom_mb=None, cpu_threads=None,
-                 gpu_threads=None):
+                 gpu_threads=None, total_threads=None):
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
         self.headroom_mb = (headroom_mb if headroom_mb is not None else
@@ -117,6 +195,8 @@ class ResourceAdmission:
                             _config_int("OFFLINE_BUDGET_CPU_THREADS", 12))
         self.gpu_threads = (gpu_threads if gpu_threads is not None else
                             _config_int("OFFLINE_BUDGET_GPU_THREADS", 8))
+        self.total_threads = (total_threads if total_threads is not None else
+                              _config_int("OFFLINE_BUDGET_TOTAL_THREADS", 12))
 
     @contextmanager
     def _lock(self):
@@ -160,12 +240,11 @@ class ResourceAdmission:
             if not isinstance(owners, dict):
                 reservations.pop(other, None)
                 continue
-            alive = self._lane_alive(other, hold_own=lane)
             if other == lane:
                 # One worker per lane: every other worker ID is a crash left.
                 reservations[other] = {k: v for k, v in owners.items()
                                        if k == self._worker_id}
-            elif not alive:
+            elif not self._lane_alive(other, hold_own=lane):
                 reservations.pop(other, None)
         return reservations
 
@@ -178,41 +257,54 @@ class ResourceAdmission:
                       for entry in owners.values())
         return ram, threads
 
+    def _lane_threads(self, reservations: dict, lane: str) -> int:
+        return sum(int(entry.get("threads", 0))
+                   for entry in (reservations.get(lane) or {}).values())
+
     def snapshot(self) -> dict:
         with self._lock():
             reservations = self._load()
             ram, threads = self._promised(reservations)
-        available = memory_available_mb()
-        return {"memory_available_mb": available, "headroom_mb": self.headroom_mb,
-                "promised_ram_mb": ram, "promised_threads": threads,
-                "cpu_threads": self.cpu_threads, "gpu_threads": self.gpu_threads,
+        host = memory_available_mb()
+        cgroup = _cgroup_limit_mb()
+        return {"host_available_mb": host, "host_headroom_mb": self.headroom_mb,
+                "cgroup_limit_mb": cgroup, "promised_ram_mb": ram,
+                "promised_threads": threads, "cpu_threads": self.cpu_threads,
+                "gpu_threads": self.gpu_threads, "total_threads": self.total_threads,
                 "reservations": reservations}
 
-    def claim(self, lane: str, worker_id: str, kind: str) -> tuple[bool, str | None]:
-        """Reserve hints for one job or return a clear waiting reason."""
+    def claim(self, lane: str, worker_id: str, job_or_kind) -> tuple[bool, str | None]:
+        """Reserve a job footprint or return a clear waiting reason."""
         if lane not in _LANE_LOCKS:
             raise ValueError(f"unknown lane {lane!r}")
-        ram_mb, threads = job_hint(kind)
+        job = job_or_kind if isinstance(job_or_kind, dict) else None
+        kind = (job or {}).get("kind") if job else str(job_or_kind)
+        ram_mb, threads = job_hint(kind, job)
         self._worker_id = worker_id
         with self._lock():
             reservations = self._reconcile(self._load(), lane)
             promised_ram, promised_threads = self._promised(reservations)
-            thread_cap = self.gpu_threads if lane == "gpu" else self.cpu_threads
-            available = memory_available_mb()
-            if available is None:
-                reason = "memory availability is unknown; not starting blind"
-            elif ram_mb > max(0, available - self.headroom_mb) \
-                    and not reservations:
-                reason = (f"job needs {ram_mb} MB, more than the "
-                          f"{max(0, available - self.headroom_mb)} MB available "
-                          f"after {self.headroom_mb} MB headroom")
-            elif ram_mb > max(0, available - self.headroom_mb - promised_ram):
-                reason = (f"job needs {ram_mb} MB but only "
-                          f"{max(0, available - self.headroom_mb - promised_ram)} MB "
-                          f"are unclaimed; wait for the other lane")
-            elif promised_threads + threads > thread_cap:
+            lane_threads = self._lane_threads(reservations, lane)
+            lane_cap = self.gpu_threads if lane == "gpu" else self.cpu_threads
+            host = memory_available_mb()
+            cgroup = _cgroup_limit_mb()
+            host_free = None if host is None else host - self.headroom_mb - promised_ram
+            total_expected = promised_ram + ram_mb
+            if host is None:
+                reason = "host memory availability is unknown; not starting blind"
+            elif ram_mb > host_free:
+                reason = (f"job needs {ram_mb} MB but only {max(0, host_free)} MB "
+                          f"are unclaimed on the host after "
+                          f"{self.headroom_mb} MB headroom")
+            elif cgroup is not None and total_expected > cgroup:
+                reason = (f"job needs {total_expected} MB total, more than the "
+                          f"{cgroup} MB container limit")
+            elif lane_threads + threads > lane_cap:
                 reason = (f"job needs {threads} threads but the {lane} lane "
-                          f"already promises {promised_threads} of {thread_cap}")
+                          f"already promises {lane_threads} of {lane_cap}")
+            elif promised_threads + threads > self.total_threads:
+                reason = (f"job needs {threads} threads but both lanes already "
+                          f"promise {promised_threads} of {self.total_threads}")
             else:
                 reason = None
             if reason is not None:

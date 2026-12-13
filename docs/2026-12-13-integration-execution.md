@@ -1315,3 +1315,33 @@ Tests in `tests/unit_tests/reconstruction/test_job_resources.py` (hints, lane
 separation, oversize reason, thread cap, crashed-worker reconcile) are
 committed **unexecuted** and are not evidence. Root must run the real two-lane
 contention/release/crash checks under a low budget.
+
+## M6c3 — resource accounting fix (root-review, unverified)
+
+- Host and container checks are now separate. Admission reserves against
+  `MemAvailable - OFFLINE_BUDGET_HEADROOM_MB - promised_ram` (host headroom is
+  never subtracted from the container budget), while the **total** expected
+  working set (`promised_ram + job hint`) is compared with the cgroup **total**
+  limit, not its remaining bytes. Both diagnostics (`host_available_mb`,
+  `cgroup_limit_mb`, promised RAM, headroom) appear in the snapshot/health and
+  in waiting reasons. A 16 GiB SAM/restore job is no longer permanently blocked
+  by a 20 GB container's remaining memory after Torch base RSS.
+- Request-scaled hints: `background_restore` uses the backend
+  (`lama`/`migan` 3 GiB, `flux_klein` 16 GiB); `mask_track` scales from the
+  pinned `source:timestamps` frame count (4 frames → 3 GiB, ~831 → 16 GiB,
+  16 MiB/frame, pure JSON, no SDK); `scene_train`/`scene_eval` estimate from the
+  pinned `scene.json` observation count (2 GiB base + 8 MiB/observation), so
+  ordinary sampled stages no longer always reserve 20 GiB. Unknown shapes keep
+  the conservative table fallback and a clear waiting reason.
+  `job_hint(kind)` remains the compatibility fallback; `job_hint(kind, job)`
+  uses the request.
+- Optional `OFFLINE_JOB_RAM_OVERRIDES_MB` (default `{}`) takes precedence;
+  keys must be kinds and values positive integers.
+- Threads are checked per lane against that lane's cap, and the combined
+  promise against the explicit `OFFLINE_BUDGET_TOTAL_THREADS` (new default 12).
+  A 4-thread CPU job plus an 8-thread GPU job now fits the global budget.
+
+New tracked defaults: `OFFLINE_BUDGET_TOTAL_THREADS=12`,
+`OFFLINE_JOB_RAM_OVERRIDES_MB={}`; matching config annotations. The user file
+is untouched. Focused tests updated/added (container total limit, backend and
+frame scaling) are committed **unexecuted** and are not evidence.

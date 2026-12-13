@@ -229,7 +229,7 @@ class OfflineJobStore:
                 except RuntimeError as exc:
                     self._waiting(job["id"], f"GPU lease busy: {exc}", admission)
                     return False
-            admitted, reason = admission.claim(lane, worker_id, job["kind"])
+            admitted, reason = admission.claim(lane, worker_id, job)
             if not admitted:
                 self._waiting(job["id"], reason, admission)
                 return False

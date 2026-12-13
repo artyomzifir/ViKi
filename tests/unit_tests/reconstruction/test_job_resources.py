@@ -35,7 +35,7 @@ def test_oversize_job_gets_clear_reason(tmp_path, monkeypatch):
     admission = _admission(tmp_path, monkeypatch, available=8192, headroom=4096)
     ok, reason = admission.claim("gpu", "g1", "scene_train")
     assert not ok
-    assert "more than the" in reason
+    assert "needs 20480 MB" in reason
     saved = json.loads((tmp_path / "queue" / ".resource-reservations.json")
                        .read_text()) if (tmp_path / "queue" / ".resource-reservations.json").is_file() else {}
     assert saved == {}
@@ -56,3 +56,30 @@ def test_crashed_worker_reservation_is_dropped_on_next_claim(tmp_path, monkeypat
     snapshot = admission.snapshot()
     assert list(snapshot["reservations"]["cpu"]) == ["replacement"]
     admission.release("cpu", "replacement")
+
+
+def test_container_total_limit_is_checked_separately(tmp_path, monkeypatch):
+    monkeypatch.setattr(job_resources, "memory_available_mb", lambda: 20000)
+    monkeypatch.setattr(job_resources, "_cgroup_limit_mb", lambda: 8192)
+    admission = ResourceAdmission(tmp_path / "queue", headroom_mb=4096,
+                                  cpu_threads=16, gpu_threads=16,
+                                  total_threads=24)
+    job = {"kind": "background_restore",
+           "request": {"config": {"backend": "flux_klein"}}}
+    ok, reason = admission.claim("gpu", "g", job)
+    assert not ok and "container limit" in reason
+
+
+def test_backend_and_frame_scaled_footprints(tmp_path):
+    timestamps = tmp_path / "timestamps.json"
+    timestamps.write_text(json.dumps([{"t": 0}, {"t": 1}, {"t": 2}, {"t": 3}]))
+    short = {"kind": "mask_track",
+             "request": {"inputs": [{"name": "source:timestamps",
+                                     "path": str(timestamps)}]}}
+    assert job_hint("mask_track", short)[0] == 3072
+    lama = {"kind": "background_restore",
+            "request": {"config": {"backend": "lama"}}}
+    flux = {"kind": "background_restore",
+            "request": {"config": {"backend": "flux_klein"}}}
+    assert job_hint("background_restore", lama)[0] == 3072
+    assert job_hint("background_restore", flux)[0] == 16384
