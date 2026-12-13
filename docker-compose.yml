@@ -1,21 +1,48 @@
-# Single compose file. Normal image (Dockerfile test target) plus CUDA images.
+# Single compose file and one docker/Dockerfile for every ViKi image.
 #
-#   scene-worker  docker compose up                   -> durable RGB-D/3DGS jobs
+#   web       docker compose up                       -> FastAPI on :8000 (target runtime)
+#   scene-worker  docker compose up                   -> durable RGB-D/3DGS jobs (target gpu-runtime)
 #
-#   web       docker compose up                       -> FastAPI on :8000
-#   test      docker compose run --rm test [args]      -> pytest tests/ (args append)
-#   cli       docker compose run --rm cli <verb> ...   -> `viki <verb> ...`
+#   test      docker compose run --rm test [args]      -> pytest tests/ (args append), target test
+#   cli       docker compose run --rm cli <verb> ...   -> `viki <verb> ...`, target runtime
 #   terminal  docker compose run --rm terminal         -> bash, for manual poking
-#   sam2      docker compose run --rm sam2 <args>       -> optional SAM 2.1 image
+#   scene-gpu docker compose run --rm scene-gpu <verb> -> direct GPU CLI, same lease
+#   sam2      docker compose run --rm sam2 <verb>      -> compatible GPU CLI entry point
+#   test-gpu  docker compose run --rm test-gpu [args]  -> CUDA/backend checks, target gpu-test
 #
-# web and scene-worker start on up. Other services use the tools profile.
+# Experimental services are isolated behind `--profile experimental` and are not
+# part of the supported pipeline (see experiments/README.md):
+#
+#   docker compose --profile experimental run --rm sim experiments/<script>.py
+#   docker compose --profile experimental run --rm test-experiments
+#
+# Every target is a stage of docker/Dockerfile; no image is built FROM another
+# tag. web and scene-worker start on `up`; all other services use profiles.
 
-x-common: &common
-  build:
-    context: .
-    dockerfile: docker/Dockerfile
-    target: test
-  image: viki
+# ── host access, limits, mounts shared by the app containers ───────────────────
+x-app-volumes: &app-volumes
+  - /dev/bus/usb:/dev/bus/usb  # dynamic — new/re-enumerated nodes show through
+  # librealsense drives the D435i through **V4L2**, not libusb, so it needs the
+  # /dev/videoN nodes as well.  They live directly in /dev and renumber on every
+  # replug, so there is nothing narrower to bind.  Dropping this in 85be66f is
+  # why ViKi stopped seeing the RealSense entirely on 2026-09-03; the Kinects
+  # kept working because libk4a does use libusb.  Access is still gated by
+  # device_cgroup_rules above — majors outside usb/dri/v4l stay denied, which
+  # is the part `privileged: true` used to give away.
+  - /dev:/dev                  # V4L2 nodes for librealsense (see note above)
+  - /run/udev:/run/udev:ro
+  - /tmp/.X11-unix:/tmp/.X11-unix
+  - ./docker/entrypoint.sh:/app/docker/entrypoint.sh:ro
+  - ./viki:/app/viki
+  - ./.git:/app/.git:ro         # commit + code dirty state in run provenance
+  - ./tests:/app/tests
+  - ./data:/app/data
+  - ./scripts:/app/scripts
+  - ./tools:/app/tools:ro
+  - ./experiments:/app/experiments
+  - ./models:/app/models
+
+x-host: &host
   network_mode: host
   user: "${VIKI_UID:-1000}:${VIKI_GID:-1000}"
   group_add:
@@ -24,11 +51,10 @@ x-common: &common
     - "${VIKI_RENDER_GID:-992}"
   gpus: all                      # host NVIDIA GPU for model inference (nvidia-container-toolkit)
   # ── resource ceilings ──────────────────────────────────────────────────────
-  # The box is 16 core / 15 GiB / 4 GiB swap. Without caps a runaway (an
-  # unpinned BLAS solve, a leak) takes the bare host down and systemd-oomd kills
-  # a random cgroup — often dockerd or the desktop session, and USB drops from
-  # IRQ starvation. Cap the container so it OOM-kills *itself* and the host keeps
-  # headroom for Xorg / USB / ssh.
+  # Without caps a runaway (an unpinned BLAS solve, a leak) takes the bare host
+  # down and systemd-oomd kills a random cgroup — often dockerd or the desktop
+  # session, and USB drops from IRQ starvation. Cap the container so it
+  # OOM-kills *itself* and the host keeps headroom for Xorg / USB / ssh.
   mem_limit: 11g
   memswap_limit: 11g             # == mem_limit ⇒ no swap thrashing
   cpus: "12"
@@ -44,92 +70,93 @@ x-common: &common
     - "c 189:* rwm"              # usb (usbfs / usb-serial)
     - "c 226:* rwm"              # dri (render + card nodes)
     - "c 81:* rwm"               # v4l, in case a backend opens a video node
-  volumes:
-    - /dev/bus/usb:/dev/bus/usb  # dynamic — new/re-enumerated nodes show through
-    # librealsense drives the D435i through **V4L2**, not libusb, so it needs the
-    # /dev/videoN nodes as well.  They live directly in /dev and renumber on every
-    # replug, so there is nothing narrower to bind.  Dropping this in 85be66f is
-    # why ViKi stopped seeing the RealSense entirely on 2026-09-03; the Kinects
-    # kept working because libk4a does use libusb.  Access is still gated by
-    # device_cgroup_rules above — majors outside usb/dri/v4l stay denied, which
-    # is the part `privileged: true` used to give away.
-    - /dev:/dev                  # V4L2 nodes for librealsense (see note above)
-    - /run/udev:/run/udev:ro
-    - /tmp/.X11-unix:/tmp/.X11-unix
-    - ./docker/entrypoint.sh:/app/docker/entrypoint.sh:ro
-    - ./viki:/app/viki
-    - ./.git:/app/.git:ro         # commit + code dirty state in run provenance
-    - ./tests:/app/tests
-    - ./data:/app/data
-    - ./scripts:/app/scripts
-    - ./tools:/app/tools:ro
-    - ./experiments:/app/experiments
-    - ./models:/app/models
-  environment:
-    - PYTHONUNBUFFERED=1
-    - PYTHONPATH=/app
-    - HOME=/app/data/.home
-    - GIT_PYTHON_REFRESH=quiet
-    - DISPLAY=${DISPLAY}
-    # Cap BLAS/OpenMP so no single numpy/scipy stage (hand_fit lsmr, retarget IK)
-    # pegs every core — read at library load, so this is the reliable lever.
-    # hand_fit's window pool pins to 1/worker on top of this (threadpoolctl).
-    - OMP_NUM_THREADS=6
-    - OPENBLAS_NUM_THREADS=6
-    - MKL_NUM_THREADS=6
-    - NUMEXPR_NUM_THREADS=6
-    # LIBGL_ALWAYS_SOFTWARE governs GL *rendering* (k4a depth engine, viewer),
-    # NOT CUDA compute — leave it; RTMPose's CUDA EP is unaffected.
-    - LIBGL_ALWAYS_SOFTWARE=1
-    - GALLIUM_DRIVER=llvmpipe
-    - NVIDIA_VISIBLE_DEVICES=all
-    # libk4a's proprietary depth engine creates an OpenGL 4.4 context even
-    # though ViKi itself renders the viewer in the browser.  Without the
-    # graphics/display capabilities the NVIDIA runtime exposes nvidia-smi and
-    # CUDA, but omits libGLX_nvidia; depth startup then fails with error 204.
-    - NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics,display
   devices:
     - /dev/dri:/dev/dri
+  volumes: *app-volumes
+x-app-env: &app-env
+  - PYTHONUNBUFFERED=1
+  - PYTHONPATH=/app
+  - HOME=/app/data/.home
+  - GIT_PYTHON_REFRESH=quiet
+  - DISPLAY=${DISPLAY}
+  # Cap BLAS/OpenMP so no single numpy/scipy stage (hand_fit lsmr, retarget IK)
+  # pegs every core — read at library load, so this is the reliable lever.
+  # hand_fit's window pool pins to 1/worker on top of this (threadpoolctl).
+  - OMP_NUM_THREADS=6
+  - OPENBLAS_NUM_THREADS=6
+  - MKL_NUM_THREADS=6
+  - NUMEXPR_NUM_THREADS=6
+  # LIBGL_ALWAYS_SOFTWARE governs GL *rendering* (k4a depth engine, viewer),
+  # NOT CUDA compute — leave it; RTMPose's CUDA EP is unaffected.
+  - LIBGL_ALWAYS_SOFTWARE=1
+  - GALLIUM_DRIVER=llvmpipe
+  - NVIDIA_VISIBLE_DEVICES=all
+  # libk4a's proprietary depth engine creates an OpenGL 4.4 context even
+  # though ViKi itself renders the viewer in the browser.  Without the
+  # graphics/display capabilities the NVIDIA runtime exposes nvidia-smi and
+  # CUDA, but omits libGLX_nvidia; depth startup then fails with error 204.
+  - NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics,display
+
+# CPU image: camera SDKs, ORT (CUDA provider), pipeline. No PyTorch.
+x-common: &common
+  <<: *host
+  environment: *app-env
+
+# GPU image: same host grants, CUDA env, gsplat caches.
+x-gpu-env: &gpu-env
+  - PYTHONUNBUFFERED=1
+  - PYTHONPATH=/app
+  - HOME=/app/data/.home
+  - DISPLAY=${DISPLAY}
+  - OMP_NUM_THREADS=1
+  - OPENBLAS_NUM_THREADS=1
+  - MKL_NUM_THREADS=1
+  - NUMEXPR_NUM_THREADS=1
+  - LIBGL_ALWAYS_SOFTWARE=1
+  - GALLIUM_DRIVER=llvmpipe
+  - CUDA_HOME=/usr/local/cuda-12.8
+  - TORCH_CUDA_ARCH_LIST=${VIKI_SCENE_CUDA_ARCH_LIST:-}
+  - MAX_JOBS=2
+  - TORCH_EXTENSIONS_DIR=/app/data/.cache/torch_extensions
+  - NVIDIA_VISIBLE_DEVICES=all
+  - NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
 
 services:
-  scene-worker:
-    mem_limit: ${VIKI_SCENE_MEMORY:-20g}
-    memswap_limit: ${VIKI_SCENE_MEMORY:-20g}
-    <<: *common
-    image: viki-scene-gpu
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.scene
-      args:
-        VIKI_BASE_IMAGE: viki_base
-      additional_contexts:
-        viki_base: service:web
-    restart: unless-stopped
-    entrypoint: ["/app/docker/entrypoint.sh", "viki", "scene-worker"]
-    command: []
-    environment:
-      PYTHONUNBUFFERED: "1"
-      PYTHONPATH: /app
-      HOME: /app/data/.home
-      OMP_NUM_THREADS: "1"
-      OPENBLAS_NUM_THREADS: "1"
-      MKL_NUM_THREADS: "1"
-      CUDA_HOME: /usr/local/cuda-12.8
-      TORCH_CUDA_ARCH_LIST: "${VIKI_SCENE_CUDA_ARCH_LIST:-}"
-      MAX_JOBS: "2"
-      TORCH_EXTENSIONS_DIR: /app/data/.cache/torch_extensions
-      NVIDIA_VISIBLE_DEVICES: all
-      NVIDIA_DRIVER_CAPABILITIES: compute,utility,graphics
-
   web:
     <<: *common
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: runtime
+    image: viki-runtime
     container_name: viki-web
     restart: unless-stopped
     entrypoint: ["/app/docker/entrypoint.sh"]
     command: ["uvicorn", "viki.server.app:app", "--host", "0.0.0.0", "--port", "8000"]
 
+  scene-worker:
+    mem_limit: ${VIKI_SCENE_MEMORY:-20g}
+    memswap_limit: ${VIKI_SCENE_MEMORY:-20g}
+    <<: *common
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: gpu-runtime
+    image: viki-gpu
+    restart: unless-stopped
+    entrypoint: ["/app/docker/entrypoint.sh", "viki", "scene-worker"]
+    command: []
+    environment: *gpu-env
+
   test:
     <<: *common
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: test
+    # Kept as the pre-existing `viki` tag so the cached test-target layers are
+    # reused; runtime services use the separate viki-runtime tag.
+    image: viki
     container_name: viki-test
     restart: "no"
     profiles: ["tools"]
@@ -138,6 +165,11 @@ services:
 
   cli:
     <<: *common
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: runtime
+    image: viki-runtime
     container_name: viki-cli
     restart: "no"
     profiles: ["tools"]
@@ -146,6 +178,11 @@ services:
 
   terminal:
     <<: *common
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: runtime
+    image: viki-runtime
     container_name: viki-terminal
     restart: "no"
     profiles: ["tools"]
@@ -153,19 +190,6 @@ services:
     tty: true
     entrypoint: ["/app/docker/entrypoint.sh"]
     command: ["/bin/bash"]
-
-  sam2:
-    <<: *common
-    build:
-      context: .
-      dockerfile: docker/Dockerfile
-      target: sam2
-    image: viki-sam2
-    container_name: viki-sam2
-    restart: "no"
-    profiles: ["tools"]
-    entrypoint: ["/app/docker/entrypoint.sh", "viki"]
-    command: ["--help"]
 
   # Direct GPU CLI for diagnosis. Normal submissions use cli ... --enqueue.
   # The process lease prevents overlap with scene-worker GPU operations.
@@ -175,26 +199,106 @@ services:
     <<: *common
     build:
       context: .
-      dockerfile: docker/Dockerfile.scene
-      args:
-        VIKI_BASE_IMAGE: viki_base
-      additional_contexts:
-        viki_base: service:web
-    image: viki-scene-gpu
-    profiles: [tools]
+      dockerfile: docker/Dockerfile
+      target: gpu-runtime
+    image: viki-gpu
+    profiles: ["tools"]
     restart: "no"
     entrypoint: ["/app/docker/entrypoint.sh", "viki"]
     command: ["--help"]
+    environment: *gpu-env
+
+  # Compatible entry point for the former standalone SAM image; it now runs on
+  # the same gpu-runtime image as scene-worker.
+  sam2:
+    <<: *common
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: gpu-runtime
+    image: viki-gpu
+    container_name: viki-sam2
+    restart: "no"
+    profiles: ["tools"]
+    entrypoint: ["/app/docker/entrypoint.sh", "viki"]
+    command: ["--help"]
+    environment: *gpu-env
+
+  # Real CUDA/backend smoke and integration checks.
+  test-gpu:
+    mem_limit: ${VIKI_SCENE_MEMORY:-20g}
+    memswap_limit: ${VIKI_SCENE_MEMORY:-20g}
+    <<: *common
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: gpu-test
+    image: viki-gpu-test
+    container_name: viki-test-gpu
+    restart: "no"
+    profiles: ["tools"]
+    entrypoint: ["/app/docker/entrypoint.sh", "pytest"]
+    command: ["tests/", "-q"]
+    environment: *gpu-env
+
+  # ── experimental: MuJoCo / Gymnasium / Stable-Baselines3 ───────────────────
+  # Not the supported pipeline. See experiments/README.md and PLAN.md.
+  sim:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: experimental
+    image: viki-experiments
+    container_name: viki-experiments
+    working_dir: /app
+    user: "${VIKI_UID:-1000}:${VIKI_GID:-1000}"
+    mem_limit: 11g
+    memswap_limit: 11g
+    cpus: "12"
+    pids_limit: 512
+    volumes:
+      - ./viki:/app/viki:ro
+      - ./experiments:/app/experiments
+      - ./data:/app/data:ro
+      - ./models:/app/models:ro
+      - ./data/experiments/bc-v1:/app/output
+      - ./data/experiments/hocap-rl:/app/rl-output
     environment:
-      PYTHONUNBUFFERED: "1"
-      PYTHONPATH: /app
-      HOME: /app/data/.home
-      CUDA_HOME: /usr/local/cuda-12.8
-      TORCH_CUDA_ARCH_LIST: "${VIKI_SCENE_CUDA_ARCH_LIST:-}"
-      MAX_JOBS: "2"
-      TORCH_EXTENSIONS_DIR: /app/data/.cache/torch_extensions
-      OMP_NUM_THREADS: "1"
-      OPENBLAS_NUM_THREADS: "1"
-      MKL_NUM_THREADS: "1"
-      NVIDIA_VISIBLE_DEVICES: all
-      NVIDIA_DRIVER_CAPABILITIES: compute,utility,graphics
+      - PYTHONPATH=/app
+      - HOME=/tmp
+      - MUJOCO_GL=egl
+    profiles: ["experimental"]
+    labels:
+      org.viki.status: experimental
+    entrypoint: ["python3"]
+    command: ["-c", "import mujoco, gymnasium, stable_baselines3; print(mujoco.__version__, gymnasium.__version__, stable_baselines3.__version__)"]
+
+  test-experiments:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: experimental-test
+    image: viki-experimental-test
+    container_name: viki-test-experiments
+    working_dir: /app
+    user: "${VIKI_UID:-1000}:${VIKI_GID:-1000}"
+    mem_limit: 11g
+    memswap_limit: 11g
+    cpus: "12"
+    pids_limit: 512
+    volumes:
+      - ./viki:/app/viki:ro
+      - ./experiments:/app/experiments
+      - ./tests:/app/tests:ro
+      - ./scripts:/app/scripts:ro
+      - ./data:/app/data:ro
+      - ./models:/app/models:ro
+    environment:
+      - PYTHONPATH=/app
+      - HOME=/tmp
+      - MUJOCO_GL=egl
+    profiles: ["experimental"]
+    labels:
+      org.viki.status: experimental
+    entrypoint: ["python3", "-m", "pytest"]
+    command: ["tests/unit_tests/experiments", "-q"]

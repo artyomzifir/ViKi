@@ -17,8 +17,8 @@ docker compose run --rm cli scene-train <episode> --source-run <cleaned_run> --e
 The returned job/run IDs appear in Scene Studio and `/api/scene-studio/jobs`.
 `--enqueue` needs no GPU libraries in the submitting process. Direct GPU CLI
 execution uses the tools service `scene-gpu` and the same process lease as the
-worker. Compose's `additional_contexts: service:web` requires Compose 2.22+.
-The first gsplat invocation compiles CUDA kernels, cached in
+worker: both are the `gpu-runtime` stage of `docker/Dockerfile` and share one
+image. The first gsplat invocation compiles CUDA kernels, cached in
 `data/.cache/torch_extensions`. Python headers and nvcc are included. GPU
 architecture is detected at runtime; `VIKI_SCENE_CUDA_ARCH_LIST` overrides it.
 

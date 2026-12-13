@@ -100,28 +100,74 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 COPY docker/entrypoint.sh /app/docker/entrypoint.sh
 RUN chmod +x /app/docker/entrypoint.sh
 
-# Production target
-FROM base AS backend
+# ── Runtime ───────────────────────────────────────────────────────────────────
+# API, UI, live camera preview/capture, CPU pipeline stages and the CPU CUDA
+# ONNX Runtime provider. PyTorch is deliberately absent so this image stays
+# small; segmentation/reconstruction live in gpu-runtime below.
+FROM base AS runtime
 CMD ["/bin/bash"]
 
-# Test target
-FROM base AS test
+# ── Test ──────────────────────────────────────────────────────────────────────
 # "-e" keeps the project a link to the (bind-mounted) tree, not a copy in
-# site-packages; "[dev]" pulls the test extras (pytest). Runtime deps are
-# already satisfied from requirements.txt above, so this resolves from cache.
+# site-packages; "[dev]" adds pytest. Runtime deps are already satisfied from
+# requirements.txt above, so this resolves from cache. Never a parent of a
+# runtime target.
+FROM runtime AS test
 RUN --mount=type=cache,target=/root/.cache/pip pip install -e ".[dev]"
 CMD ["/bin/bash"]
 
-# Optional SAM 2.1 inference image.  Keep PyTorch out of the normal web/test
-# image: segmentation is an offline GPU job and its CUDA wheels are several GB.
-# CUDA 12.8 is required here for the host's Blackwell (sm_120) GPU.  SAM 2 is
-# pinned to an audited upstream commit instead of following mutable `main`.
-FROM test AS sam2
+# ── GPU runtime ───────────────────────────────────────────────────────────────
+# Scene perception (SAM 2.1, LaMa restoration), gsplat reconstruction and the
+# experimental simulator stack all share this CUDA image. Kept out of
+# runtime/test: these wheels are several GB.
+#
+# CUDA 12.8 is required for the host's Blackwell (sm_120) GPU; Torch 2.8.0 /
+# torchvision 0.23.0 are the audited anchors and must not drift. SAM 2 is
+# pinned to an audited upstream commit instead of following mutable `main`,
+# and installed exactly once here (the previous scene and SAM images each
+# repeated it). nvcc and Python.h are present because torch's JIT extensions
+# (gsplat, Warp) compile CUDA kernels on first use.
+FROM runtime AS gpu-runtime
+RUN curl -fsSL https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/cuda-keyring_1.1-1_all.deb -o /tmp/cuda-keyring.deb \
+    && dpkg -i /tmp/cuda-keyring.deb && rm /tmp/cuda-keyring.deb \
+    && apt-get update && apt-get install -y --no-install-recommends \
+        cuda-nvcc-12-8 cuda-cudart-dev-12-8 python3-dev \
+    && rm -rf /var/lib/apt/lists/*
+ENV CUDA_HOME=/usr/local/cuda-12.8 \
+    PATH=/usr/local/cuda-12.8/bin:${PATH} \
+    MAX_JOBS=2
+
 ARG SAM2_COMMIT=2b90b9f5ceec907a1c18123530e92e794ad901a4
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install --index-url https://download.pytorch.org/whl/cu128 \
         "torch==2.8.0" "torchvision==0.23.0" && \
-    pip install "hydra-core>=1.3.2" "iopath>=0.1.10" "pillow>=9.4.0" && \
+    pip install "gsplat==1.5.3" "ninja==1.11.1.4" "plyfile==1.1.2" && \
+    pip install "hydra-core==1.3.2" "iopath==0.1.10" "pillow>=9.4.0" \
+        "diffusers==0.41.0" "transformers==5.20.2" "accelerate==1.12.0" \
+        "peft==0.18.1" "huggingface-hub==1.33.0" "open3d-cpu==0.19.0" \
+        "imageio-ffmpeg==0.6.0" "trimesh==4.7.4" "pycollada==0.9.2" \
+        "warp-lang==1.10.1" && \
     SAM2_BUILD_CUDA=0 pip install --no-build-isolation --no-deps \
         "git+https://github.com/facebookresearch/sam2.git@${SAM2_COMMIT}"
+CMD ["/bin/bash"]
+
+# ── GPU test ──────────────────────────────────────────────────────────────────
+# CUDA/backend smoke and integration checks on top of the exact GPU runtime.
+FROM gpu-runtime AS gpu-test
+RUN --mount=type=cache,target=/root/.cache/pip pip install -e ".[dev]"
+CMD ["/bin/bash"]
+
+# ── Experimental ──────────────────────────────────────────────────────────────
+# MuJoCo / Gymnasium / Stable-Baselines3 scripts. Explicitly separated from the
+# supported pipeline; see experiments/README.md.
+FROM gpu-runtime AS experimental
+COPY experiments/requirements.txt /tmp/experiment-requirements.txt
+RUN python3 -m pip install --no-cache-dir -r /tmp/experiment-requirements.txt
+WORKDIR /app
+ENV PYTHONPATH=/app
+CMD ["/bin/bash"]
+
+# ── Experimental test ─────────────────────────────────────────────────────────
+FROM experimental AS experimental-test
+RUN --mount=type=cache,target=/root/.cache/pip pip install -e ".[dev]"
 CMD ["/bin/bash"]

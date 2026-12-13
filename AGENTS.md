@@ -54,10 +54,13 @@ docker compose run --rm test              # full test suite
 docker compose run --rm cli <verb> ...    # one pipeline stage (viki <verb> ...)
 ```
 
-One `docker-compose.yml` defines the normal `viki` image plus a dedicated
-`sam2` CUDA image for scene perception. `web` starts on `up`; `test`, `cli`,
-`terminal`, and `sam2` are tools-profile services meant for `run`. `test` and
-`cli` append their args to `pytest` / `viki`.
+One `docker-compose.yml` and one `docker/Dockerfile` define every image as a
+stage: `runtime` (web, cli, terminal), `test` (pytest), `gpu-runtime`
+(scene-worker, scene-gpu, sam2), `gpu-test`, and the isolated `experimental` /
+`experimental-test` stages for `sim` and `test-experiments`. No image is built
+`FROM` another ViKi tag. `web` and `scene-worker` start on `up`; every other
+service uses the `tools` or `experimental` profile. `test` and `cli` append
+their args to `pytest` / `viki`.
 
 The server serves UI + API at `http://localhost:8000` (`network_mode: host`).
 `viki/` is bind-mounted, so code edits apply on container restart — no rebuild

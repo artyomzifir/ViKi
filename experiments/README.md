@@ -30,8 +30,16 @@ The original `data/experiments/` results, local source episodes, MuJoCo model
 assets and trained checkpoints were lost with the local workspace. The code and
 historical reports were reconstructed from task logs; they do **not** provide
 a runnable reproduction until models and recordings are restored and the
-full evaluation is repeated. Use `docker compose -f docker-compose.experiments.yml`
-for the isolated simulator image; see `PLAN.md` for evaluation gates.
+full evaluation is repeated. The simulator is the `experimental` stage of
+`docker/Dockerfile`, run through the `sim` / `test-experiments` services of the
+single `docker-compose.yml` (`--profile experimental`); see `PLAN.md` for
+evaluation gates.
+
+```bash
+docker compose --profile experimental build sim test-experiments
+docker compose --profile experimental run --rm sim experiments/<script>.py
+docker compose --profile experimental run --rm test-experiments
+```
 
 ## HO-Cap RL diagnostic
 

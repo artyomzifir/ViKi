@@ -220,7 +220,15 @@ docker compose run --rm terminal
 ```
 
 The source is bind-mounted; Python changes apply on container restart.
-Dependencies and Dockerfile changes require rebuilding the image. Check changed
+Dependencies and Dockerfile changes require rebuilding the image.
+
+Every image is a stage of `docker/Dockerfile` chosen by the Compose service, not
+a separate Dockerfile: `runtime` (web, cli, terminal), `test` (pytest),
+`gpu-runtime` (scene-worker, scene-gpu, sam2; CUDA 12.8 / Torch 2.8),
+`gpu-test`, and `experimental` / `experimental-test` for the MuJoCo scripts.
+The experimental services stay behind `--profile experimental` and carry the
+`org.viki.status=experimental` label; they are not part of the supported
+pipeline. Build stages, not imports, are what this consolidation establishes. Check changed
 frontend modules with `node --check`; there is no frontend build step.
 
 [`scripts/profile_viki_stage.py`](scripts/profile_viki_stage.py) records wall/CPU
