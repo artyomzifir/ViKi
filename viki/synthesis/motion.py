@@ -3,7 +3,12 @@ import json
 
 import numpy as np
 
-from viki.contracts import Episode, ScenePlanMotion
+from viki.contracts import (
+    Episode,
+    ScenePlanMotion,
+    strict_int64_vector,
+    validate_command_timeline,
+)
 from viki.reconstruction import reconstruction_artifact
 from viki.retarget import load_archive, plan_episode
 from viki.runs import freshness
@@ -82,6 +87,75 @@ def _rig_alignment_declared(plan) -> bool:
     return bool(declared) and all(declared)
 
 
+def _archived_names(raw: object, label: str, width: int) -> tuple[str, ...]:
+    """Read one declared channel-name list and require an exact width match.
+
+    Names must already be strings: nothing is invented, padded or reordered,
+    and a command column without a declared name is an error.
+    """
+    try:
+        names = json.loads(str(raw))
+    except ValueError as exc:
+        raise ValueError(f"plan {label} is not readable JSON: {exc}") from exc
+    if not isinstance(names, list) or not all(type(name) is str for name in names):
+        raise ValueError(f"plan {label} must be a JSON array of strings")
+    declared = tuple(names)
+    if not declared:
+        raise ValueError(f"plan {label} must declare channel names")
+    if any(not name or name != name.strip() for name in declared):
+        raise ValueError(f"plan {label} must be non-empty, unpadded names")
+    if len(set(declared)) != len(declared):
+        duplicates = sorted({name for name in declared if declared.count(name) > 1})
+        raise ValueError(f"plan {label} contains duplicate names: {duplicates}")
+    if len(declared) != width:
+        raise ValueError(
+            f"plan {label} declares {len(declared)} names for {width} command columns"
+        )
+    return declared
+
+
+def _v10_articulated_timeline(plan, rows: int, arm_width: int, hand_width: int):
+    """Validate the v10 arm/hand names and the exact source->action mapping.
+
+    Returns the arm and hand names, the immutable source clock, the action
+    clock and the source frame indices, in that order. The mapping is the one
+    archived in the plan; it is never rebuilt from row positions.
+    """
+    arm = _archived_names(plan["joint_names_json"], "joint_names_json", arm_width)
+    hand = _archived_names(
+        plan["gripper_command_names_json"], "gripper_command_names_json", hand_width
+    )
+    overlap = sorted(set(arm) & set(hand))
+    if overlap:
+        raise ValueError(f"plan arm and hand joint name groups overlap: {overlap}")
+    source, action, frames = validate_command_timeline(
+        plan["source_timestamps_us"],
+        plan["timestamps"],
+        plan["source_frame_indices"],
+    )
+    if (
+        action.shape != (rows,)
+        or source.shape != action.shape
+        or frames.shape != action.shape
+    ):
+        raise ValueError(f"plan timeline arrays must align with the {rows} plan rows")
+    return arm, hand, source, action, frames
+
+
+def _action_clock(plan, rows: int) -> np.ndarray:
+    """Return the validated action clock for a plan without a source clock.
+
+    The shared validator supplies the exact int64 adjacency check (never
+    ``np.diff``); its placeholder source/frame arguments are discarded and are
+    never exposed as plan data.
+    """
+    stamps = strict_int64_vector(np.asarray(plan["timestamps"]), name="timestamps")
+    if stamps.shape != (rows,):
+        raise ValueError(f"plan timestamps must have shape ({rows},), got {stamps.shape}")
+    validate_command_timeline(stamps, stamps, np.arange(stamps.size, dtype=np.int64))
+    return stamps
+
+
 def load_plan_motion(ep: Episode, plan_id: str, coordinate_frame: str) -> ScenePlanMotion:
     """Read a calibrated archived plan for both photographic and GS scenes."""
     selected = plan_episode(ep,plan_id,require_current=True)
@@ -96,6 +170,18 @@ def load_plan_motion(ep: Episode, plan_id: str, coordinate_frame: str) -> SceneP
         if not required.issubset(plan.files):
             raise ValueError("plan lacks archived robot visuals or timing; rerun retarget")
         schema = _schema_version(plan)
+        if schema >= 10:
+            needed = {
+                "joint_names_json",
+                "gripper_command_names_json",
+                "source_timestamps_us",
+                "source_frame_indices",
+            }
+            if not needed.issubset(plan.files):
+                raise ValueError(
+                    "v10 plan lacks archived joint names or the source recording "
+                    "timeline; rerun retarget"
+                )
         world = str(plan["coordinate_frame"])
         T_scene_plan = np.eye(4)
         if world != coordinate_frame:
@@ -120,15 +206,28 @@ def load_plan_motion(ep: Episode, plan_id: str, coordinate_frame: str) -> SceneP
             else:
                 raise ValueError(f"plan world {world!r} differs from scene world {coordinate_frame!r}; alignment is required")
         q = np.asarray(plan["q"])
-        stamps = np.asarray(plan["timestamps"])
         poses = np.asarray(plan["robot_joint_placements_calibration"])
         commands = np.asarray(plan["gripper_command"])
         fps = float(plan["fps"])
         n = len(q)
         if (q.ndim != 2 or n < 1 or not np.isfinite(q).all()
-                or stamps.shape != (n,) or not np.issubdtype(stamps.dtype,np.integer)
-                or (np.diff(stamps)<=0).any() or not np.isfinite(fps) or fps<=0):
-            raise ValueError("plan must contain finite states and increasing integer microsecond timestamps")
+                or not np.isfinite(fps) or fps<=0):
+            raise ValueError("plan must contain finite states and a positive fps")
+        if commands.ndim != 2 or commands.shape[0] != n or not np.isfinite(commands).all():
+            raise ValueError("invalid gripper command timeline")
+        if schema >= 10:
+            arm_names, hand_names, source, stamps, frames = _v10_articulated_timeline(
+                plan, n, q.shape[1], commands.shape[1]
+            )
+            provenance = "archived_v10_source_and_action_clock"
+            source_us, frame_indices = source, frames
+        else:
+            # Legacy v9 archives have no declared channel names and no source
+            # clock. They stay empty; neither is invented from column order or
+            # from the action timestamps.
+            arm_names, hand_names, source_us, frame_indices = (), (), (), ()
+            stamps = _action_clock(plan, n)
+            provenance = "unknown"
         if (poses.ndim != 4 or poses.shape[0] != n or poses.shape[2:] != (4,4)
                 or not np.isfinite(poses).all() or not np.allclose(poses[:,:,3,:],[0,0,0,1],atol=1e-5)):
             raise ValueError("invalid archived joint placements")
@@ -136,8 +235,6 @@ def load_plan_motion(ep: Episode, plan_id: str, coordinate_frame: str) -> SceneP
         if not np.allclose(rotation.swapaxes(-1,-2)@rotation,np.eye(3),atol=1e-4) or not np.allclose(np.linalg.det(rotation),1,atol=1e-4):
             raise ValueError("archived joint placements must be rigid transforms")
         poses = np.einsum('ij,tnjk->tnik',T_scene_plan,poses)
-        if commands.ndim != 2 or commands.shape[0] != n or not np.isfinite(commands).all():
-            raise ValueError("invalid gripper command timeline")
         visuals = json.loads(str(plan["robot_visuals_json"]))
         if not visuals:
             raise ValueError("plan has no drawable robot geometry")
@@ -156,4 +253,9 @@ def load_plan_motion(ep: Episode, plan_id: str, coordinate_frame: str) -> SceneP
         return ScenePlanMotion(run_id,coordinate_frame,str(plan["robot_key"]),str(plan["gripper_model"]),fps,
                                stamps.tolist(),q.tolist(),commands.tolist(),poses.tolist(),visuals,world,T_scene_plan.tolist(),
                                _with_tracking_aliases(json.loads(str(plan["metrics_json"]))) if "metrics_json" in plan else {},
-                               str(plan["solver_status"]) if "solver_status" in plan else "unknown")
+                               str(plan["solver_status"]) if "solver_status" in plan else "unknown",
+                               arm_joint_names=arm_names,
+                               hand_joint_names=hand_names,
+                               source_timestamps_us=tuple(int(v) for v in np.ravel(source_us)),
+                               source_frame_indices=tuple(int(v) for v in np.ravel(frame_indices)),
+                               timeline_provenance=provenance)

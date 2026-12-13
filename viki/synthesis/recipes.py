@@ -76,10 +76,16 @@ def save_scene_recipe(ep: Episode, reconstruction_run_id: str, *, cameras=None, 
         outputs = [run.directory / "recipe.json"]
         if motion is not None:
             run.add_dependency("retarget",motion.plan_run_id)
-            np.savez_compressed(run.directory/"motion.npz",timestamps_us=np.asarray(motion.timestamps_us,dtype=np.int64),
-                                q=np.asarray(motion.q),gripper_command=np.asarray(motion.gripper_command),
-                                robot_joint_placements=np.asarray(motion.robot_joint_placements),
-                                T_scene_plan=np.asarray(motion.T_scene_plan))
+            copy = dict(timestamps_us=np.asarray(motion.timestamps_us,dtype=np.int64),
+                        q=np.asarray(motion.q),gripper_command=np.asarray(motion.gripper_command),
+                        robot_joint_placements=np.asarray(motion.robot_joint_placements),
+                        T_scene_plan=np.asarray(motion.T_scene_plan))
+            if motion.arm_joint_names: copy["arm_joint_names"] = np.asarray(motion.arm_joint_names,dtype=str)
+            if motion.hand_joint_names: copy["hand_joint_names"] = np.asarray(motion.hand_joint_names,dtype=str)
+            if motion.source_timestamps_us: copy["source_timestamps_us"] = np.asarray(motion.source_timestamps_us,dtype=np.int64)
+            if motion.source_frame_indices: copy["source_frame_indices"] = np.asarray(motion.source_frame_indices,dtype=np.int64)
+            copy["timeline_provenance"] = np.asarray(motion.timeline_provenance,dtype=str)
+            np.savez_compressed(run.directory/"motion.npz", **copy)
             atomic_json(run.directory/"robot_visuals.json",motion.robot_visuals)
             outputs += [run.directory/"motion.npz",run.directory/"robot_visuals.json"]
         recipe = {"schema": "viki_scene_recipe_v1", "run_id": run.run_id, **config,
@@ -91,7 +97,14 @@ def save_scene_recipe(ep: Episode, reconstruction_run_id: str, *, cameras=None, 
                 "robot_key":motion.robot_key,"gripper_model":motion.gripper_model,"frames":len(motion.q),
                 "source_coordinate_frame":motion.source_coordinate_frame,"T_scene_plan":motion.T_scene_plan,
                 "timing":"archived_demonstration_microseconds","approach_included":False}
-            recipe["robot_motion"].update(tracking_metrics=motion.tracking_metrics,solver_status=motion.solver_status)
+            recipe["robot_motion"].update(tracking_metrics=motion.tracking_metrics,solver_status=motion.solver_status,
+                timeline_provenance=motion.timeline_provenance)
+            if motion.arm_joint_names:
+                recipe["robot_motion"].update(arm_joint_names=list(motion.arm_joint_names),
+                                             hand_joint_names=list(motion.hand_joint_names))
+            if motion.source_timestamps_us:
+                recipe["robot_motion"].update(source_timestamps_us=list(motion.source_timestamps_us),
+                                             source_frame_indices=list(motion.source_frame_indices))
             recipe["pending"] = [p for p in recipe["pending"] if p != "robot_plan_composition"]
             recipe["pending"] += ["object_motion_composition","occlusion_and_contact_validation","final_renderer"]
         if obj is not None:

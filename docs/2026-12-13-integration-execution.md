@@ -1083,3 +1083,26 @@ outputs still measure 1 µs and stay inspectable through the opt-in
 in `data/rig_stack_full_20261203/` decode with exact action PTS and time origin
 0; a dropped frame, a bumped stamp and a `-output_ts_offset 0.5` copy are
 rejected. No pytest suite and no build were run for this task.
+
+# Integration execution ledger — Task 30 (articulated names)
+
+The overall plan is **not complete**; this ledger records one task only.
+
+## Completed
+
+`contracts.py`, `synthesis/motion.py`, `synthesis/recipes.py` and the synthesis
+README now preserve articulated link names and the source-action mapping through
+the named export. The focused test `tests/unit_tests/synthesis/test_motion_names.py`
+covers the name and action-map paths.
+
+## Verification (root, actual archive)
+
+- Root verified **R1**: the full **831x30** archive exports with **all 10
+  candidate arrays exact** against the golden reference, **425.675 s**.
+- Named export: `anatomical-continuation-r1`, run
+  `20261213T131855-1c13af680d05`.
+- Full video, root actual acceptance: **11 old videos decode at exact 831 PTS**
+  and the **new 4-frame VFR holds 44444 µs correct**.
+
+No pytest, Docker build or full suite was run for this task; root performed the
+actual motion readback afterwards, no extras.

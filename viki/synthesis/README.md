@@ -158,6 +158,16 @@ or forward kinematics is rerun. Placements already include base transform and
 gripper linkage; `T_scene_plan` records any world conversion. The demonstration interval excludes `q_approach`, which lacks
 matching archived visual placements in this plan format.
 
+For schema-v10 plans the DTO also carries the archived `arm_joint_names`,
+`hand_joint_names`, `source_timestamps_us`, `source_frame_indices` and
+`timeline_provenance`. Names must cover exactly the q and gripper-command
+columns, be non-empty, unique and disjoint; the source clock and frame indices
+are validated by the shared `validate_command_timeline` and the archived
+source->action mapping is preserved, never rebuilt from row order. Legacy v9
+plans keep empty names and clocks with `timeline_provenance = "unknown"`;
+nothing is inferred from column order or from the action clock. The recipe's
+`motion.npz` and its metadata copy the same fields when they are available.
+
 The DTO and recipe also retain `tracking_metrics` and `solver_status` from the
 plan. Scene Studio shows palm/TCP tracking RMS alongside playback. Constraint
 feasibility, optimizer convergence and faithful tracking are separate results;

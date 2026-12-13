@@ -655,6 +655,15 @@ class ScenePlanMotion:
     T_scene_plan: list[list[float]]
     tracking_metrics: dict = field(default_factory=dict)
     solver_status: str = "unknown"
+    # Additive v10 fields. Legacy v9 plans carry no channel names and no
+    # source recording clock, so the defaults stay empty and
+    # ``timeline_provenance`` says so explicitly. Nothing is reconstructed
+    # from the action clock or from command column order.
+    arm_joint_names: tuple[str, ...] = ()
+    hand_joint_names: tuple[str, ...] = ()
+    source_timestamps_us: tuple[int, ...] = ()
+    source_frame_indices: tuple[int, ...] = ()
+    timeline_provenance: str = "unknown"
 
 
 # ──────────────────────────── hand landmarks ────────────────────────────
