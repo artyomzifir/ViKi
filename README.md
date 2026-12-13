@@ -123,6 +123,11 @@ sudo ./scripts/host_setup.sh   # once on a capture host
 docker compose up --build     # UI + API at http://localhost:8000
 ```
 
+One `docker compose up` starts the web/API process plus both offline queue
+workers — the CPU lane and the GPU scene lane. The Offline tab and the common
+CLI therefore share one durable job queue; no external runner script or
+separate worker command is needed for the normal web workflow.
+
 For camera capture, read [SETUP_GUIDE.md](SETUP_GUIDE.md) first. Two Azure
 Kinects on the current rig require **independent PCI xHCI controllers** and a
 sync cable. Different sockets on one controller are insufficient. The verified
@@ -223,8 +228,8 @@ The source is bind-mounted; Python changes apply on container restart.
 Dependencies and Dockerfile changes require rebuilding the image.
 
 Every image is a stage of `docker/Dockerfile` chosen by the Compose service, not
-a separate Dockerfile: `runtime` (web, cli, terminal), `test` (pytest),
-`gpu-runtime` (scene-worker, scene-gpu, sam2; CUDA 12.8 / Torch 2.8),
+a separate Dockerfile: `runtime` (web, cpu-worker, cli, terminal), `test`
+(pytest), `gpu-runtime` (scene-worker, scene-gpu, sam2; CUDA 12.8 / Torch 2.8),
 `gpu-test`, and `experimental` / `experimental-test` for the MuJoCo scripts.
 The experimental services stay behind `--profile experimental` and carry the
 `org.viki.status=experimental` label; they are not part of the supported
@@ -243,6 +248,8 @@ protocol. GS training/rendering is intended to use a separate CUDA image.
 | Document | Purpose |
 |---|---|
 | [Architecture and 3DGS audit](docs/2026-11-20-architecture-and-3dgs-audit.md) | Package state, artifact boundaries, proposed reconstruction/synthesis APIs and CLI/web integration |
+| [Integration acceptance](docs/2026-12-13-integration-acceptance.md) | What was actually verified for the integrated offline pipeline, gate by gate, including open failures |
+| [Integration migration plan](docs/2026-12-13-experimental-pipeline-integration-plan.md) | Dated design for moving the experimental pipeline into the public modules; kept as a design record, superseded in status by the acceptance report |
 | [Compute and parallelism audit](docs/2026-11-20-compute-and-parallelism-audit.md) | CPU/GPU execution, existing pools and measurement protocol |
 | [Roadmap](docs/roadmap.md) | Current next steps and dated historical plans |
 | [Thesis](paper/README.md) | Research text, build instructions and retained/retracted evidence |
@@ -276,8 +283,13 @@ docker compose run --rm cli scene-train <episode> --source-run <cleaned_run> --e
 ```
 
 Separate measured object surfaces and recorded object motion are supported.
-Unseen-surface completion, validated contact/lighting/occlusion and final video
-synthesis remain pending. See the
+A fixed-camera photographic batch is now available through the **Offline** tab
+and the common CLI: camera masks, camera plates, background restoration and a
+photographic recipe/render over the recorded views. It has been exercised on an
+8-view fixture and is documented operationally in the Offline-tab section below,
+so this page does not repeat the step-by-step manual. Novel-view synthesis,
+relighting, validated contact/lighting/occlusion and quality claims beyond that
+fixture remain experimental rather than settled results. See the
 [implementation and real HO-Cap results](docs/2026-11-23-neural-scene-reconstruction.md),
 [reconstruction API](viki/reconstruction/README.md), and
 [scene job/recipe contracts](viki/synthesis/README.md).

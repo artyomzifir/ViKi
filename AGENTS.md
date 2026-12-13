@@ -58,8 +58,8 @@ One `docker-compose.yml` and one `docker/Dockerfile` define every image as a
 stage: `runtime` (web, cli, terminal), `test` (pytest), `gpu-runtime`
 (scene-worker, scene-gpu, sam2), `gpu-test`, and the isolated `experimental` /
 `experimental-test` stages for `sim` and `test-experiments`. No image is built
-`FROM` another ViKi tag. `web` and `scene-worker` start on `up`; every other
-service uses the `tools` or `experimental` profile. `test` and `cli` append
+`FROM` another ViKi tag. `web`, `cpu-worker` and `scene-worker` start on `up`;
+every other service uses the `tools` or `experimental` profile. `test` and `cli` append
 their args to `pytest` / `viki`.
 
 The server serves UI + API at `http://localhost:8000` (`network_mode: host`).
@@ -126,7 +126,7 @@ the authoritative list.
 
 ## Package map
 
-Ten packages under `viki/`, **each with its own README — read those**, they carry
+Twelve packages under `viki/`, **each with its own README — read those**, they carry
 hardware quirks and API tables not repeated here.
 
 | package | role |
@@ -139,6 +139,8 @@ hardware quirks and API tables not repeated here.
 | `replay/` | optional offline dry-run; legacy replay.h5 stores planned copies |
 | `benchmark/` | HO-Cap import and external-reference evaluation |
 | `export/` | episodes → dataset: trajectory bundle (works) and LeRobot (partial) |
+| `reconstruction/` | saved-scene camera masks and photographic plates, RGB-only restoration, optional Gaussian training |
+| `synthesis/` | recipe/edit model, renderer, VFR batch, and the compatible `SceneJobStore` |
 | `render/` | pure pixel work — depth colourise, MJPEG, matplotlib. No FastAPI, no hardware |
 | `server/` | transport only: FastAPI over the offline stages + camera preview |
 
@@ -146,6 +148,12 @@ Cross-cutting modules: `contracts.py` (every cross-stage DTO, the `LM` enum,
 Protocols, `Episode`, `*_KEYS` schema tuples), `config.py`, `episode.py`
 (episode-directory helpers, `mark_stage`), `dsp.py`, `gripper.py`, `labeling.py`,
 `datasets.py`, `object_centric.py`, `cli.py`.
+
+Process-level plumbing is also cross-cutting and should be reused rather than
+re-implemented: `jobs.py` (durable job records and state), `job_resources.py`
+(CPU/GPU lane resource declarations), `workflows.py` (canonical request
+normalization and operation dispatch shared by CLI, Python and web), and
+`runs.py` (run ledger and provenance).
 
 `cameras/` owns one daemon worker thread per active camera, each writing into a
 bounded ring buffer under a lock. All consumers **pull** via `latest_frame()` /
