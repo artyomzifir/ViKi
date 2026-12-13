@@ -31,7 +31,7 @@ from viki.contracts import (
     PreparedFrame,
 )
 from viki.episode import mark_stage
-from viki.runs import tracked, configuration, raw_inputs
+from viki.runs import artifact, tracked, configuration, raw_inputs
 from viki.perception.backends import load_backend
 from viki.perception.geometry import camera_landmarks_to_world, lift_to_3d
 
@@ -140,13 +140,31 @@ def _noop(**_kw):
     return None
 
 
+def extraction_input_preflight(ep, cfg=None) -> dict:
+    """Pin the source recording and the runtime defaults extraction consumes.
+
+    Public helper shared by the workflow normalizer, the durable executor and
+    the tracked stage, so all three derive the same scoped configuration and
+    input descriptors.  ``raw_inputs`` deliberately excludes the derived
+    ``observations.npz`` / ``joints3d.npz`` sidecars this stage overwrites.
+    """
+    values = dict(cfg or {})
+    defaults = configuration(("POSE_", "SKELETON_", "PERCEPTION_", "MODELS_DIR"))
+    save_obs = values.get("save_observations")
+    if save_obs is None:
+        save_obs = defaults.get("PERCEPTION_SAVE_OBSERVATIONS", True)
+    return {"config": values, "defaults": defaults,
+            "inputs": [artifact(ep, item) for item in raw_inputs(ep)],
+            "save_observations": bool(save_obs)}
+
+
 def _extract_spec(args):
     ep = args["ep"]
-    config = {k: v for k, v in args.items() if k not in {"ep", "report"}}
-    config["defaults"] = configuration(("POSE_", "SKELETON_", "PERCEPTION_", "MODELS_DIR"))
-    save_obs = args["save_observations"]
-    if save_obs is None:
-        save_obs = config["defaults"].get("PERCEPTION_SAVE_OBSERVATIONS", True)
+    preflight = extraction_input_preflight(
+        ep, {k: v for k, v in args.items() if k not in {"ep", "report"}})
+    config = dict(preflight["config"])
+    config["defaults"] = preflight["defaults"]
+    save_obs = preflight["save_observations"]
     return {"config": config, "inputs": raw_inputs(ep),
             "outputs": lambda _result: [ep.rec_npz] + (
                 [ep.raw_dir / name for name in ("observations.npz", "observations_meta.json")

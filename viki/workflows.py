@@ -41,7 +41,7 @@ from viki.retarget import (
     retarget_method_info,
     validate_plan_id,
 )
-from viki.runs import digest, file_hash, freshness, json_value, manifest_path
+from viki.runs import configuration, digest, file_hash, freshness, json_value, manifest_path
 from viki.runs import artifact
 
 SCHEMA = "viki_offline_request_v1"
@@ -945,9 +945,11 @@ def _validate_request(request: Mapping) -> dict:
 
 
 def _changed_inputs(old: Mapping, new: Mapping) -> list[str]:
-    old_map = {entry["path"]: entry["sha256"] for entry in old["inputs"]}
-    new_map = {entry["path"]: entry["sha256"] for entry in new["inputs"]}
-    return [path for path in sorted(set(old_map) | set(new_map))
+    # Missing optional inputs carry ``sha256: None``; compare them by presence
+    # and hash rather than requiring a digest that does not exist.
+    old_map = {entry.get("path"): entry.get("sha256") for entry in old["inputs"]}
+    new_map = {entry.get("path"): entry.get("sha256") for entry in new["inputs"]}
+    return [str(path) for path in sorted(set(old_map) | set(new_map), key=str)
             if old_map.get(path) != new_map.get(path)]
 
 
@@ -1238,10 +1240,18 @@ def _execute_scene_objects(ep, config, plan, report):
 
 
 def _normalize_extract(ep, config, options) -> dict:
-    from viki.perception import extract_episode
-    kwargs = _signature_kwargs(extract_episode, config, "extract",
+    from viki.perception import extract_episode, extraction_input_preflight
+    raw = dict(config)
+    # Runtime defaults are never trusted from the wire: re-read this worker's
+    # configuration through the owner helper so a changed web/worker snapshot
+    # changes the fingerprint and rejects the stale request.
+    raw.pop("defaults", None)
+    kwargs = _signature_kwargs(extract_episode, raw, "extract",
                                ignore=("ep", "report"))
-    body = _block(kwargs, _no_plan(), _recording_pins(ep), [])
+    preflight = extraction_input_preflight(ep, kwargs)
+    values = dict(preflight["config"])
+    values["defaults"] = preflight["defaults"]
+    body = _block(values, _no_plan(), preflight["inputs"], [])
     body["lane"] = "gpu" if any(
         "cuda" in str(value).lower() for value in kwargs.values()) else "cpu"
     return body
@@ -1249,37 +1259,51 @@ def _normalize_extract(ep, config, options) -> dict:
 
 def _execute_extract(ep, config, plan, report):
     from viki.perception import extract_episode
-    return extract_episode(ep, **dict(config))
+    kwargs = dict(config)
+    kwargs.pop("defaults", None)
+    return extract_episode(ep, report=report, **kwargs)
 
 
 def _normalize_prepare(ep, config, options) -> dict:
-    from viki.prepare import prepare_episode
-    kwargs = _signature_kwargs(prepare_episode, config, "prepare",
+    from viki.prepare import prepare_episode, prepare_input_preflight
+    raw = dict(config)
+    raw.pop("defaults", None)
+    raw.pop("profile_spec", None)
+    kwargs = _signature_kwargs(prepare_episode, raw, "prepare",
                                ignore=("ep", "report"))
-    if kwargs.get("profile") is not None:
-        from viki.perception import get_profile
-        get_profile(kwargs["profile"])
-    pins = [_pin(ep.rec_npz, "rec_npz")]
-    return _block(kwargs, _no_plan(), pins, [])
+    preflight = prepare_input_preflight(ep, kwargs)
+    values = dict(preflight["config"])
+    values["profile_spec"] = preflight["profile_spec"]
+    values["defaults"] = preflight["defaults"]
+    return _block(values, _no_plan(), preflight["inputs"], [])
 
 
 def _execute_prepare(ep, config, plan, report):
     from viki.prepare import prepare_episode
-    return prepare_episode(ep, report=report, **dict(config))
+    kwargs = dict(config)
+    kwargs.pop("defaults", None)
+    kwargs.pop("profile_spec", None)
+    return prepare_episode(ep, report=report, **kwargs)
 
 
 def _normalize_cloud(ep, config, options) -> dict:
-    from viki.perception import build_cloud
-    kwargs = _signature_kwargs(build_cloud, config, "cloud",
+    from viki.perception import build_cloud, cloud_input_preflight
+    raw = dict(config)
+    raw.pop("defaults", None)
+    kwargs = _signature_kwargs(build_cloud, raw, "cloud",
                                ignore=("ep", "report"))
     if kwargs.get("output_dir") is not None:
         kwargs["output_dir"] = str(_absolute(kwargs["output_dir"], "output_dir"))
-    return _block(kwargs, _no_plan(), _recording_pins(ep), [])
+    preflight = cloud_input_preflight(ep, kwargs)
+    values = dict(preflight["config"])
+    values["defaults"] = preflight["defaults"]
+    return _block(values, _no_plan(), preflight["inputs"], [])
 
 
 def _execute_cloud(ep, config, plan, report):
     from viki.perception import build_cloud
     kwargs = dict(config)
+    kwargs.pop("defaults", None)
     if kwargs.get("output_dir") is not None:
         kwargs["output_dir"] = Path(kwargs["output_dir"])
     return build_cloud(ep, report=report, **kwargs)
@@ -1304,7 +1328,9 @@ def _execute_hand_fit(ep, config, plan, report):
 
 def _normalize_default_retarget(ep, config, options) -> dict:
     from viki.retarget import config_from_options
-    raw = _strict_keys(config, frozenset({"robot", "options", "plan_id"}),
+    incoming = dict(config)
+    incoming.pop("defaults", None)
+    raw = _strict_keys(incoming, frozenset({"robot", "options", "plan_id"}),
                        "default_retarget")
     robot = raw.get("robot")
     retarget_options = raw.get("options") or {}
@@ -1321,7 +1347,10 @@ def _normalize_default_retarget(ep, config, options) -> dict:
     elif cfg.object_grasp and ep.object_models_npz.is_file():
         pins.append(_pin(ep.object_models_npz, "object_models"))
     normalized = {"robot": robot, "options": json_value(dict(retarget_options)),
-                  "plan_id": plan_name}
+                  "plan_id": plan_name,
+                  "defaults": configuration((
+                      "RETARGET_", "MODELS_DIR", "ROBOT_DESCRIPTIONS_CACHE",
+                      "PERCEPTION_HAND_POSE_SOURCE"))}
     details = {"effective_config": json_value(cfg)}
     return _block(normalized, {"requested": plan_name, "run_id": None},
                   pins, [], details)
@@ -1329,9 +1358,11 @@ def _normalize_default_retarget(ep, config, options) -> dict:
 
 def _execute_default_retarget(ep, config, plan, report):
     from viki.retarget import retarget_episode
-    return retarget_episode(ep, robot=config.get("robot"),
-                            options=dict(config.get("options") or {}),
-                            plan_id=config.get("plan_id"), report=report)
+    values = dict(config)
+    values.pop("defaults", None)
+    return retarget_episode(ep, robot=values.get("robot"),
+                            options=dict(values.get("options") or {}),
+                            plan_id=values.get("plan_id"), report=report)
 
 
 def _normalize_object_relative(ep, config, options) -> dict:

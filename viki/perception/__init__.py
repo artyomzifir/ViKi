@@ -56,7 +56,8 @@ __all__ = ["load_fitted_hand_joints",
     "HandGeometryTrack",
     "load_recorded_object_track", "inspect_object_tracks",
     "load_object_pose_batch", "ObjectPoseBatch",
-    "RecordedSceneReader", "extract_episode", "build_cloud", "refine_cln",
+    "RecordedSceneReader", "extract_episode", "extraction_input_preflight",
+    "build_cloud", "cloud_input_preflight", "refine_cln",
     "fit_hand_episode", "fit_hand_input_preflight", "HandFitNoFitError",
     "inspect_recording",
     "import_camera_masks",
@@ -85,8 +86,8 @@ __all__ = ["load_fitted_hand_joints",
     "load_backend",
 ]
 
-from viki.perception.extract import extract_episode
-from viki.perception.cloud import build_cloud
+from viki.perception.extract import extract_episode, extraction_input_preflight
+from viki.perception.cloud import build_cloud, cloud_input_preflight
 from viki.perception.hand_fit import (
     HandFitNoFitError, fit_hand_episode, fit_hand_input_preflight, refine_cln,
 )

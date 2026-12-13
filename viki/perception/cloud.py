@@ -329,6 +329,43 @@ def _pack(xyz: np.ndarray, rgb: np.ndarray) -> bytes:
     )
 
 
+def cloud_input_preflight(ep, cfg=None) -> dict:
+    """Pin the raw recording, calibration preset and ``CLOUD_*`` defaults.
+
+    Public helper shared by the workflow normalizer and the executor.  The
+    cloud stage reads module tunables directly, so a request must carry the
+    exact defaults snapshot it was normalized against.
+    """
+    from viki.runs import artifact, configuration, raw_inputs
+
+    values = dict(cfg or {})
+    defaults = configuration(("CLOUD_",))
+    inputs = [artifact(ep, item) for item in raw_inputs(ep)]
+    bg_subtract = values.get("bg_subtract")
+    if bg_subtract is None:
+        bg_subtract = defaults.get("CLOUD_BG_SUBTRACT", True)
+    if bg_subtract:
+        preset = _read_json(ep.meta_path).get("calibration_preset")
+        if preset:
+            from viki.calibration import presets
+            preset_file = Path(presets.preset_path(str(preset)))
+            if preset_file.is_file():
+                inputs.append(artifact(ep, preset_file))
+                try:
+                    data = json.loads(preset_file.read_text())
+                except (OSError, ValueError):
+                    data = {}
+                for _dev, entry in sorted((data.get("background") or {}).items()):
+                    plate = preset_file.parent / str(entry.get("file", ""))
+                    if plate.is_file():
+                        inputs.append(artifact(ep, plate))
+    unique: dict[str, dict] = {}
+    for entry in inputs:
+        unique.setdefault(entry["path"], entry)
+    return {"config": values, "defaults": defaults,
+            "inputs": list(unique.values())}
+
+
 def build_cloud(
     ep,
     stride: int | None = None,

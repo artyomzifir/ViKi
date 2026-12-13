@@ -19,7 +19,7 @@ from viki.dsp import smooth_landmark_sequence, interpolate_nans
 from viki.perception.hand_angles import compute_end_effector_pose
 from viki.contracts import HAND_LM_COUNT, LM
 import viki.config as config
-from viki.runs import tracked, configuration
+from viki.runs import artifact, tracked, configuration
 
 logger = logging.getLogger(__name__)
 
@@ -836,20 +836,36 @@ def generate_stage_checkpoints(
     return outputs
 
 
-def _prepare_spec(args):
+def prepare_input_preflight(ep, cfg=None) -> dict:
+    """Pin every recording input ``prepare_episode`` actually reads.
+
+    Public helper shared by the workflow normalizer, the durable executor and
+    the tracked stage.  Missing optional sidecars keep a ``missing`` artifact
+    descriptor, so their later appearance changes the request; ``joints3d`` is
+    an input only when ``observations.npz`` cannot rebuild it.
+    """
     from viki.perception import get_profile
-    ep = args["ep"]
-    profile = get_profile(args["profile"])
-    values = {k: v for k, v in args.items() if k not in {"ep", "report"}}
-    values["profile_spec"] = profile
-    values["defaults"] = configuration(("PERCEPTION_", "SKELETON_", "GRIPPER"))
-    inputs = [ep.rec_npz, ep.raw_dir / "timestamps.json", ep.raw_dir / "observations.npz",
-              ep.raw_dir / "observations_meta.json"]
-    inputs.extend(ep.raw_dir / name for name in ("intrinsics.json", "extrinsics.json"))
-    # A supplied joints3d is an input only when observations cannot rebuild it.
+
+    values = dict(cfg or {})
+    profile = get_profile(values.get("profile"))
+    defaults = configuration(("PERCEPTION_", "SKELETON_", "GRIPPER"))
+    paths = [ep.rec_npz, ep.raw_dir / "timestamps.json",
+             ep.raw_dir / "observations.npz", ep.raw_dir / "observations_meta.json",
+             ep.raw_dir / "intrinsics.json", ep.raw_dir / "extrinsics.json"]
     if not (ep.raw_dir / "observations.npz").is_file():
-        inputs.append(ep.raw_dir / "joints3d.npz")
-    return {"config": values, "inputs": inputs, "outputs": [ep.cln_npz],
+        paths.append(ep.raw_dir / "joints3d.npz")
+    return {"config": values, "defaults": defaults, "profile_spec": profile,
+            "inputs": [artifact(ep, path) for path in paths]}
+
+
+def _prepare_spec(args):
+    ep = args["ep"]
+    preflight = prepare_input_preflight(
+        ep, {k: v for k, v in args.items() if k not in {"ep", "report"}})
+    values = dict(preflight["config"])
+    values["profile_spec"] = preflight["profile_spec"]
+    values["defaults"] = preflight["defaults"]
+    return {"config": values, "inputs": preflight["inputs"], "outputs": [ep.cln_npz],
             "dependencies": ["extract"]}
 
 
