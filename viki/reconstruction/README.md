@@ -137,6 +137,15 @@ mesh per object plus an explicit pose track with declared provenance, the
 archived convex-hull removal policy, and a `PhotographicPlateConfig`. Nothing
 about a rig is assumed — no camera ID, count or world is read from the code.
 
+Supplied object geometry is one mesh file per declared object ID (`.obj`,
+`.ply`, `.stl` or any other pinned Trimesh format, loaded with
+`trimesh.load(path, force="mesh")` exactly as the archived rig script; `.npz`
+with a `vertices` array remains an explicit alternative) plus a pose track whose
+`poses_world`, `object_ids`, `timestamps_us` and `world_frame` must match the
+recording's world and source clock exactly. Mesh vertices are object-local; the
+track pose places them in that world frame. Only the projected convex hull is
+used, for removal.
+
 Every frame of the source recording is read through `RecordedSceneReader` at
 the mask revision's rectified resolution (or an explicit `max_width`, which must
 match — masks are never resampled). RGB and the removal mask are streamed into

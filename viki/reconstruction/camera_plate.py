@@ -223,93 +223,28 @@ def validate_camera_plate_config(config) -> CameraPlateConfig:
 
 
 def _mesh_vertices(path: Path) -> np.ndarray:
-    """Load XYZ vertices from a supplied ``.npz`` (``vertices``) or ``.ply``."""
+    """Load object vertices exactly as the archived rig script did.
+
+    ``.npz`` archives are an explicit path format holding ``vertices``; every
+    other supplied mesh file (``.obj``, ``.ply``, ``.stl`` and the rest of the
+    pinned Trimesh loaders) goes through ``trimesh.load(path, force="mesh")``
+    unchanged — no scaling, merging or repair. Trimesh is imported lazily so
+    the web/test process stays light; it is already pinned in the runtime.
+    """
     if path.suffix.lower() == ".npz":
         with np.load(path, allow_pickle=False) as data:
             if "vertices" not in data.files:
                 raise ValueError(f"mesh archive lacks 'vertices': {path}")
             vertices = np.array(data["vertices"], dtype=np.float64, copy=True)
-    elif path.suffix.lower() == ".ply":
-        vertices = _ply_vertices(path)
     else:
-        raise ValueError(f"unsupported mesh format (use .npz or .ply): {path}")
+        import trimesh
+        mesh = trimesh.load(str(path), force="mesh")
+        vertices = np.asarray(mesh.vertices, dtype=np.float64)
     if vertices.ndim != 2 or vertices.shape[1] < 3 or len(vertices) < 3:
         raise ValueError(f"mesh vertices must be (N,3) with N>=3: {path}")
-    vertices = vertices[:, :3]
-    if not np.all(np.isfinite(vertices)):
+    if not np.all(np.isfinite(vertices[:, :3])):
         raise ValueError(f"mesh vertices must be finite: {path}")
-    return vertices
-
-
-def _ply_vertices(path: Path) -> np.ndarray:
-    with path.open("rb") as stream:
-        if stream.readline().strip() != b"ply":
-            raise ValueError(f"not a PLY file: {path}")
-        fmt, vertex_count, properties, element = None, None, [], None
-        while True:
-            line = stream.readline()
-            if not line:
-                raise ValueError(f"truncated PLY header: {path}")
-            parts = line.strip().split()
-            if not parts:
-                continue
-            if parts[0] == b"format":
-                fmt = parts[1].decode()
-            elif parts[0] == b"element":
-                element = parts[1].decode()
-                if element == "vertex":
-                    vertex_count = int(parts[2])
-            elif parts[0] == b"property" and element == "vertex":
-                if parts[1] == b"list":
-                    raise ValueError(f"vertex list property is unsupported: {path}")
-                properties.append((parts[-1].decode(), parts[1].decode()))
-            elif parts[0] == b"end_header":
-                break
-        if fmt not in {"ascii", "binary_little_endian"} or not vertex_count:
-            raise ValueError(f"unsupported PLY format/count: {path} ({fmt}, {vertex_count})")
-        names = [name for name, _ in properties]
-        columns = [names.index(axis) for axis in ("x", "y", "z") if axis in names]
-        if len(columns) != 3:
-            raise ValueError(f"PLY vertices need x/y/z properties: {path}")
-        if fmt == "ascii":
-            rows = np.loadtxt(stream, max_rows=vertex_count, ndmin=2)
-            return np.asarray(rows[:, columns], np.float64)
-        types = {"float": "f4", "float32": "f4", "double": "f8", "float64": "f8"}
-        if any(dtype not in types for _, dtype in properties):
-            raise ValueError(f"PLY vertex properties must be float: {path}")
-        dtype = np.dtype([(name, types[kind]) for name, kind in properties])
-        raw = np.frombuffer(stream.read(dtype.itemsize * vertex_count), dtype=dtype,
-                            count=vertex_count)
-        return np.column_stack([np.asarray(raw[axis], np.float64)
-                                for axis in ("x", "y", "z")])
-
-
-def projected_object_silhouette(vertices, poses_world, K, T_world_camera, shape, *,
-                                hull_dilation_px=25):
-    """Pure union of projected mesh convex hulls, dilated once.
-
-    This reproduces the archived rig projection: object vertices transformed by
-    each world pose, brought into camera coordinates, clipped at the near plane,
-    projected with ``K``, filled as a convex hull and the combined mask dilated
-    by ``hull_dilation_px``. It is used only to *remove* object pixels; no pose
-    is estimated and no depth is invented.
-    """
-    K = np.asarray(K, np.float64)
-    T = np.asarray(T_world_camera, np.float64)
-    height, width = int(shape[0]), int(shape[1])
-    mask = np.zeros((height, width), np.uint8)
-    for vertices_i, pose in zip(vertices, np.asarray(poses_world, np.float64)):
-        vertices_i = np.asarray(vertices_i, np.float64)
-        xyz = ((vertices_i @ pose[:3, :3].T + pose[:3, 3]) - T[:3, 3]) @ T[:3, :3]
-        xyz = xyz[xyz[:, 2] > .01]
-        if len(xyz) < 3:
-            continue
-        uv = xyz[:, :2] / xyz[:, 2:] @ K[:2, :2].T + K[:2, 2]
-        hull = cv2.convexHull(np.clip(np.rint(uv), -10000, 10000).astype(np.int32))
-        cv2.fillConvexPoly(mask, hull, 1)
-    if hull_dilation_px > 1:
-        mask = cv2.dilate(mask, np.ones((hull_dilation_px,) * 2, np.uint8))
-    return mask.astype(bool)
+    return vertices[:, :3]
 
 
 # ─────────────────────────── preflight helpers ────────────────────────────
