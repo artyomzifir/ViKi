@@ -363,6 +363,7 @@ class ArticulatedRetargetConfig:
     prefix_control: str | None = None
     prefix_report: str | None = None
     prefix_sha256: str | None = None
+    prefix_source_sha256: str | None = None
     initial_q: tuple[float, ...] | None = None
 
     def __post_init__(self) -> None:
@@ -445,12 +446,30 @@ class ArticulatedRetargetConfig:
                 raise ValueError("prefix_sha256 must be a 64-character hexadecimal digest")
             object.__setattr__(self, "prefix_sha256", prefix_sha256.lower())
 
-        supplied_prefix = (prefix_control, prefix_report, prefix_sha256)
+        prefix_source_sha256 = self.prefix_source_sha256
+        if prefix_source_sha256 is not None:
+            prefix_source_sha256 = _nonempty_str(
+                prefix_source_sha256, name="prefix_source_sha256"
+            ).strip()
+            if len(prefix_source_sha256) != 64 or any(
+                character not in "0123456789abcdefABCDEF"
+                for character in prefix_source_sha256
+            ):
+                raise ValueError(
+                    "prefix_source_sha256 must be a 64-character hexadecimal digest"
+                )
+            object.__setattr__(
+                self, "prefix_source_sha256", prefix_source_sha256.lower()
+            )
+
+        supplied_prefix = (
+            prefix_control, prefix_report, prefix_sha256, prefix_source_sha256,
+        )
         if method == ARTICULATED_PREFIX_METHOD:
             if any(value is None for value in supplied_prefix):
                 raise ValueError(
                     "shadow-verified-continuation-v1 requires prefix_control, "
-                    "prefix_report and prefix_sha256"
+                    "prefix_report, prefix_sha256 and prefix_source_sha256"
                 )
         elif any(value is not None for value in supplied_prefix):
             raise ValueError(

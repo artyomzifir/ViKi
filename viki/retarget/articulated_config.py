@@ -31,6 +31,7 @@ _FIELD_NAMES = frozenset(
         "prefix_control",
         "prefix_report",
         "prefix_sha256",
+        "prefix_source_sha256",
         "initial_q",
     }
 )

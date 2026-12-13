@@ -23,6 +23,7 @@ from viki.retarget.grippers import (  # noqa: F401
 from viki.retarget.robots import RobotConfig, normalize_robot  # noqa: F401
 from viki.retarget.plans import list_plans, plan_episode, select_plan, validate_plan_id
 from viki.retarget.archive import load_archive, write_hdf5_archive
+from viki.retarget.articulated import retarget_articulated_episode  # noqa: F401
 from viki.retarget.control_archive import (  # noqa: F401
     SHADOW_HAND_WRIST_JOINTS,
     control_plan_archive,
@@ -93,6 +94,7 @@ __all__ = [
     "RetargetConfig",
     "config_from_options",
     "retarget_episode", "retarget_shadow_episode",
+    "retarget_articulated_episode",
     "retarget_prerequisite_errors",
     "retime_commands",
     "command_velocity_margin",

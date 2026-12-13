@@ -16,6 +16,7 @@ _PREFIX = {
     "prefix_control": "data/control.npz",
     "prefix_report": "data/report.json",
     "prefix_sha256": "a" * 64,
+    "prefix_source_sha256": "b" * 64,
 }
 _BASE = {
     "assembly_urdf": "models/assembly.urdf",

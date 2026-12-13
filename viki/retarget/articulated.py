@@ -1,0 +1,722 @@
+"""Public orchestration of the articulated object-relative Shadow methods.
+
+This module runs the two registered articulated methods end to end: hand
+fitting on an explicitly supplied fitting model, object-relative palm targets,
+framewise constrained IK against the complete vendor assembly, validated
+retiming, and — only on an accepted full-path check — a schema-10 plan archive.
+
+It owns no numerical objective.  Every solve, check and archive is delegated to
+the public helper of its own package (``hand_fit``, ``object_targets``,
+``framewise``, ``refinement``, ``validation``, ``timing``,
+``control_archive``).  Pinocchio and the collision geometry are imported and
+built lazily; importing this module loads no SDK, GPU or robotics stack.
+
+Method semantics
+----------------
+``shadow-verified-continuation-v1`` requires a pinned prefix control whose
+source SHA-256, full joint order, world frame, base pose and source clock prefix
+are checked against this episode before anything is solved.  Equal synthetic
+timestamps alone are not enough: ``ArticulatedRetargetConfig.prefix_source_sha256``
+must equal this episode's ``cln.npz`` digest.  The frozen commands and their
+action times are carried bitwise and are never refined.
+
+``shadow-anatomical-object-v1`` has no prefix and starts from ``initial_q`` or
+the RobotConfig home pose with zero wrist angles.
+
+The result is a kinematic control.  Contact, task success, physics and hardware
+readiness stay unverified; optimizer termination is reported separately from the
+accepted constraint set.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from collections.abc import Mapping
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+import xml.etree.ElementTree as ET
+
+import numpy as np
+from scipy.spatial.transform import Rotation
+
+from viki.contracts import (
+    ARTICULATED_PREFIX_METHOD,
+    PLAN_V10_KEYS,
+    WORKSPACE_ROOT,
+    ArticulatedRetargetConfig,
+    Episode,
+)
+from viki.runs import atomic_json, file_hash, recording
+
+from .archive import write_hdf5_archive
+from .articulated_config import retarget_method_info
+from .control_archive import control_plan_archive, validate_imported_control
+from .frames import base_rotation, calibration_rotation_to_robot, calibration_to_robot
+from .framewise import SHADOW_FRAMEWISE_V1, solve_framewise_targets
+from .hand_fit import fit_hand_geometry
+from .hand_profiles import HUMAN_FROM_SHADOW, SHADOW_SEGMENT_DIRECTIONS_V1
+from .object_targets import OBJECT_LIFT_RELATIVE_V1, object_relative_palm_targets
+from .plans import register_plan, validate_plan_id
+from .refinement import SHADOW_CLEARANCE_REFINEMENT_V1, refine_clearance_frames
+from .robots import normalize_robot
+from .solver import PinocchioKinematics
+from .timing import retime_commands
+from .validation import SHADOW_KINEMATIC_VALIDATION_V1, validate_articulated_commands
+
+__all__ = ["retarget_articulated_episode"]
+
+WRIST_JOINTS = ("rh_WRJ2", "rh_WRJ1")
+SELF_CLEARANCE_M = 0.001
+COLLISION_PAIRS = 8
+FINGER_BLEND_FRAMES = 20
+
+
+def _notify(report, **fields: Any) -> None:
+    if report is not None:
+        report(**fields)
+
+
+def _require_file(value: object, label: str, suffix: str | None = None) -> Path:
+    if not isinstance(value, (str, os.PathLike)):
+        raise ValueError(f"{label} must be a filesystem path")
+    path = Path(value).expanduser()
+    if not path.is_file():
+        raise ValueError(f"{label} does not exist: {path}")
+    if suffix is not None and path.suffix.lower() != suffix:
+        raise ValueError(f"{label} must be a {suffix} file, got {path}")
+    return path.resolve()
+
+
+def _workspace_path(value: object, label: str) -> Path:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{label} must be a non-empty path string")
+    path = Path(value).expanduser()
+    if not path.is_absolute():
+        path = Path(WORKSPACE_ROOT) / path
+    return path
+
+
+def _mesh_files(urdf: Path) -> tuple[Path, ...]:
+    """Collision/visual meshes referenced by ``urdf``, resolved on disk."""
+    tree = ET.parse(urdf)
+    root = tree.getroot()
+    elements = [
+        element
+        for link in root.iter("link")
+        for collision in link.findall("collision")
+        for element in collision.iter("mesh")
+    ]
+    if not elements:
+        elements = list(root.iter("mesh"))
+    found = set()
+    for element in elements:
+        name = (element.get("filename") or "").strip().replace("file://", "")
+        if not name:
+            raise ValueError(f"assembly URDF {urdf} has a mesh without a filename")
+        if name.startswith("package://"):
+            raise ValueError(
+                f"assembly URDF {urdf} references an unresolved package mesh {name!r}"
+            )
+        path = Path(name)
+        if not path.is_absolute():
+            path = urdf.parent / path
+        if not path.is_file():
+            raise ValueError(f"assembly URDF collision mesh does not exist: {path}")
+        found.add(path.resolve())
+    if not found:
+        raise ValueError(f"assembly URDF {urdf} references no collision meshes")
+    return tuple(sorted(found))
+
+
+def _atomic_npz(path: Path, **arrays: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.tmp")
+    try:
+        with temporary.open("wb") as stream:
+            np.savez_compressed(stream, **arrays)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _joint_names_from_model(model, robot) -> tuple[str, ...]:
+    """Six arm joints, the two vendor wrist joints, then the 22 finger joints."""
+    arm = tuple(robot.joint_names)
+    hand = [str(name) for name in model.names if str(name).startswith("rh_")]
+    missing = [name for name in WRIST_JOINTS if name not in hand]
+    if missing:
+        raise ValueError(f"assembly URDF is missing vendor wrist joint(s) {missing}")
+    fingers = [name for name in hand if name not in WRIST_JOINTS]
+    return arm + WRIST_JOINTS + tuple(fingers)
+
+
+def _limits(model, robot, names) -> tuple[np.ndarray, np.ndarray]:
+    arm = tuple(robot.joint_names)
+    lower, upper = [], []
+    for index, name in enumerate(names):
+        if index < len(arm):
+            low, high = robot.position_limits[index]
+        else:
+            joint = int(model.getJointId(name))
+            if joint >= model.njoints:
+                raise ValueError(f"assembly URDF does not declare joint {name!r}")
+            q_index = int(model.idx_qs[joint])
+            low = float(model.lowerPositionLimit[q_index])
+            high = float(model.upperPositionLimit[q_index])
+        if not np.isfinite(low) or not np.isfinite(high) or low >= high:
+            raise ValueError(f"joint {name!r} needs a finite, non-empty URDF range")
+        lower.append(float(low))
+        upper.append(float(high))
+    return np.asarray(lower), np.asarray(upper)
+
+
+def _speed_limits(model, names) -> np.ndarray:
+    limits = []
+    for name in names:
+        joint = int(model.getJointId(name))
+        index = int(model.idx_vs[joint])
+        value = float(model.velocityLimit[index])
+        if not np.isfinite(value) or value <= 0.0:
+            raise ValueError(f"joint {name!r} needs a finite positive URDF speed limit")
+        limits.append(value)
+    return np.asarray(limits)
+
+
+def _floor_in_robot_base(cfg: ArticulatedRetargetConfig) -> tuple[tuple[float, float, float], float]:
+    """Calibration-frame table plane ``z = 0`` expressed in the robot base.
+
+    ``calibration_to_robot`` maps ``p_robot = R^T (p_cal - base_position)``.  The
+    plane through the calibration origin with normal ``+z`` therefore has
+    robot-frame normal ``R^T z`` and signed offset ``-z . base_position``.
+    """
+    rotation = base_rotation(cfg.base_rpy_deg)
+    normal = rotation.T @ np.asarray((0.0, 0.0, 1.0))
+    normal = normal / np.linalg.norm(normal)
+    points = (np.zeros(3) - np.asarray(cfg.base_position)) @ rotation
+    offset = float(normal @ points)
+    return (float(normal[0]), float(normal[1]), float(normal[2])), offset
+
+
+def _compare(value: object, expected, label: str) -> None:
+    actual = np.asarray(value, dtype=np.float64)
+    if actual.shape != np.shape(expected) or not np.array_equal(
+        actual, np.asarray(expected, dtype=np.float64)
+    ):
+        raise ValueError(
+            f"prefix {label} does not match this retarget request: "
+            f"prefix={actual.tolist()}, requested={np.asarray(expected).tolist()}"
+        )
+
+
+def _prefix_control(ep: Episode, cfg: ArticulatedRetargetConfig, frame: str):
+    """Read and pin the verified continuation prefix, or raise."""
+    control_file = _require_file(cfg.prefix_control, "prefix_control", ".npz")
+    report_file = _require_file(cfg.prefix_report, "prefix_report", ".json")
+    control_sha = file_hash(control_file)
+    if control_sha != cfg.prefix_sha256:
+        raise ValueError(
+            "prefix_control does not match prefix_sha256: "
+            f"expected {cfg.prefix_sha256}, actual {control_sha}"
+        )
+    cln_sha = file_hash(ep.cln_npz)
+    if cln_sha != cfg.prefix_source_sha256:
+        raise ValueError(
+            "prefix_source_sha256 does not match this episode's cln.npz: "
+            f"expected {cfg.prefix_source_sha256}, actual {cln_sha}"
+        )
+    with np.load(control_file, allow_pickle=False) as archive:
+        control = {key: archive[key].copy() for key in archive.files}
+    summary = validate_imported_control(control)
+    prefix_report = json.loads(report_file.read_text())
+    if prefix_report.get("accepted_kinematic_control") is not True:
+        raise ValueError("prefix report did not accept the prefix control")
+    if str(prefix_report.get("source_sha256", "")).lower() != cfg.prefix_source_sha256:
+        raise ValueError("prefix report source_sha256 does not match prefix_source_sha256")
+    declared_frame = prefix_report.get("coordinate_frame") or prefix_report.get("world_frame")
+    if declared_frame is not None and str(declared_frame).strip() != frame:
+        raise ValueError(
+            f"prefix world frame {declared_frame!r} does not match {frame!r}"
+        )
+    _compare(control["base_position"], cfg.base_position, "base_position")
+    _compare(control["base_rpy_deg"], cfg.base_rpy_deg, "base_rpy_deg")
+    for key in ("base_position", "base_rpy_deg"):
+        if key in prefix_report:
+            _compare(prefix_report[key], getattr(cfg, key), key)
+    return control, summary, prefix_report, control_file, report_file
+
+
+def _prefix_urdf(prefix_report: Mapping[str, Any], key: str, candidates, label: str) -> Path:
+    for name in candidates:
+        value = prefix_report.get(name)
+        if isinstance(value, str) and value.strip():
+            path = _workspace_path(value, f"prefix report {name}")
+            if not path.is_file():
+                raise ValueError(f"prefix report {name} does not exist: {path}")
+            return path.resolve()
+    raise ValueError(f"prefix report does not name the {label} it was computed against")
+
+
+def _validate_prefix_order(summary, names, fitting, assembly, prefix_report) -> None:
+    if tuple(summary["joint_names"]) != tuple(names):
+        raise ValueError(
+            "prefix joint order does not match the assembly joint order; expected "
+            f"{list(names)}, got {list(summary['joint_names'])}"
+        )
+    supplied_fitting = _prefix_urdf(
+        prefix_report, "source_urdf", ("source_urdf", "fitting_urdf"), "fitting model",
+    )
+    if file_hash(supplied_fitting) != file_hash(fitting):
+        raise ValueError("prefix report fitting model differs from fitting_urdf")
+    supplied_assembly = _prefix_urdf(
+        prefix_report, "new_urdf", ("new_urdf", "assembly_urdf", "urdf"), "assembly",
+    )
+    if file_hash(supplied_assembly) != file_hash(assembly):
+        raise ValueError("prefix report assembly differs from assembly_urdf")
+
+
+def retarget_articulated_episode(
+    ep: Episode,
+    cfg: ArticulatedRetargetConfig,
+    *,
+    plan_id: str,
+    report=None,
+) -> str:
+    """Run one registered articulated method and archive the accepted plan.
+
+    Returns the plan path of the new completed ``retarget`` run.  The named plan
+    is registered only after that run completes; a failed solve or check keeps
+    the candidate, protocol, head/validation traces and optimizer diagnostics
+    under the failed run directory and raises.
+    """
+    if not isinstance(ep, Episode):
+        raise TypeError("ep must be an Episode")
+    if not isinstance(cfg, ArticulatedRetargetConfig):
+        raise TypeError("cfg must be an ArticulatedRetargetConfig")
+    name = validate_plan_id(plan_id)
+    information = retarget_method_info(cfg.method)
+    if information.status != "experimental":
+        raise ValueError(f"method {cfg.method!r} is not an experimental articulated method")
+    if not ep.cln_npz.is_file():
+        raise ValueError(f"episode {ep.id} has no cln.npz")
+    from viki.perception import load_hand_geometry, load_object_pose_batch
+    if cfg.method == ARTICULATED_PREFIX_METHOD:
+        missing_prefix = [
+            key for key in ("prefix_control", "prefix_report", "prefix_sha256",
+                            "prefix_source_sha256")
+            if getattr(cfg, key) is None
+        ]
+        if missing_prefix:
+            raise ValueError(f"continuation requires {missing_prefix}")
+    else:
+        if any(getattr(cfg, key) is not None for key in (
+            "prefix_control", "prefix_report", "prefix_sha256", "prefix_source_sha256",
+        )):
+            raise ValueError(f"{cfg.method} is prefix-free")
+
+    fitting = _require_file(cfg.fitting_urdf, "fitting_urdf", ".urdf")
+    assembly = _require_file(cfg.assembly_urdf, "assembly_urdf", ".urdf")
+    meshes = _mesh_files(assembly)
+    hand = load_hand_geometry(ep)
+    batch = load_object_pose_batch(
+        ep,
+        tracks_path=cfg.object_tracks_path,
+        object_ids=cfg.object_ids or None,
+        pose_provenance=cfg.object_pose_provenance,
+        min_confidence=cfg.min_object_confidence,
+    )
+    if not np.array_equal(batch.timestamps_us, hand.timestamps_us):
+        raise ValueError("object and hand tracks are on different clocks")
+    if batch.coordinate_frame != hand.coordinate_frame:
+        raise ValueError(
+            f"object world frame {batch.coordinate_frame!r} does not match the hand "
+            f"frame {hand.coordinate_frame!r}"
+        )
+    source_times = np.asarray(hand.timestamps_us, dtype=np.int64).copy()
+    frames = int(source_times.shape[0])
+    cln_sha = file_hash(ep.cln_npz)
+
+    prefix = prefix_summary = prefix_report = None
+    prefix_files: list[Path] = []
+    frozen = 0
+    if cfg.method == ARTICULATED_PREFIX_METHOD:
+        prefix, prefix_summary, prefix_report, _, _ = _prefix_control(
+            ep, cfg, hand.coordinate_frame
+        )
+        frozen = int(prefix_summary["frames"])
+        if frozen >= frames:
+            raise ValueError(
+                f"prefix has {frozen} frames but the episode has {frames}"
+            )
+        if not np.array_equal(prefix["source_timestamps"], source_times[:frozen]):
+            raise ValueError("prefix source timestamps are not a prefix of cln.npz")
+        prefix_files = [
+            _require_file(cfg.prefix_control, "prefix_control", ".npz"),
+            _require_file(cfg.prefix_report, "prefix_report", ".json"),
+        ]
+
+    from viki.runs import json_value
+
+    base = {
+        "method": cfg.method,
+        "method_status": information.status,
+        "production_ready": information.production_ready,
+        "plan_id": name,
+        "fitting_urdf": {"path": str(fitting), "sha256": file_hash(fitting)},
+        "assembly_urdf": {"path": str(assembly), "sha256": file_hash(assembly)},
+        "assembly_collision_meshes": {
+            str(path): file_hash(path) for path in meshes
+        },
+        "base_position": list(cfg.base_position),
+        "base_rpy_deg": list(cfg.base_rpy_deg),
+        "coordinate_frame": hand.coordinate_frame,
+        "clock": {"frames": frames, "first_us": int(source_times[0]),
+                  "last_us": int(source_times[-1]), "sha256": cln_sha},
+        "object_pose_provenance": json_value(batch.provenance),
+        "object_ids": list(batch.object_ids),
+        "profiles": {
+            "hand_fit": SHADOW_SEGMENT_DIRECTIONS_V1.name,
+            "object_target": OBJECT_LIFT_RELATIVE_V1.name,
+            "framewise": SHADOW_FRAMEWISE_V1.name,
+            "refinement": SHADOW_CLEARANCE_REFINEMENT_V1.name,
+            "validation": SHADOW_KINEMATIC_VALIDATION_V1.name,
+        },
+        "self_collision_clearance_m": SELF_CLEARANCE_M,
+        "collision_pairs": COLLISION_PAIRS,
+        "frozen_prefix_frames": frozen,
+        "prefix_lineage": None if prefix is None else {
+            "control_sha256": cfg.prefix_sha256,
+            "report_sha256": file_hash(Path(cfg.prefix_report)),
+            "source_sha256": cfg.prefix_source_sha256,
+            "accepted_kinematic_control": True,
+        },
+        "task_unverified": True,
+        "physics_unverified": True,
+        "hardware_ready": False,
+    }
+    inputs = [ep.cln_npz, fitting, assembly, *meshes, *prefix_files]
+    if cfg.object_tracks_path:
+        inputs.append(_require_file(cfg.object_tracks_path, "object_tracks_path", ".npz"))
+    elif ep.object_models_npz.is_file():
+        inputs.append(ep.object_models_npz)
+
+    with recording(ep, "retarget", config=base, inputs=inputs) as run:
+        selected = replace(ep, plan_run_dir=run.directory)
+        run.ep = selected
+        run.value["plan_id"] = name
+        run.value["method"] = cfg.method
+        run.save()
+        import pinocchio as pin
+
+        robot = normalize_robot("ur10")
+        fitting_model = pin.buildModelFromUrdf(str(fitting))
+        model = pin.buildModelFromUrdf(str(assembly))
+        collision_model = pin.buildGeomFromUrdf(
+            model, str(assembly), pin.GeometryType.COLLISION
+        )
+        names = _joint_names_from_model(model, robot)
+        arm_count = len(robot.joint_names)
+        active = names[: arm_count + len(WRIST_JOINTS)]
+        finger_names = names[arm_count + len(WRIST_JOINTS):]
+        if len(finger_names) != 22:
+            raise ValueError(
+                f"assembly exposes {len(finger_names)} finger joints, expected 22"
+            )
+        if prefix is not None:
+            _validate_prefix_order(
+                prefix_summary, names, fitting, assembly, prefix_report
+            )
+        lower, upper = _limits(model, robot, names)
+        position_limits = np.column_stack((lower, upper))
+        speeds = _speed_limits(model, names)
+
+        _notify(report, stage="articulated_fit", frames=frames)
+        fit_report: dict[str, Any] = {}
+        fitted = fit_hand_geometry(
+            hand, fitting_model,
+            profile=SHADOW_SEGMENT_DIRECTIONS_V1, report=fit_report,
+        )
+        missing = [joint for joint in finger_names if joint not in fitted]
+        if missing:
+            raise ValueError(f"hand fit did not produce finger joints {missing}")
+        fingers = np.column_stack([fitted[joint] for joint in finger_names]).astype(
+            np.float32
+        )
+        if prefix is not None:
+            prefix_commands = np.asarray(prefix["commands"], dtype=np.float32)
+            if prefix_commands.shape != (frozen, len(names)):
+                raise ValueError("prefix command matrix shape does not match the assembly")
+            fingers[:frozen] = prefix_commands[:, arm_count + len(WRIST_JOINTS):]
+            for index in range(frozen, min(frozen + FINGER_BLEND_FRAMES, frames)):
+                u = (index - frozen + 1) / FINGER_BLEND_FRAMES
+                weight = u * u * (3.0 - 2.0 * u)
+                fingers[index] = (
+                    (1.0 - weight) * fingers[frozen - 1] + weight * fingers[index]
+                )
+
+        positions, rotations, carry, phases = object_relative_palm_targets(
+            hand,
+            object_poses_world=batch.poses_world,
+            object_ids=batch.object_ids,
+            object_timestamps_us=batch.timestamps_us,
+            object_valid=batch.valid,
+            coordinate_frame=batch.coordinate_frame,
+            profile=OBJECT_LIFT_RELATIVE_V1,
+        )
+        rotations = rotations @ HUMAN_FROM_SHADOW
+        positions = calibration_to_robot(positions, cfg.base_position, cfg.base_rpy_deg)
+        rotations = calibration_rotation_to_robot(rotations, cfg.base_rpy_deg)
+        if prefix is not None:
+            positions[:frozen] = np.asarray(prefix["target_positions"], dtype=float)
+            rotations[:frozen] = np.asarray(prefix["target_rotations"], dtype=float)
+
+        normal, offset = _floor_in_robot_base(cfg)
+        kinematics = PinocchioKinematics(
+            SimpleNamespace(model=model, collision_model=collision_model),
+            "rh_palm",
+            actuated_joint_names=active,
+            actuated_position_limits=[tuple(pair) for pair in position_limits[: len(active)]],
+            reference_q=np.zeros(len(active)),
+            passive_joint_positions={
+                joint: fingers[:, index].astype(float)
+                for index, joint in enumerate(finger_names)
+            },
+            gripper_prefix="rh_",
+            floor_normal=normal,
+            floor_offset_m=offset,
+            collision_pairs=COLLISION_PAIRS,
+            collision_min_distance_m=SELF_CLEARANCE_M,
+        )
+        if prefix is None:
+            initial = (
+                np.asarray(cfg.initial_q, dtype=np.float64)
+                if cfg.initial_q is not None
+                else np.r_[np.asarray(robot.home_q, dtype=np.float64),
+                           np.zeros(len(WRIST_JOINTS))]
+            )
+        else:
+            initial = np.asarray(prefix["commands"][frozen - 1, : len(active)], dtype=np.float64)
+        if initial.shape != (len(active),) or not np.isfinite(initial).all():
+            raise ValueError("initial arm state must be finite and have 8 values")
+
+        protocol_path = run.directory / "protocol.json"
+        protocol = dict(
+            base,
+            phases=[dict(phase) for phase in phases],
+            initial_q=initial.tolist(),
+            initialisation=(
+                "prefix_last_8" if prefix is not None else
+                ("config_initial_q" if cfg.initial_q is not None else "robot_home_zero_wrists")
+            ),
+            floor_in_robot_base={"normal": list(normal), "offset_m": offset},
+            action_offset_us=(
+                None if prefix is None else
+                int(prefix["timestamps"][-1]) - int(prefix["source_timestamps"][-1])
+            ),
+            full_original_frame_indices=list(range(frames)),
+            object_target_profile=OBJECT_LIFT_RELATIVE_V1.name,
+            finger_blend_frames=FINGER_BLEND_FRAMES if prefix is not None else 0,
+        )
+        atomic_json(protocol_path, protocol)
+        protocol_sha = hashlib.sha256(protocol_path.read_bytes()).hexdigest()
+        _atomic_npz(
+            run.directory / "finger_fit.npz",
+            commands=fingers,
+            joint_names=np.asarray(finger_names),
+            source_timestamps=source_times,
+            cln_sha256=np.asarray(cln_sha),
+            fitting_urdf_sha256=np.asarray(file_hash(fitting)),
+            prefix_sha256=np.asarray(cfg.prefix_sha256 or ""),
+        )
+        atomic_json(run.directory / "finger_fit.json", fit_report)
+
+        def checkpoint(frame: int, rows: np.ndarray) -> None:
+            _atomic_npz(
+                run.directory / "ik_checkpoint.npz",
+                q=np.asarray(rows, dtype=np.float32),
+                frame_indices=np.arange(len(rows), dtype=np.int64),
+                protocol_sha256=np.asarray(protocol_sha),
+            )
+            _notify(report, stage="articulated_ik", frame=frame, total=frames)
+
+        def progress(diagnostic: Mapping[str, Any]) -> None:
+            _notify(report, stage="articulated_frame", **dict(diagnostic))
+
+        frozen_rows = None if prefix is None else np.asarray(
+            prefix["commands"][:, : len(active)], dtype=np.float64
+        )
+        q, diagnostics = solve_framewise_targets(
+            kinematics, positions, rotations,
+            initial_q=initial,
+            frozen_prefix_q=frozen_rows,
+            profile=SHADOW_FRAMEWISE_V1,
+            report=progress,
+            checkpoint=checkpoint,
+        )
+
+        def build_commands(active_q: np.ndarray) -> np.ndarray:
+            return np.column_stack((active_q, fingers)).astype(np.float32)
+
+        def retime(active_q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+            commands = build_commands(active_q)
+            clock = source_times.copy()
+            if prefix is not None:
+                clock[:frozen] = np.asarray(prefix["timestamps"], dtype=np.int64)
+                clock[frozen:] += int(prefix["timestamps"][-1]) - int(
+                    prefix["source_timestamps"][-1]
+                )
+            times, _margin = retime_commands(clock, commands, speeds)
+            if prefix is not None:
+                if not np.array_equal(
+                    commands[:frozen], np.asarray(prefix["commands"], dtype=np.float32)
+                ):
+                    raise RuntimeError("retiming changed the frozen prefix commands")
+                if not np.array_equal(times[:frozen], np.asarray(prefix["timestamps"], dtype=np.int64)):
+                    raise RuntimeError("retiming changed the frozen prefix action times")
+            return commands, times
+
+        commands, times = retime(q)
+
+        def check(commands: np.ndarray, times: np.ndarray):
+            return validate_articulated_commands(
+                kinematics, commands,
+                active_indices=np.arange(len(active)),
+                timestamps=times,
+                speed_limits=speeds,
+                position_limits=position_limits,
+                target_positions=positions,
+                target_rotations=rotations,
+                carry_mask=carry,
+                profile=SHADOW_KINEMATIC_VALIDATION_V1,
+            )
+
+        validation, traces = check(commands, times)
+        refinement_ledger: tuple[dict[str, Any], ...] = ()
+        if not validation["accepted_kinematic_control"]:
+            blocking = set(validation["failure_reasons"]) - {"floor margin", "collision margin"}
+            offending = sorted(set(
+                validation["checks"]["floor"]["offending_frame_indices"]
+                + validation["checks"]["collision"]["offending_frame_indices"]
+            ))
+            actionable = [index for index in offending if index >= frozen]
+            if blocking or not actionable:
+                atomic_json(run.directory / "validation_report.json", validation)
+                _atomic_npz(run.directory / "validation_traces.npz", **traces)
+                raise RuntimeError(
+                    "articulated control is not accepted and cannot be refined: "
+                    + ", ".join(validation["failure_reasons"])
+                )
+            _notify(report, stage="articulated_refinement", frames=actionable)
+            active_q = np.asarray(commands[:, : len(active)], dtype=np.float32)
+            refined, refinement_ledger = refine_clearance_frames(
+                kinematics, active_q, positions, rotations,
+                frames=actionable,
+                frozen_prefix_frames=frozen,
+                report=lambda entry: _notify(report, stage="articulated_refine_frame", **entry),
+                profile=SHADOW_CLEARANCE_REFINEMENT_V1,
+            )
+            commands, times = retime(refined)
+            validation, traces = check(commands, times)
+
+        atomic_json(
+            run.directory / "optimizer_diagnostics.json",
+            {"framewise": [dict(item) for item in diagnostics],
+             "refinement": [dict(item) for item in refinement_ledger],
+             "scope": "optimizer termination only; not an acceptance, tracking or convergence claim"},
+        )
+        atomic_json(run.directory / "validation_report.json", validation)
+        _atomic_npz(run.directory / "validation_traces.npz", **traces)
+        control = {
+            "commands": np.asarray(commands, dtype=np.float32),
+            "joint_names": np.asarray(names),
+            "timestamps": np.asarray(times, dtype=np.int64),
+            "source_timestamps": source_times,
+            "base_position": np.asarray(cfg.base_position, dtype=np.float64),
+            "base_rpy_deg": np.asarray(cfg.base_rpy_deg, dtype=np.float64),
+            "target_positions": np.asarray(positions, dtype=np.float64),
+            "target_rotations": np.asarray(rotations, dtype=np.float64),
+            "position_error_m": np.asarray(traces["position_error_m"]),
+            "orientation_error_rad": np.asarray(traces["orientation_error_rad"]),
+        }
+        candidate_path = run.directory / "candidate.npz"
+        _atomic_npz(candidate_path, **control)
+        if not validation["accepted_kinematic_control"]:
+            raise RuntimeError(
+                "articulated control failed validation after exact refinement: "
+                + ", ".join(validation["failure_reasons"])
+            )
+
+        source_metadata = {
+            "computation": "retarget_articulated_episode",
+            "method": cfg.method,
+            "method_status": information.status,
+            "production_ready": information.production_ready,
+            "fitting_urdf": base["fitting_urdf"],
+            "assembly_urdf": base["assembly_urdf"],
+            "assembly_collision_meshes": base["assembly_collision_meshes"],
+            "profiles": base["profiles"],
+            "object_pose_provenance": base["object_pose_provenance"],
+            "object_ids": base["object_ids"],
+            "prefix_lineage": base["prefix_lineage"],
+            "clock_sha256": cln_sha,
+            "optimizer_termination": "diagnostics are termination only",
+            "constraints_checked": "exact saved states and command segments",
+            "task_success": "unverified",
+            "physics_success": "unverified",
+            "hardware_ready": False,
+        }
+        plan = control_plan_archive(
+            control,
+            urdf_path=assembly,
+            coordinate_frame=hand.coordinate_frame,
+            source_metadata=source_metadata,
+            source_pose="hand_fit",
+            origin="computed_control",
+            validation_report=validation,
+        )
+        if set(plan) != set(PLAN_V10_KEYS):
+            raise RuntimeError(
+                "computed plan does not match PLAN_V10_KEYS: "
+                f"missing={sorted(set(PLAN_V10_KEYS) - set(plan))}, "
+                f"unexpected={sorted(set(plan) - set(PLAN_V10_KEYS))}"
+            )
+        if int(plan["schema_version"]) != 10:
+            raise RuntimeError("computed plan must be schema version 10")
+        if not np.array_equal(plan["source_timestamps_us"], source_times):
+            raise RuntimeError("plan source clock changed during serialization")
+        if not np.array_equal(plan["timestamps"], times):
+            raise RuntimeError("plan action clock changed during serialization")
+        write_hdf5_archive(selected.plan_h5, plan, schema="viki_plan_hdf5_v10")
+        metrics = {
+            "method": cfg.method,
+            "frames": frames,
+            "frozen_prefix_frames": frozen,
+            "coordinate_frame": hand.coordinate_frame,
+            "source_pose": "hand_fit",
+            "solver_status": plan["solver_status"],
+            "accepted_kinematic_control": bool(validation["accepted_kinematic_control"]),
+            "refined_frames": len(refinement_ledger),
+            "position_rmse_mm": float(
+                np.sqrt(np.mean(np.square(control["position_error_m"], dtype=np.float64))) * 1000.0
+            ),
+            "position_max_mm": float(control["position_error_m"].max() * 1000.0),
+            "orientation_max_rad": float(control["orientation_error_rad"].max()),
+            "physical_success": False,
+            "task_success": "unverified",
+            "hardware_ready": False,
+        }
+        outputs = [
+            selected.plan_h5, candidate_path, protocol_path,
+            run.directory / "finger_fit.npz", run.directory / "finger_fit.json",
+            run.directory / "optimizer_diagnostics.json",
+            run.directory / "validation_report.json",
+            run.directory / "validation_traces.npz",
+            run.directory / "ik_checkpoint.npz",
+        ]
+        result_path = selected.plan_h5
+        run.complete(outputs, metrics=metrics)
+    register_plan(Episode(ep.root), name, run.run_id)
+    return str(result_path)
