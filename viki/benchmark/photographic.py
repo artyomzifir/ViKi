@@ -230,7 +230,7 @@ def write_diagnostic_frames(ep: Episode, recipe: dict, directory: Path,
     """
     with np.load(directory / "motion.npz", allow_pickle=False) as motion:
         frames = np.asarray(motion["source_frame_indices"], dtype=np.int64)
-        stamps = np.asarray(motion["timestamps"], dtype=np.int64)
+        stamps = np.asarray(motion["timestamps_us"], dtype=np.int64)
     if frames.size != stamps.size:
         raise ValueError("source frame indices do not cover every action timestamp")
     sources = _sources(ep, recipe, directory)
