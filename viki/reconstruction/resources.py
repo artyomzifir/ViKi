@@ -1,33 +1,13 @@
-"""Serialize scene GPU work across CLI and persistent worker processes."""
-from contextlib import contextmanager
-import fcntl
-from functools import wraps
+"""Public compatibility surface for the neutral GPU lease.
+
+The implementation moved unchanged to :mod:`viki.resources` so direct SAM 2
+call sites and scripts share one reentrant, process-exclusive lease. Old
+imports ``viki.reconstruction.resources.{scene_gpu_lease, exclusive_scene_gpu,
+recover_compile_lock}`` keep working.
+"""
 from pathlib import Path
 
-
-def _lock_directory():
-    from viki.config import load
-    return Path(load().SCENE_JOBS_DIR)
-
-
-@contextmanager
-def scene_gpu_lease():
-    root = _lock_directory()
-    root.mkdir(parents=True,exist_ok=True)
-    with (root/".gpu-task.lock").open("a") as stream:
-        try:
-            fcntl.flock(stream,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise RuntimeError("another scene GPU task is running; wait for it before starting a CLI job") from exc
-        yield
-
-
-def exclusive_scene_gpu(fn):
-    @wraps(fn)
-    def run(*args,**kwargs):
-        with scene_gpu_lease():
-            return fn(*args,**kwargs)
-    return run
+from viki.resources import GPULease, exclusive_scene_gpu, gpu_lease, scene_gpu_lease
 
 
 def recover_compile_lock():
@@ -40,3 +20,7 @@ def recover_compile_lock():
     # gsplat 1.5.3 uses this exact named Torch extension directory.
     directory = Path(_get_build_directory("gsplat_cuda",verbose=False))
     (directory/"lock").unlink(missing_ok=True)
+
+
+__all__ = ["GPULease", "gpu_lease", "scene_gpu_lease", "exclusive_scene_gpu",
+           "recover_compile_lock"]

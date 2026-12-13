@@ -1155,3 +1155,36 @@ acceptance script run). Root must still perform the actual save/load of the
 draft acceptance script was moved out of the repository to
 `/tmp/viki-goose-accept-photographic-draft.py`; no new experimental script is
 added in its place.
+
+## M6a — neutral queue relocation and GPU lease ledger (unverified)
+
+Pure relocation, no new operations or lanes.
+
+- The disk queue implementation moved **unchanged** from
+  `viki/synthesis/jobs.py` to the neutral `viki/jobs.py` as
+  `OfflineJobStore`. `viki/synthesis/jobs.py` keeps `SceneJobStore` as a
+  compatibility alias, and `viki.synthesis.SceneJobStore` is the same class
+  object. Queue semantics, job schema, worker lock, heartbeat and
+  `SCENE_JOBS_DIR` paths are untouched, so existing direct workers and the
+  `scene-worker` Compose service keep coordinating. The neutral module imports
+  no server code.
+- The GPU lease moved to `viki/resources.py` as `GPULease` / `gpu_lease` /
+  `scene_gpu_lease` / `exclusive_scene_gpu`. It is reentrant **on the same
+  thread only** via a thread-local depth counter, and process/thread exclusive
+  via a non-blocking `flock` on `SCENE_JOBS_DIR/.gpu-task.lock` (same path as
+  before). A blocked acquisition raises the existing "another scene GPU task is
+  running" `RuntimeError`; every exit path including `BaseException` resets the
+  depth and releases the lock. `viki/reconstruction/resources.py` re-exports the
+  neutral names and still owns the lazy `recover_compile_lock` torch helper.
+- `segment_episode_sam2` now takes the same lease for its GPU body (lazy import
+  from `viki.resources`), so a direct SAM 2 run cannot overlap a scene job. Mask
+  tracking already went through `exclusive_scene_gpu`; it is now the same
+  implementation. Its same-thread nested dispatch is exactly what the
+  reentrancy rule covers.
+
+Testing is **not run** for this task. `tests/unit_tests/test_resources.py`
+(nested same-thread, different-thread blocked, cross-process blocked, release
+after `BaseException`) and `tests/unit_tests/test_jobs_relocation.py` (alias
+identity, no `viki.server` import in `viki/jobs.py`) are committed unexecuted
+and are therefore not evidence. Root must still verify the legacy scene-job API
+and real two-process lease contention/reentrancy.

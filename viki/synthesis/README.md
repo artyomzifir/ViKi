@@ -5,7 +5,9 @@ and archived robot motion previews. Validated dataset synthesis is pending;
 drafts retain `synthesis_ready=false`. The fixed-camera experiment below exports
 RGB videos and preserves the action clock without asserting a successful grasp.
 
-Public API: `SceneJobStore`, `save_scene_recipe`, `list_scene_recipes`,
+Public API: `SceneJobStore` (a compatibility alias of the neutral
+`viki.jobs.OfflineJobStore`; the disk queue itself lives in
+[`viki/jobs.py`](../jobs.py)), `save_scene_recipe`, `list_scene_recipes`,
 `scene_plan_motion`, `load_visual_geometry`, and the photographic batch
 recipe reader/writer `save_photographic_recipe` / `load_photographic_recipe` /
 `list_photographic_recipes`.
@@ -166,8 +168,11 @@ docker compose run --rm cli scene-recipe <episode> --reconstruction <trained_run
 Normal Compose up starts the separate CUDA worker alongside web. Requests in
 `SCENE_JOBS_DIR` (default `data/scene_jobs`) persist before execution. Web restart
 does not interrupt the worker. One process owns the queue; an additional OS
-lease prevents direct scene GPU operations overlapping it. This lease does not
-yet coordinate SAM jobs. RAM/CPU ceilings are configured in Compose. Queued and
+lease (`viki.resources.scene_gpu_lease`, re-exported by
+`viki.reconstruction.resources`) prevents direct scene GPU operations
+overlapping it, including direct `segment_episode_sam2` runs. The lease is
+reentrant on the same thread (nested GPU stages) and exclusive across threads
+and processes; direct SAM 2 mask tracking already used the same wrapper. RAM/CPU ceilings are configured in Compose. Queued and
 running jobs support cancellation. Restart reconciles abandoned running jobs and
 manifests as interrupted, retaining checkpoints. Training resume restores actual
 parameters, optimizer and step; cleaning restarts. See

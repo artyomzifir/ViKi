@@ -308,6 +308,33 @@ def segment_episode_sam2(
     report=None,
 ) -> Path:
     """Track prompted instances in every listed camera using SAM 2.1."""
+    # Direct callers (tracked stage or CLI) hold the same scene GPU lease that
+    # reconstruction stages use. Imported lazily and from the neutral module so
+    # perception keeps no import edge on reconstruction or server code.
+    from viki.resources import scene_gpu_lease
+    with scene_gpu_lease():
+        return _segment_episode_sam2_locked(
+            ep,
+            prompt_path,
+            checkpoint=checkpoint,
+            chunk_frames=chunk_frames,
+            max_frames=max_frames,
+            render_overlay=render_overlay,
+            report=report,
+        )
+
+
+def _segment_episode_sam2_locked(
+    ep,
+    prompt_path: str | Path,
+    *,
+    checkpoint: str | Path = "models/sam2/sam2.1_hiera_small.pt",
+    chunk_frames: int = 100,
+    max_frames: int | None = None,
+    render_overlay: bool = True,
+    report=None,
+) -> Path:
+    """GPU body of :func:`segment_episode_sam2`; caller holds the lease."""
     if chunk_frames <= 0:
         raise ValueError("chunk_frames must be positive")
     if max_frames is not None and max_frames <= 0:
