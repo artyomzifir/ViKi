@@ -60,9 +60,12 @@ do not copy the runtime `nvidia-*` pins into the GPU stage.
 ### Explicit pyproject pins
 
 `trimesh==4.7.4` and `pycollada==0.9.2` are the exact pins in `pyproject.toml`
-and the intended runtime dependencies. Both snapshots carry exactly these
-versions; they are nevertheless listed explicitly in both constraint files so
-the pins survive independently of `pip-compile` and cannot drift.
+and the intended runtime dependencies. The exact pins come from `pyproject.toml`
+and the effective GPU environment (which contains both versions when user-site
+packages are included); missing packages in an older runtime snapshot do not
+redefine the intended dependencies. They are listed explicitly in both
+constraint files so the pins survive independently of `pip-compile` and cannot
+drift.
 
 ### Explicit exceptions kept visible
 

@@ -66,6 +66,7 @@ WORKDIR /app
 # one of them, and pip-compile resolves against the checked-in file instead of
 # quietly picking the latest release. Build tooling itself (pip-tools, build,
 # setuptools, wheel) is intentionally not constrained.
+COPY pyproject.toml .
 COPY docker/constraints-runtime.txt docker/constraints-gpu.txt docker/
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install pip-tools typing_extensions && \

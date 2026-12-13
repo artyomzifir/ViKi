@@ -273,3 +273,13 @@ functions, the `int64` span-overflow path, and preserve the existing valid
 variable-rate and immutability behaviour. No algorithm, profile, baseline or
 data change was made. This task awaits root's rerun of
 `/tmp/viki-accept-timing.py`.
+
+### Build metadata restore (2026-12-13)
+
+`docker/Dockerfile` again copies `pyproject.toml` into the dependency stage, so
+`pip-compile` resolves against the checked-in project metadata instead of an
+implicit context. `docker/README.md` now states that `trimesh==4.7.4` and
+`pycollada==0.9.2` are intended pins: the exact versions come from
+`pyproject.toml` and the effective GPU environment, and missing packages in an
+older runtime snapshot do not redefine the intended dependencies. No snapshot
+was edited.
