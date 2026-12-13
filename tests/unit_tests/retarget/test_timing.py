@@ -44,6 +44,33 @@ def test_fractional_or_bool_timestamps_rejected(bad):
         command_velocity_margin(bad, np.zeros((2, 3)), np.ones(3))
 
 
+@pytest.mark.parametrize("timestamps,rows", [(3, 2), (2, 3)])
+@pytest.mark.parametrize("call", [
+    lambda t, q: retime_commands(t, q, np.ones(3)),
+    lambda t, q: command_velocity_margin(t, q, np.ones(3)),
+])
+def test_misaligned_timestamps_and_commands_rejected(call, timestamps, rows):
+    t = np.arange(timestamps, dtype=np.int64) * 100
+    q = np.zeros((rows, 3))
+    expected = (
+        f"{timestamps} timestamps require {timestamps} command rows, got {rows}"
+    )
+    with pytest.raises(ValueError, match=expected):
+        call(t, q)
+
+
+def test_int64_span_overflow_uses_safe_adjacent_comparison():
+    # np.diff would overflow this strictly increasing pair to -1 and report a
+    # spurious ordering error; the span itself is not a positive int64 value.
+    t = np.array([np.iinfo(np.int64).min, np.iinfo(np.int64).max], dtype=np.int64)
+    for call in (
+        lambda: retime_commands(t, np.zeros((2, 3)), np.ones(3)),
+        lambda: command_velocity_margin(t, np.zeros((2, 3)), np.ones(3)),
+    ):
+        with pytest.raises(ValueError, match="span overflows int64"):
+            call()
+
+
 def test_command_timeline_rejects_fractional_and_bool_timestamps():
     with pytest.raises(ValueError):
         CommandTimeline(np.array([0.0, 100.0]), np.array([0, 100]), np.array([0, 1]))

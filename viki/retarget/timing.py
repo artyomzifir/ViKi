@@ -24,8 +24,12 @@ def _validated_timestamps(timestamps) -> np.ndarray:
     times = strict_int64_vector(timestamps, name="timestamps")
     if times.size < 2:
         raise ValueError("retiming requires at least two timestamps")
-    if np.any(np.diff(times) <= 0):
+    # Adjacent comparison, never np.diff: the subtraction can overflow int64
+    # for a strictly increasing pair such as (int64.min, int64.max).
+    if np.any(times[1:] <= times[:-1]):
         raise ValueError("timestamps must be strictly increasing integers")
+    if int(times[-1]) - int(times[0]) > _INT64_MAX:
+        raise ValueError("timestamp span overflows int64 microseconds")
     return times
 
 
@@ -50,6 +54,18 @@ def _validated_commands(commands, speed_limits) -> tuple[np.ndarray, np.ndarray]
     return q, limits
 
 
+def _validated_aligned(timestamps, commands, speed_limits):
+    times = _validated_timestamps(timestamps)
+    q, limits = _validated_commands(commands, speed_limits)
+    if times.size != q.shape[0]:
+        raise ValueError(
+            "timestamps and commands must be aligned: "
+            f"{times.size} timestamps require {times.size} command rows, "
+            f"got {q.shape[0]}"
+        )
+    return times, q, limits
+
+
 def _velocity_margin(times_us: np.ndarray, q: np.ndarray, limits: np.ndarray) -> float:
     """Smallest per-channel speed reserve using each actual segment duration."""
     dt_s = np.diff(times_us) / 1e6
@@ -64,10 +80,11 @@ def command_velocity_margin(timestamps, commands, speed_limits) -> float:
 
     The margin is ``min(limit - |q[k+1]-q[k]|/Δt)`` over every channel and
     every actual action segment. Non-negative means all commands respect the
-    declared limits; a negative value identifies the violated channel.
+    declared limits; a negative value indicates a limit violation, but the
+    scalar only reports the minimum reserve and does not identify which
+    channel is violated.
     """
-    times = _validated_timestamps(timestamps)
-    q, limits = _validated_commands(commands, speed_limits)
+    times, q, limits = _validated_aligned(timestamps, commands, speed_limits)
     return _velocity_margin(times, q, limits)
 
 
@@ -78,8 +95,7 @@ def retime_commands(timestamps, commands, speed_limits):
     reserve is preserved, required durations are rounded up to whole
     microseconds, and the original source interval is always the minimum.
     """
-    times = _validated_timestamps(timestamps)
-    q, limits = _validated_commands(commands, speed_limits)
+    times, q, limits = _validated_aligned(timestamps, commands, speed_limits)
 
     deltas = np.abs(np.diff(q, axis=0))
     required_us_float = np.ceil(

@@ -224,3 +224,52 @@ they do **not** build any image.
 **Still unverified:** every build, every constraint resolution, the user-site
 isolation effect in a rebuilt image, GPU and experimental installs, and all
 hardware paths.
+
+## Task registry
+
+| Task | Status | Verification |
+|---|---|---|
+| M2a/M3 — shared `CommandTimeline` and `retarget/timing.py` | code, DTO, compatibility re-export, regression cases and the misalignment/overflow review fix are in place | awaiting root rerun: public API import, variable-rate/overflow/immutability and rejected-misalignment behaviours, then one full suite at final integration |
+
+The full suite is not run in this task. Functional acceptance and the single
+final full-suite run are performed by root/Codex; this registry records that the
+implementation task is finished but does not replace the M2a/M3 acceptance.
+
+### Root acceptance result (`/tmp/viki-accept-timing.py`)
+
+Root ran the real 30-channel acceptance archive against the new implementation
+and the saved control:
+
+- all 831 action timestamps were bitwise equal to the original function and to
+  the saved control;
+- retimed duration was `29_305_032 µs`;
+- the reported 30-channel velocity margin was
+  `0.03921694505412665` (non-negative, limits respected).
+
+### Review finding and fix (2026-12-13)
+
+The same acceptance script also exposed a validation hole: both
+`retime_commands` and `command_velocity_margin` accepted 3 timestamps with 2
+command rows (and 2 timestamps with 3 rows), because NumPy broadcasting turned
+an unequal row count into a plausible-looking rate matrix.
+
+Fix in `viki/retarget/timing.py`:
+
+- a shared `_validated_aligned` helper now checks, after both input
+  validations, that `len(timestamps) == commands.shape[0]`; otherwise it raises
+  `ValueError` naming the aligned lengths required (`N timestamps require N
+  command rows, got M`);
+- strict monotonicity uses an adjacent element comparison instead of
+  `np.diff`, whose subtraction can overflow `int64` for a strictly increasing
+  pair such as `(int64.min, int64.max)`;
+- a timestamp span that is not representable as a positive `int64` duration now
+  raises an explicit overflow error in both functions;
+- the `command_velocity_margin` docstring states that a negative margin
+  indicates a violation, while the scalar only reports the minimum reserve and
+  does not identify the specific channel.
+
+Regression cases cover 3 timestamps/2 rows and 2 timestamps/3 rows in both
+functions, the `int64` span-overflow path, and preserve the existing valid
+variable-rate and immutability behaviour. No algorithm, profile, baseline or
+data change was made. This task awaits root's rerun of
+`/tmp/viki-accept-timing.py`.
