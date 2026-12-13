@@ -20,9 +20,10 @@ export function mount(view) {
         <select data-role="variant"><option value="active">active</option></select>
       </label>
       <label class="viewer-field">Robot plan
-        <select data-role="plan"><option value="default">Default plan</option><option value="tesollo_object">Tesollo DG5F · object plan</option><option value="shadow_object">Shadow Hand · object plan</option></select>
+        <select data-role="plan"><option value="default">Selected plan</option></select>
       </label>
       <div class="viewer-status" data-role="status">pick an episode</div>
+      <div class="viewer-clock" data-role="clock" hidden></div>
       <div class="viewer-object-status" data-role="object-status" hidden></div>
       <button class="viewer-build" data-role="build" hidden>Run perception</button>
       <div class="viewer-field">Cloud colour
@@ -84,7 +85,12 @@ async function loadEpisodes() {
     episodes = eps || [];
     root.querySelector('[data-role="picker"]').innerHTML =
       '<option value="">—</option>' +
-      episodes.map(e => `<option value="${e.id}">${e.id}${e.task ? ' · ' + e.task : ''}</option>`).join('');
+      episodes.map(e => {
+        // dataset::episode is unambiguous: HO-Cap ids repeat across datasets.
+        const selector = e.selector || (e.dataset ? `${e.dataset}::${e.id}` : e.id);
+        const label = `${e.id} · ${e.dataset || 'legacy flat'}${e.task ? ' · ' + e.task : ''}`;
+        return `<option value="${selector}">${label}</option>`;
+      }).join('');
   } catch (e) { log('viewer: ' + e, 'error'); }
 }
 
@@ -97,19 +103,18 @@ async function openEpisode(id) {
   }
   status.textContent = 'loading…';
   const planPicker = root.querySelector('[data-role="plan"]');
-  planPicker.replaceChildren(new Option('Selected plan', 'default'),
-    new Option('Tesollo DG5F · object plan', 'tesollo_object'),
-    new Option('Shadow Hand · object plan', 'shadow_object'));
+  planPicker.replaceChildren(new Option('Selected plan', 'default'));
   try {
     const { plans = [] } = await api('GET', `/api/pipeline/episode/${encodeURIComponent(id)}/plans`);
     if (!root || root.querySelector('[data-role="picker"]').value !== id) return;
     for (const plan of plans) {
       if (plan.run_id) planPicker.add(new Option(
         `${plan.plan_id} · ${plan.run_id} · ${plan.state}`, `run:${plan.run_id}`));
+      else planPicker.add(new Option(`${plan.plan_id} · ${plan.state}`, 'default'));
     }
   } catch (e) { log('viewer plans: ' + e, 'error'); }
   try {
-    const response = await api('GET', `/api/pipeline/episode/${id}/geometry/variants`);
+    const response = await api('GET', `/api/pipeline/episode/${encodeURIComponent(id)}/geometry/variants`);
     variants = response.variants || [];
   } catch { variants = [{ id: 'active', label: 'active' }]; }
   const variantPicker = root.querySelector('[data-role="variant"]');
@@ -144,20 +149,19 @@ async function loadPlan(id) {
   const artifact = root.querySelector('[data-role="plan"]').value;
   ctl.setRetargetData(null);
   const query = artifact.startsWith('run:')
-    ? `plan_id=${encodeURIComponent(artifact.slice(4))}` : `artifact=${encodeURIComponent(artifact)}`;
-  const plan = await api('GET', `/api/pipeline/episode/${encodeURIComponent(id)}/retarget?${query}`);
+    ? `?plan_id=${encodeURIComponent(artifact.slice(4))}` : '';
+  const plan = await api('GET', `/api/pipeline/episode/${encodeURIComponent(id)}/retarget${query}`);
   if (request !== planRequest || !ctl) return;
-  if (artifact === 'tesollo_object') {
-    const option = root.querySelector('[data-role="plan"] option[value="tesollo_object"]');
-    option.textContent = plan?.solver_status === 'framewise_ik_whole_trajectory_validated'
-      ? `Tesollo DG5F · geometry passed · grasp ${plan.physical_status === 'failed' ? 'failed' : plan.physical_status === 'passed' ? 'passed' : 'unverified'}`
-      : 'Tesollo DG5F · diagnostic object plan';
-  }
+  const clock = root.querySelector('[data-role="clock"]');
   if (plan?.ready) {
     ctl.setRetargetData(plan);
     if (plan.provenance?.state === 'stale') log(`Plan is stale: ${plan.provenance.reasons.join('; ')}`, 'warn');
   }
-  else log(`Viewer: ${artifact} plan is unavailable for ${id}`, 'error');
+  else log(`Viewer: selected plan is unavailable for ${id}`, 'error');
+  if (clock) {
+    clock.hidden = !ctl.clockLabel;
+    clock.textContent = ctl.clockLabel;
+  }
 }
 
 function renderObjectStatus(summary) {
