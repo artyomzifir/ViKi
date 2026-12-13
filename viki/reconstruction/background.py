@@ -148,6 +148,13 @@ def _sha256_map(expected_hashes, paths):
     return declared
 
 
+def _require_unchanged(paths, hashes, when):
+    changed = [str(path) for path in paths
+               if hashlib.sha256(path.read_bytes()).hexdigest() != hashes[path]]
+    if changed:
+        raise ValueError(f"reviewed input hash changed {when}: {changed}")
+
+
 def _provenance(value):
     if isinstance(value, str):
         if not value.strip():
@@ -210,11 +217,19 @@ def _camera(layers):
 
 
 def _image(path, name, width, height):
-    image = cv2.imread(str(path), cv2.IMREAD_COLOR)
+    # Decode without conversion: a 16-bit plate or a grayscale mask must be
+    # rejected rather than silently quantised to 8-bit by IMREAD_COLOR.
+    image = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
     if image is None:
         raise ValueError(f"{name} is not a decodable image: {path}")
-    if image.dtype != np.uint8 or image.shape != (height, width, 3):
-        raise ValueError(f"{name} must be uint8 RGB at {width}x{height}, got {image.shape} {image.dtype}")
+    if image.dtype != np.uint8:
+        raise ValueError(f"{name} must be 8-bit, got {image.dtype}; convert explicitly")
+    if image.ndim != 3 or image.shape[2] not in (3, 4):
+        raise ValueError(f"{name} must be RGB or RGBA, got shape {image.shape}")
+    if image.shape[:2] != (height, width):
+        raise ValueError(f"{name} must be {width}x{height}, got {image.shape[1]}x{image.shape[0]}")
+    if image.shape[2] == 4:
+        image = image[:, :, :3]
     return cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
 
@@ -275,11 +290,8 @@ def import_camera_background(ep: Episode, *, layers_dir, background, depth=None,
     inputs += [plate_path, holes_path] if plate_path else []
     inputs = list(dict.fromkeys(inputs))
     hashes = _sha256_map(expected_hashes, inputs)
+    _require_unchanged(inputs, hashes, "before allocation")
     layer_bytes = layer_path.read_bytes()
-    changed = [str(path) for path in inputs
-               if hashlib.sha256(path.read_bytes()).hexdigest() != hashes[path]]
-    if changed:
-        raise ValueError(f"reviewed input hash changed before allocation: {changed}")
 
     layers = json.loads(layer_bytes.decode())
     camera, calibration, world, frames = _camera(layers)
@@ -293,9 +305,16 @@ def import_camera_background(ep: Episode, *, layers_dir, background, depth=None,
     plate = None
     if plate_path:
         plate = _image(plate_path, "plate", width, height)
-        holes_image = cv2.imread(str(holes_path), cv2.IMREAD_GRAYSCALE)
-        if holes_image is None or holes_image.shape != (height, width):
-            raise ValueError("holes.png must be a decodable mask matching the camera")
+        holes_image = cv2.imread(str(holes_path), cv2.IMREAD_UNCHANGED)
+        if holes_image is None:
+            raise ValueError("holes.png is not a decodable mask")
+        if holes_image.dtype != np.uint8:
+            raise ValueError(f"holes.png must be 8-bit, got {holes_image.dtype}")
+        if holes_image.ndim == 3 and holes_image.shape[2] == 1:
+            holes_image = holes_image[:, :, 0]
+        if holes_image.shape != (height, width):
+            raise ValueError(f"holes.png must be a single-channel {width}x{height} mask, "
+                             f"got {holes_image.shape}")
         holes = holes_image > 0
         if not np.array_equal(rgb[~holes], plate[~holes]):
             raise ValueError("imported background differs from plate outside holes")
@@ -329,8 +348,13 @@ def import_camera_background(ep: Episode, *, layers_dir, background, depth=None,
         np.savez_compressed(depth_output, depth_m=depth_m, valid=valid)
         (run.directory / "layers.json").write_bytes(layer_bytes)
         if plate_path:
-            (run.directory / "plate.png").write_bytes(plate_path.read_bytes())
-            (run.directory / "holes.png").write_bytes(holes_path.read_bytes())
+            for source_path, name in ((plate_path, "plate.png"), (holes_path, "holes.png")):
+                # The source may have changed since preflight; the copy is only
+                # acceptable if its bytes still match the caller's pinned hash.
+                (run.directory / name).write_bytes(source_path.read_bytes())
+                copied = hashlib.sha256((run.directory / name).read_bytes()).hexdigest()
+                if copied != hashes[source_path]:
+                    raise RuntimeError(f"{name} copy differs from the pinned hash")
 
         value = {
             "schema": "viki_camera_background_v2",
@@ -380,6 +404,10 @@ def import_camera_background(ep: Episode, *, layers_dir, background, depth=None,
             raise RuntimeError("background metadata readback differs")
         if (run.directory / "layers.json").read_bytes() != layer_bytes:
             raise RuntimeError("layers readback differs from imported layers")
+        # Re-hash every required input immediately before completion. A source
+        # changed after preflight or during copying must leave this run
+        # immutable and incomplete, never publish a snapshot of drifting bytes.
+        _require_unchanged(inputs, hashes, "before completion")
         run.complete([output, depth_output, run.directory / "background.json",
                       run.directory / "layers.json"]
                      + ([run.directory / "plate.png", run.directory / "holes.png"]

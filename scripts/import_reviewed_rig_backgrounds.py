@@ -38,12 +38,19 @@ def main():
         for optional in ("plate.png", "holes.png"):
             if (layers_dir / optional).exists():
                 paths.append(layers_dir / optional)
+        expected = _expected(paths)
         value = import_camera_background(episode, layers_dir=layers_dir,
             background=background, depth=depth,
             provenance={"archive": str(root), "camera": camera,
                         "kind": "reviewed eight-camera photographic background"},
-            expected_hashes=_expected(paths))
+            expected_hashes=expected)
         directory = Path(value["path"])
+        for name in ("plate.png", "holes.png"):
+            source = layers_dir / name
+            if not source.exists():
+                continue
+            if file_hash(directory / name) != expected[str(source)]:
+                raise RuntimeError(f"{camera}: copied {name} differs from the pinned archive")
         imported = cv2.cvtColor(cv2.imread(str(directory / "background.png")), cv2.COLOR_BGR2RGB)
         archived = cv2.cvtColor(cv2.imread(str(background)), cv2.COLOR_BGR2RGB)
         if not np.array_equal(imported, archived):

@@ -123,3 +123,73 @@ def test_reviewed_import_without_depth_declares_unknown_nan(tmp_path):
     with np.load(value["path"] + "/background_depth.npz") as saved:
         assert np.isnan(saved["depth_m"]).all()
         assert not saved["valid"].any()
+
+
+def _rewrite_png(path, array):
+    assert cv2.imwrite(str(path), array)
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_reviewed_import_accepts_rgba_and_drops_alpha(tmp_path):
+    ep = _episode(tmp_path)
+    directory, hashes, paths, rgb, *_ = _inputs(tmp_path)
+    bgra = np.dstack([cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR),
+                      np.full(rgb.shape[:2], 255, np.uint8)])
+    hashes[str(paths[1])] = _rewrite_png(directory / "background.png", bgra)
+    value = _call(ep, directory, hashes)
+    result = cv2.cvtColor(cv2.imread(value["path"] + "/background.png"), cv2.COLOR_BGR2RGB)
+    np.testing.assert_array_equal(result, rgb)
+
+
+def test_reviewed_import_rejects_16bit_image(tmp_path):
+    ep = _episode(tmp_path)
+    directory, hashes, paths, rgb, *_ = _inputs(tmp_path)
+    wide = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR).astype(np.uint16) * 257
+    hashes[str(paths[1])] = _rewrite_png(directory / "background.png", wide)
+    with pytest.raises(ValueError, match="8-bit"):
+        _call(ep, directory, hashes)
+
+
+def test_reviewed_import_rejects_grayscale_image(tmp_path):
+    ep = _episode(tmp_path)
+    directory, hashes, paths, rgb, *_ = _inputs(tmp_path)
+    hashes[str(paths[1])] = _rewrite_png(
+        directory / "background.png", rgb[:, :, 0].copy())
+    with pytest.raises(ValueError, match="RGB or RGBA"):
+        _call(ep, directory, hashes)
+
+
+def test_reviewed_import_rejects_plate_changed_after_preflight(tmp_path, monkeypatch):
+    import viki.reconstruction.background as background_module
+    ep = _episode(tmp_path)
+    directory, hashes, paths, *_ = _inputs(tmp_path)
+    real = background_module._image
+
+    def mutate(path, name, width, height):
+        image = real(path, name, width, height)
+        if name == "plate":
+            (directory / "plate.png").write_bytes(b"changed after preflight")
+        return image
+
+    monkeypatch.setattr(background_module, "_image", mutate)
+    with pytest.raises(RuntimeError, match="copy differs from the pinned hash"):
+        _call(ep, directory, hashes)
+
+
+def test_reviewed_import_never_completes_when_input_changes_late(tmp_path, monkeypatch):
+    import viki.reconstruction.background as background_module
+    ep = _episode(tmp_path)
+    directory, hashes, paths, *_ = _inputs(tmp_path)
+    real = background_module.atomic_json
+
+    def mutate(path, value):
+        real(path, value)
+        (directory / "plate.png").write_bytes(b"changed before completion")
+
+    monkeypatch.setattr(background_module, "atomic_json", mutate)
+    with pytest.raises(ValueError, match="changed before completion"):
+        _call(ep, directory, hashes)
+    manifests = list((ep.intermediates_dir / "runs" / "scene_background").glob(
+        "*/manifest.json"))
+    assert manifests
+    assert all(json.loads(path.read_text())["state"] != "done" for path in manifests)
