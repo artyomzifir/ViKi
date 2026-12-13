@@ -95,6 +95,17 @@ def strict_int64_vector(values, *, name: str = "values") -> np.ndarray:
     ``int64`` are rejected. Booleans, floats, complex values, strings and
     object arrays are rejected rather than silently truncated.
     """
+    if not isinstance(values, np.ndarray):
+        # Inspect Python sequences before coercion: ``np.asarray([False, 1])``
+        # promotes the boolean to an integer, hiding the contract violation.
+        try:
+            items = list(values)
+        except TypeError:
+            items = None
+        if items is not None:
+            if any(isinstance(item, (bool, np.bool_)) for item in items):
+                raise ValueError(f"{name} must contain integers, not booleans")
+            values = items
     arr = np.asarray(values)
     if arr.ndim != 1:
         raise ValueError(f"{name} must be one-dimensional")
