@@ -98,7 +98,8 @@ def prompt_mapping(value) -> Mapping:
     return result
 
 
-def parse_prompt_objects(payload, declared: Sequence[int], width: int, height: int):
+def parse_prompt_objects(payload, declared: Sequence[int], width: int, height: int,
+                         *, expected_roles: Mapping[int, str] | None = None):
     """Pure parser: strict integer-pixel prompts covering exactly ``declared``.
 
     No I/O, no model, no mask math. Boxes and point coordinates are expressed in
@@ -113,6 +114,14 @@ def parse_prompt_objects(payload, declared: Sequence[int], width: int, height: i
             raise ValueError(f"prompt ID {object_id} is declared twice")
         if not isinstance(value, Mapping):
             raise ValueError(f"prompt {object_id} must be an object")
+        if "role" in value:
+            role = value.get("role")
+            if not isinstance(role, str) or role not in ("person", "object"):
+                raise ValueError(
+                    f"prompt {object_id} role must be 'person' or 'object'")
+            if expected_roles is not None and expected_roles.get(object_id) != role:
+                raise ValueError(
+                    f"prompt {object_id} role {role!r} conflicts with the declared role")
         box = value.get("box")
         points = value.get("points")
         labels = value.get("labels")
@@ -228,7 +237,8 @@ def validate_camera_prompts_seed(seed, *, declared: Sequence[int], camera: str,
         raise ValueError("prompt seed source clock differs from the tracking clock")
     if source.get("first_rgb_sha256") != first_rgb_sha256:
         raise ValueError("prompt seed first RGB frame differs from the tracking capture")
-    return parse_prompt_objects(seed.get("prompts", {}), declared, width, height)
+    return parse_prompt_objects(seed.get("prompts", {}), declared, width, height,
+                                expected_roles=expected)
 
 
 def _plain_camera(camera) -> str:
@@ -323,7 +333,8 @@ def save_camera_mask_prompts(ep: Episode, *, camera: str, person_ids, object_ids
         if not np.isfinite(K).all() or not np.isfinite(T).all():
             raise ValueError("source calibration is incomplete")
 
-    normalized = parse_prompt_objects(prompt_mapping(prompts), declared, width, height)
+    normalized = parse_prompt_objects(prompt_mapping(prompts), declared, width, height,
+                                      expected_roles=roles)
     stored_prompts = {}
     for object_id in declared:
         item = dict(normalized[object_id])

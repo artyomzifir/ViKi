@@ -249,7 +249,8 @@ def _load_prompts(path: Path, declared: Sequence[int], width: int, height: int, 
             "path": str(path), "sha256": _file_sha256(path),
             "schema": CAMERA_PROMPTS_SCHEMA, "lineage": LINEAGE_BOUND,
             "reference_provided": True, "independence": "not_claimed"}
-    normalized = parse_prompt_objects(payload, declared, width, height)
+    normalized = parse_prompt_objects(payload, declared, width, height,
+                                      expected_roles=expected_roles)
     return normalized, {
         "kind": "prompts_json", "path": str(path), "sha256": _file_sha256(path),
         "lineage": LINEAGE_LEGACY,

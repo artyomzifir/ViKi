@@ -16,7 +16,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 
 from viki import datasets
 from viki.contracts import WORKSPACE_ROOT
@@ -129,11 +129,11 @@ class PromptBody(BaseModel):
 
     episode: str = Field(min_length=1)
     camera: str = Field(min_length=1)
-    person_ids: list[int] = Field(default_factory=list)
-    object_ids: list[int] = Field(default_factory=list)
+    person_ids: list[StrictInt] = Field(default_factory=list)
+    object_ids: list[StrictInt] = Field(default_factory=list)
     prompts: dict = Field(default_factory=dict)
     source_episode: str | None = None
-    max_width: int = Field(default=640, ge=1, le=640)
+    max_width: StrictInt = Field(default=640, ge=1, le=640)
     provenance: dict | str = "manual_annotation"
     # UI obtains this from GET /api/offline/prompt-frame/meta. Required so
     # coordinates can never bind to a frame the client did not display.
