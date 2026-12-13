@@ -20,8 +20,10 @@ __all__ = ["evaluate_gaussian_scene", "list_scene_evaluations", "prepare_scene_i
            "temporal_medoid_plate", "measured_background_depth", "default_plate_config",
            "PlateResult", "DepthResult",
            "CameraPlateConfig", "CameraPlateResult", "PersonMaskRevision",
-           "prepare_camera_plate", "validate_camera_plate_config"]
+           "prepare_camera_plate", "validate_camera_plate_config",
+           "recover_compile_lock", "render_gaussian_model"]
 
 from viki.reconstruction.evaluate import evaluate_gaussian_scene, list_scene_evaluations
 from viki.reconstruction.inpainting import create_restorer
-from viki.reconstruction.resources import exclusive_scene_gpu, scene_gpu_lease
+from viki.reconstruction.resources import exclusive_scene_gpu, recover_compile_lock, scene_gpu_lease
+from viki.reconstruction.surfels import render_gaussian_model

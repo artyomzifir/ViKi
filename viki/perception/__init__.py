@@ -21,6 +21,11 @@ from viki.contracts import (  # noqa: F401
     SkeletonFrame,
 )
 from viki.perception.backends import HandPoseBackend, load_backend  # noqa: F401
+from viki.perception.profiles import (  # noqa: F401
+    HOCAP_MEDIAPIPE_TRI_V1,
+    HOCAP_STABLE_FUSED_HAND_V4,
+)
+from viki.perception.segmentation import LABEL_CODES, SEMANTIC_CLOUD_SCHEMA  # noqa: F401
 from viki.perception.profiles import get_profile
 from viki.perception.recorded import RecordedSceneReader, inspect_recording
 from viki.perception.masks import camera_mask_revision, import_camera_masks  # noqa: F401
@@ -100,10 +105,17 @@ __all__ = ["load_fitted_hand_joints",
     "build_object_models_episode",
     "scene_perception_episode",
     "load_backend",
+    "calib_id",
+    "voxel_downsample_indices",
+    "LABEL_CODES",
+    "SEMANTIC_CLOUD_SCHEMA",
+    "HOCAP_MEDIAPIPE_TRI_V1",
+    "HOCAP_STABLE_FUSED_HAND_V4",
 ]
 
 from viki.perception.extract import extract_episode, extraction_input_preflight
-from viki.perception.cloud import build_cloud, cloud_input_preflight
+from viki.perception.cloud import build_cloud, cloud_input_preflight, voxel_downsample_indices
+from viki.perception.observations import calib_id
 from viki.perception.hand_fit import (
     HandFitNoFitError, fit_hand_episode, fit_hand_input_preflight, refine_cln,
 )

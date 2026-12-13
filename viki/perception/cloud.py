@@ -125,6 +125,11 @@ def _voxel_downsample_indices(xyz: np.ndarray, leaf: float) -> np.ndarray:
     return idx.astype(np.int64, copy=False)
 
 
+# Public name for the same deterministic downsampler; kept as an alias so the
+# in-module hot path and external callers share one implementation.
+voxel_downsample_indices = _voxel_downsample_indices
+
+
 def _voxel_downsample(
     xyz: np.ndarray,
     rgb: np.ndarray,

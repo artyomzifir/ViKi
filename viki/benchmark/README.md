@@ -123,3 +123,27 @@ weight hashes as an **integrity pin only**. It is not evidence that an archived
 run used those bytes (`historical_weight_usage: unverified`), no repeatability
 tolerance is declared, no mismatching hash was blessed, and per-frame mask
 trees are left to durable import manifests rather than expanded here.
+
+
+## Public API
+
+`import viki.benchmark` re-exports the dataset connector only; batch, report,
+probe and scene-backend helpers are resolved lazily through module
+`__getattr__`, so the import never loads Torch or the reconstruction stack.
+
+| Callable | Module | Role |
+|---|---|---|
+| `import_sequence`, `render_report` | `hocap.py` | published HO-Cap sequence → capture-time episode |
+| `evaluate_episode` | `evaluate.py` | hand-joint error against published labels |
+| `stage_sequence`, `reuse_camera_tracks`, `run_batch` | `hocap_batch.py` | flat-archive staging, eight-view detection reuse, resumable hand batch |
+| `build_oracle_cloud`, `run_oracle_sequence` | `hocap_oracle.py` | **oracle-only** object tracks from published instance masks |
+| `run_object_batch` | `hocap_object_batch.py` | thin orchestrator over `run_oracle_sequence` |
+| `run_retarget_batch` | `hocap_retarget_batch.py` | resumable hand-only UR10/Robotiq retarget batch |
+| `prepare_named_probe`, `run_named_plan_probe` | `hocap_named_plan_probe.py` | one-target probe; never launches pytest |
+| `build_results_report`, `build_retarget_report`, `build_tables` | `reports.py` | lossless Markdown/LaTeX from archived JSON |
+| `workspace_mask`, `stats`, `score`, `metrics` | `scene_backends.py` | pure RGB/depth/PSNR metric definitions |
+| `run_scene_backend_comparison`, `run_scene_training_orchestrator` | `scene_backends.py` | GPU orchestrators; heavy imports are function-local |
+
+The oracle constructor takes the published labels as its segmentation input and
+makes no segmentation or ground-truth claim for ViKi. Historical negative
+quality reports remain unchanged.

@@ -54,3 +54,25 @@ is no longer a hard requirement.
 
 Tests were not run for this refactor; root `--help`, the single-background
 composite sanity and the full suite remain to be run separately.
+
+
+## HO-Cap experiment drivers
+
+The following drivers are now argument parsing plus one public call; the
+algorithms, protocols and report text live in `viki/benchmark/`:
+
+| Script | Public call |
+|---|---|
+| `run_hocap_batch.py` | `viki.benchmark.run_batch` |
+| `build_hocap_results_report.py` | `viki.benchmark.build_results_report` |
+| `build_hocap_retarget_report.py` | `viki.benchmark.build_retarget_report` |
+| `build_hocap_paper_tables.py` | `viki.benchmark.build_tables` |
+| `run_hocap_object_oracle.py` | `viki.benchmark.run_oracle_sequence` (oracle masks only) |
+| `run_hocap_object_batch.py` | `viki.benchmark.run_object_batch` |
+| `run_hocap_retarget_batch.py` | `viki.benchmark.run_retarget_batch` |
+| `run_hocap_named_plan_probe.py` | `viki.benchmark.run_named_plan_probe` |
+| `score_scene_backends.py` | `viki.benchmark.run_scene_backend_comparison` |
+| `compare_scene_backends.py` | `viki.benchmark.run_scene_training_orchestrator` |
+
+`run_hocap_named_plan_probe.py` no longer launches `pytest`; tests run from the
+repository top level.
