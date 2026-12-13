@@ -81,7 +81,7 @@ def test_legacy_metrics_archived_fk_is_exposed_top_level(recorded_episode):
 @pytest.mark.parametrize('overrides,reason',[
     ({'coordinate_frame':'hocap_tag_1'},'alignment'),
     ({'timestamps':np.array([0,0,1])},'increasing'),
-    ({'timestamps':np.array([0.,.04,.1])},'microsecond'),
+    ({'timestamps':np.array([0.,.04,.1])},'floating point'),
     ({'robot_joint_placements_calibration':np.zeros((3,2,4,4))},'placements'),
 ])
 def test_motion_rejects_unaligned_or_inconsistent_plan(recorded_episode,overrides,reason):
@@ -127,7 +127,11 @@ def _v10_alignment_plan(recorded_episode, *, config=None, metrics=None, **overri
     anchor[:3, 3] = [1,2,3]
     payload = dict(schema_version=10, coordinate_frame='calibration_base',
                    T_calibration_rig=anchor,
-                   robot_joint_placements_calibration=np.tile(anchor,(3,2,1,1)))
+                   robot_joint_placements_calibration=np.tile(anchor,(3,2,1,1)),
+                   joint_names_json=json.dumps(['fixture_shoulder','fixture_elbow']),
+                   gripper_command_names_json=json.dumps(['fixture_gripper']),
+                   source_timestamps_us=np.array([1000000,1040000,1100000],dtype=np.int64),
+                   source_frame_indices=np.array([0,1,2],dtype=np.int64))
     if config is not None:
         payload['config_json'] = json.dumps(config)
     if metrics is not None:
