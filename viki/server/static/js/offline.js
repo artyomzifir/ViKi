@@ -1659,6 +1659,7 @@ export async function mount(view) {
   try {
     const saved = savedState();
     state.dataset = saved.dataset || '';
+    state.savedDataset = state.dataset;
     state.savedEpisode = saved.episode || '';
     state.selectedJob = saved.job || null;
     await loadMethods();
