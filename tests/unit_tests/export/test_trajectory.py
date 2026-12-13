@@ -196,13 +196,14 @@ def test_missing_cln_does_not_prevent_export(tmp_path):
 
 def _articulated_episode(tmp_path, n=6, *, source_pose="imported_control",
                          schema_version=10, with_source=True, names=True,
-                         hand_columns=3):
+                         hand_columns=3, hand_name_columns=None):
     ep = new_episode(tmp_path)
     meta = json.loads(ep.meta_path.read_text())
     meta["task"] = "shadow pick"
     ep.meta_path.write_text(json.dumps(meta))
     arm_names = [f"arm_{i}" for i in range(2)]
-    hand_names = [f"rh_{i}" for i in range(hand_columns)]
+    hand_names = [f"rh_{i}" for i in
+                  range(hand_columns if hand_name_columns is None else hand_name_columns)]
     plan = {
         "schema_version": schema_version,
         "q": np.arange(n * 2, dtype=np.float32).reshape(n, 2),
@@ -406,10 +407,12 @@ def test_published_npz_is_plain_numpy_with_original_timestamps(tmp_path):
 
 
 def _versioned_plan(ep):
-    from viki.retarget import register_plan
+    from viki.retarget.plans import register_plan
     from viki.runs import recording
     with recording(ep, "retarget", config={}, inputs=[]) as run:
-        run.complete([ep.plan_h5])
+        staged = run.directory / "plan.h5"
+        shutil.copy2(ep.plan_h5, staged)
+        run.complete([staged])
     register_plan(ep, "test", run.run_id)
     return run.run_id
 
@@ -454,7 +457,7 @@ def test_rgb_export_names_exactly_one_episode(tmp_path):
 
 def test_unknown_render_run_is_refused_before_any_output(tmp_path):
     ep, _ = _planned_episode(tmp_path / "ep")
-    with pytest.raises(FileNotFoundError, match="scene_render run not found"):
+    with pytest.raises(RuntimeError, match="scene_render run not found"):
         export_trajectories([str(ep.root)], tmp_path / "bundle",
                             synthesis_run_id="20260101T000000-deadbeefcafe")
     assert not (tmp_path / "bundle").exists()
