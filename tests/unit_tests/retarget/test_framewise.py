@@ -35,10 +35,11 @@ class _Kinematics:
         self.frames.append(int(frame))
 
     def pose(self, q):
-        return np.array([q[0]]), np.eye(3)
+        return np.array([q[0], 0.0, 0.0]), np.eye(3)
 
     def pose_jacobian(self, q):
-        return np.array([q[0]]), np.eye(3), np.array([[1.0]]), np.zeros((3, 1))
+        return (np.array([q[0], 0.0, 0.0]), np.eye(3),
+                np.array([[1.0], [0.0], [0.0]]), np.zeros((3, 1)))
 
     def floor_margins(self, q):
         return np.array([0.0])
@@ -55,7 +56,7 @@ class _Kinematics:
 
 def _result(x, *, success=True, status=1, nfev=3, message="ok"):
     return SimpleNamespace(
-        x=np.asarray(x, dtype=float),
+        x=np.atleast_1d(np.asarray(x, dtype=float)),
         success=success,
         status=status,
         nfev=nfev,

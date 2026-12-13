@@ -58,7 +58,9 @@ class _Kinematics:
 
 
 def _result(x, *, success=True, message="ok"):
-    return SimpleNamespace(x=np.asarray(x, dtype=float), success=success, message=message)
+    return SimpleNamespace(
+        x=np.atleast_1d(np.asarray(x, dtype=float)), success=success, message=message
+    )
 
 
 def _patch_minimize(monkeypatch, factory):

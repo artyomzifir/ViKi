@@ -57,15 +57,22 @@ def _hand(count=FRAMES, frame="rig", valid=None, positions=None, rotations=None)
     )
 
 
-def _object_track(count=FRAMES, *, height=0.05, tilt=0.4, offset=(0.1, 0.0, 0.0)):
-    """One rigid object that is lifted during ``LIFT`` and rotated as it rises."""
+def _object_track(count=FRAMES, *, height=0.05, lift_height=0.02, tilt=0.4,
+                  offset=(0.1, 0.0, 0.0)):
+    """One rigid object lifted over exactly ``LIFT`` (20..45) and rotated as it rises.
+
+    The ramp starts above the 0.01 m threshold at ``LIFT.start`` and ends at
+    ``height`` on ``LIFT.stop - 1``; frame 0..19 (baseline) and ``LIFT.stop``
+    are below the threshold, so the detected sustained group is exactly
+    ``LIFT``.
+    """
     poses = np.zeros((count, 1, 4, 4))
     poses[:, 0] = np.eye(4)
     poses[:, 0, :3, 3] = offset
     poses[:, 0, :3, :3] = _axis_rotation([1.0, 0.0, 0.0], tilt)
-    for i in range(LIFT.start, LIFT.stop):
-        u = (i - LIFT.start + 1) / (LIFT.stop - LIFT.start)
-        poses[i, 0, 2, 3] = height * u
+    for i in range(LIFT.start, min(LIFT.stop, count)):
+        u = (i - LIFT.start) / (LIFT.stop - LIFT.start - 1)
+        poses[i, 0, 2, 3] = lift_height + (height - lift_height) * u
         poses[i, 0, :3, :3] = _axis_rotation([1.0, 0.0, 0.0], tilt + 0.2 * u)
         poses[i, 0, 0, 3] += 0.03 * u
     return poses

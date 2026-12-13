@@ -105,10 +105,16 @@ def test_valid_path_derives_active_q_and_does_not_mutate_commands():
 def test_speed_uses_every_channel_and_actual_segment():
     values = _inputs()
     values["commands"][1, 2] = 5.0  # inactive column, first segment
+    # Non-uniform clock: the same 5 rad step is 50 rad/s over the first 0.1 s
+    # segment but only 8.33 rad/s over the second 0.6 s segment, so the
+    # validator must use each segment's own dt, not one assumed interval.
+    values["timestamps"] = np.array([0, 100_000, 700_000], dtype=np.int64)
     report, traces = _validate(**values)
     assert report["accepted_kinematic_control"] is False
     assert report["checks"]["velocity"]["offending_segment_indices"] == [0]
-    assert traces["velocity_margin_rad_s"][0] < 0
+    assert traces["velocity_margin_rad_s"][0] == pytest.approx(10.0 - 5.0 / 0.1)
+    assert traces["velocity_margin_rad_s"][1] == pytest.approx(10.0 - 5.0 / 0.6)
+    assert traces["velocity_margin_rad_s"][0] < 0 < traces["velocity_margin_rad_s"][1]
 
 
 def test_position_limits_cover_every_joint_not_only_active():
