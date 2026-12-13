@@ -155,7 +155,8 @@ class CameraPlateConfig:
         object.__setattr__(self, "person_mask_dilation_px",
                            _odd_int(self.person_mask_dilation_px, "person_mask_dilation_px"))
         object.__setattr__(self, "max_width", _positive_int(self.max_width, "max_width", allow_zero=True))
-        frames = tuple(int(v) for v in self.depth_sample_frames)
+        frames = tuple(_positive_int(v, "depth_sample_frames", allow_zero=True)
+                       for v in self.depth_sample_frames)
         object.__setattr__(self, "depth_sample_frames", frames)
 
         meshes = tuple((str(object_id), Path(path)) for object_id, path in self.object_meshes)
@@ -258,12 +259,14 @@ def _mask_files(revision, selection, count, height, width):
     a person is an error, never silently empty.
     """
     metadata = revision["metadata"]
+    # Canonical revision frames are always ``000000.npz``; the metadata's
+    # filename_prefix describes the original source archive and is provenance
+    # only, never part of the canonical path.
     directory = Path(revision["masks"])
-    prefix = metadata.get("filename_prefix") or ""
     roles = metadata.get("roles", {})
     files, declared = [], set()
     for index in range(count):
-        path = directory / (prefix + _MASK_FILE.format(index=index))
+        path = directory / _MASK_FILE.format(index=index)
         if not path.is_file():
             raise FileNotFoundError(f"missing mask frame {index}: {path}")
         with np.load(path, allow_pickle=False) as data:
