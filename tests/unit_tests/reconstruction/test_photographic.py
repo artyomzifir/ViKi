@@ -112,8 +112,8 @@ def test_hole_expansion_is_applied_once_on_an_unsaturated_canvas(tmp_path):
 
     # Mode 1: object_union, no excluded pixels -> holes come from the shadow halo.
     excluded = np.zeros((3, h, w), bool)
-    _, holes, support = temporal_medoid_plate(rgb, excluded, object_union=union)
-    assert support.all()
+    _, holes, support_union = temporal_medoid_plate(rgb, excluded, object_union=union)
+    assert support_union.all()
     raw = cv2.dilate(union.astype(np.uint8), shadow) > 0
     once, _ = once_and_twice(raw)
     assert np.array_equal(holes, once)
@@ -134,7 +134,8 @@ def test_hole_expansion_is_applied_once_on_an_unsaturated_canvas(tmp_path):
     excluded_map[:] = False
     _, holes_map, support_map = temporal_medoid_plate(rgb_map, excluded_map,
                                                       object_union=union)
-    assert np.array_equal(holes_map, holes) and np.array_equal(support_map, support)
+    assert np.array_equal(holes_map, holes)
+    assert np.array_equal(support_map, support_union)
 
 
 def test_tie_breaks_on_lowest_observed_frame():
