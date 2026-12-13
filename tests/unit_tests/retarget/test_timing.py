@@ -71,6 +71,22 @@ def test_int64_span_overflow_uses_safe_adjacent_comparison():
             call()
 
 
+def test_command_timeline_rejects_descending_extreme_inputs_without_diff_overflow():
+    # int64.max -> int64.min overflows np.diff to a positive value, which the
+    # old check read as "increasing". Every vector must be checked directly.
+    lo, hi = np.iinfo(np.int64).min, np.iinfo(np.int64).max
+    descending = [int(hi), int(lo)]
+    for source, action, frames, message in (
+        (descending, [0, 100], [0, 1], "source timestamps must be strictly increasing"),
+        ([0, 100], descending, [0, 1], "action timestamps must be strictly increasing"),
+        # A frame vector that could overflow also starts negative, so the
+        # non-negative check rejects it first.
+        ([0, 100], [0, 100], descending, "source frame indices must be non-negative"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            validate_command_timeline(source, action, frames)
+
+
 def test_command_timeline_rejects_fractional_and_bool_timestamps():
     with pytest.raises(ValueError):
         CommandTimeline(np.array([0.0, 100.0]), np.array([0, 100]), np.array([0, 1]))

@@ -79,13 +79,16 @@ def validate_command_timeline(
     frames = strict_int64_vector(source_frame_indices, name="source_frame_indices")
     if not (source.shape == action.shape == frames.shape):
         raise ValueError("timeline arrays must be aligned and non-empty")
-    if np.any(np.diff(source) <= 0):
+    # Compare adjacent values directly. ``np.diff`` overflows on a descending
+    # pair such as [int64.max, int64.min] and would then report it as
+    # increasing; the comparison below is exact for the full int64 range.
+    if np.any(source[1:] <= source[:-1]):
         raise ValueError("source timestamps must be strictly increasing")
-    if np.any(np.diff(action) <= 0):
+    if np.any(action[1:] <= action[:-1]):
         raise ValueError("action timestamps must be strictly increasing")
     if np.any(frames < 0):
         raise ValueError("source frame indices must be non-negative")
-    if np.any(np.diff(frames) <= 0):
+    if np.any(frames[1:] <= frames[:-1]):
         raise ValueError("source frame indices must be strictly increasing")
     return source, action, frames
 
@@ -144,6 +147,80 @@ class FittedHandJointTrack:
     joint_names: tuple[str, ...]
     joint_angles: np.ndarray
     provenance: dict
+
+
+@dataclass(frozen=True)
+class HandGeometryTrack:
+    """Fitted articulated-hand landmarks in the neutral wrist palm frame.
+
+    ``joints_palm_m`` holds the 21 :class:`LM` landmarks in MediaPipe index
+    order. Each row is forward kinematics of the stored fitted configuration
+    with the free-flyer wrist translated to the origin (``q[:3] = 0``) and its
+    quaternion set to identity (``q[3:7] = [0, 0, 0, 1]``), so the arrays are
+    the exact neutralised geometry used by the articulated experiments, not a
+    re-derived inverse-world transform. ``palm_positions_world`` and
+    ``palm_rotations_world`` are the fitted wrist pose in the recording's named
+    ``coordinate_frame``. Numeric rows flagged ``valid`` must be finite;
+    invalid rows may contain NaN padding.
+    """
+
+    timestamps_us: np.ndarray
+    joint_names: tuple[str, ...]
+    joints_palm_m: np.ndarray
+    palm_positions_world: np.ndarray
+    palm_rotations_world: np.ndarray
+    valid: np.ndarray
+    coordinate_frame: str
+    provenance: dict
+
+    def __post_init__(self) -> None:
+        times = strict_int64_vector(self.timestamps_us, name="timestamps_us")
+        times.setflags(write=False)
+        count = int(times.shape[0])
+
+        names = tuple(self.joint_names)
+        expected = tuple(lm.name for lm in LM)
+        if names != expected:
+            raise ValueError(
+                "joint_names must follow LM index order and name all 21 landmarks"
+            )
+
+        valid = np.asarray(self.valid)
+        if valid.shape != (count,):
+            raise ValueError("valid must be one-dimensional and aligned with timestamps_us")
+        if valid.dtype.kind not in "biu":
+            raise ValueError("valid must be boolean")
+        valid = np.array(valid, dtype=bool, copy=True)
+        valid.setflags(write=False)
+
+        def numeric(values, shape, name: str) -> np.ndarray:
+            arr = np.array(values, dtype=float, copy=True)
+            if arr.shape != shape:
+                raise ValueError(f"{name} must have shape {shape}, got {arr.shape}")
+            if valid.any() and not np.isfinite(arr[valid]).all():
+                raise ValueError(f"{name} must be finite on valid rows")
+            arr.setflags(write=False)
+            return arr
+
+        joints = numeric(self.joints_palm_m, (count, HAND_LM_COUNT, 3), "joints_palm_m")
+        positions = numeric(self.palm_positions_world, (count, 3), "palm_positions_world")
+        rotations = numeric(
+            self.palm_rotations_world, (count, 3, 3), "palm_rotations_world",
+        )
+
+        frame = self.coordinate_frame
+        if not isinstance(frame, str) or not frame.strip():
+            raise ValueError("coordinate_frame must be a non-empty string")
+        if not isinstance(self.provenance, dict):
+            raise ValueError("provenance must be a dict")
+
+        object.__setattr__(self, "timestamps_us", times)
+        object.__setattr__(self, "joint_names", names)
+        object.__setattr__(self, "joints_palm_m", joints)
+        object.__setattr__(self, "palm_positions_world", positions)
+        object.__setattr__(self, "palm_rotations_world", rotations)
+        object.__setattr__(self, "valid", valid)
+        object.__setattr__(self, "provenance", dict(self.provenance))
 
 
 @dataclass(frozen=True)

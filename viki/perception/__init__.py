@@ -13,6 +13,7 @@ depth (:mod:`viki.perception.lift`), and derives the wrist pose
 from viki.contracts import (  # noqa: F401
     EndEffectorPose,
     HandDetection,
+    HandGeometryTrack,
     Landmarks3D,
     LM,
     PreparedFrame,
@@ -40,6 +41,8 @@ from viki.perception.scene import (  # noqa: F401
 )
 
 __all__ = ["load_fitted_hand_joints",
+    "load_hand_geometry", "hand_geometry_from_clean",
+    "HandGeometryTrack",
     "load_recorded_object_track", "inspect_object_tracks",
     "RecordedSceneReader", "extract_episode",
     "inspect_recording",
@@ -67,3 +70,4 @@ __all__ = ["load_fitted_hand_joints",
 from viki.perception.extract import extract_episode
 
 from viki.perception.named_hand import load_fitted_hand_joints
+from viki.perception.hand_geometry import hand_geometry_from_clean, load_hand_geometry

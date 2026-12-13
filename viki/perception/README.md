@@ -201,3 +201,13 @@ artifacts can be read without rewriting CLN by rebuilding the named model from
 stored `geometry_hand_params_json`. An unnamed array without model parameters
 is rejected. Pinocchio's scalar-coordinate order must never be inferred from
 `FINGERS` dictionary insertion order.
+
+`load_hand_geometry(ep)` / `hand_geometry_from_clean(clean)` return a validated
+`HandGeometryTrack`: 21 `LM`-ordered landmarks in the neutral palm frame,
+`hand_fit_positions/rotations` as world wrist poses, and clean `timestamps`,
+`valid` and `coordinate_frame`. The palm-frame rows are FK of the stored fitted
+angles after `q[:3]=0`, `q[3:7]=[0,0,0,1]` — exactly the experiment input, not
+an inverse-transform reconstruction. Stored `hand_fit_model_nq` must be an
+integer equal to the rebuilt model's `nq`. The model stays internal: only the
+DTO and these two functions are public, read-only, and Pinocchio is imported
+lazily.

@@ -370,6 +370,16 @@ export_dataset(episode_ids, out_dir, *, fps=15, plan_id=None) -> str   # нуж�
 `source="hand_fit"` берётся только если оба `hand_fit_*` реально есть, иначе
 тихий откат на `positions/rotations`.
 
+Публичный читатель геометрии кисти — `perception/__init__`:
+`load_hand_geometry(ep)` и `hand_geometry_from_clean(clean)`. Модель руки
+(`HandParams`, Pinocchio) остаётся внутренней и импортируется лениво. DTO
+`HandGeometryTrack` берёт world-позу из `hand_fit_positions/rotations`, часы и
+`valid`/`coordinate_frame` из `cln.npz`, а `joints_palm_m` считает FK по
+сохранённым `hand_fit_joint_angles` после обнуления free-flyer
+(`q[:3]=0`, `q[3:7]=[0,0,0,1]`). Это ровно вход `shadow_hand_fit`, без обратных
+поворотов и переинтерпретации осей. `hand_fit_model_nq` обязан быть целым и
+совпадать с `nq` восстановленной модели. Чтение ничего не пишет.
+
 ---
 
 ## 6. DTO в памяти (`contracts.py`)
@@ -391,6 +401,7 @@ export_dataset(episode_ids, out_dir, *, fps=15, plan_id=None) -> str   # нуж�
 | `EndEffectorPose` | поза кисти в мире | `position`, `R_world_palm`, `rpy_deg`, `valid` |
 | `SkeletonFrame` | 3-D скелет камеры | `points {LM: world XYZ}`, `end_effector` |
 | `DepthDebug`, `PipelineResult` | диагностика/агрегат | — |
+| `HandGeometryTrack(frozen)` | neutralised fitted hand + world wrist | `timestamps_us`, `joint_names` (LM order), `joints_palm_m (T,21,3)`, `palm_positions_world`, `palm_rotations_world`, `valid`, `coordinate_frame`, `provenance` |
 | `GripperState(frozen)` | состояние гриппера | `closed`, `width 0..1`, `confidence` |
 | `Segment`, `EpisodeLabels` | разметка | `start/end/label`; `task`, `hand`, `outcome`, `notes` |
 | `Episode(frozen)` | view на каталог | пути-свойства (см. §3.1) |
