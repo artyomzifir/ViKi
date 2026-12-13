@@ -406,15 +406,33 @@ def test_published_npz_is_plain_numpy_with_original_timestamps(tmp_path):
                                       np.arange(n, dtype=np.int64) * 33333)
 
 
-def _versioned_plan(ep):
+def _versioned_plan(ep, plan_id="test"):
     from viki.retarget.plans import register_plan
     from viki.runs import recording
     with recording(ep, "retarget", config={}, inputs=[]) as run:
         staged = run.directory / "plan.h5"
         shutil.copy2(ep.plan_h5, staged)
         run.complete([staged])
-    register_plan(ep, "test", run.run_id)
+    register_plan(ep, plan_id, run.run_id)
     return run.run_id
+
+
+def test_null_transport_selector_honors_the_configured_plan(tmp_path):
+    """HTTP forwards ``plan_id=body.plan`` (None); the config still selects."""
+    from viki.workflows import normalize_operation
+    ep, _ = _planned_episode(tmp_path / "ep")
+    configured = _versioned_plan(ep, "configured")
+    active = _versioned_plan(ep, "active")
+    assert configured != active
+    config = {"out_dir": str(tmp_path / "bundle"), "plan_id": "configured"}
+
+    implicit = normalize_operation(ep, "trajectory_export", config, plan_id=None)
+    explicit = normalize_operation(ep, "trajectory_export", config,
+                                   plan_id=configured)
+
+    assert implicit["plan"]["run_id"] == configured
+    assert implicit["plan"] == explicit["plan"]
+    assert implicit["fingerprint"] == explicit["fingerprint"]
 
 
 def test_label_change_between_normalize_and_execute_is_rejected(tmp_path):

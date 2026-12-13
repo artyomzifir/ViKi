@@ -758,7 +758,12 @@ def _normalize_trajectory_export(ep, config, options) -> dict:
         raise ValueError("name must be a plain non-empty dataset name")
     if out_dir.exists():
         raise ValueError(f"trajectory_export refuses an existing output: {out_dir}")
-    plan = _resolve_plan(ep, options.get("plan_id", raw.get("plan_id")))
+    # HTTP always forwards its plan selector, so a null transport value must
+    # not shadow the configured plan and silently fall back to the active run.
+    selector = options.get("plan_id")
+    if selector is None:
+        selector = raw.get("plan_id")
+    plan = _resolve_plan(ep, selector)
     # The export consumes the pinned plan run, never whatever is active later.
     selected = plan_episode(ep, plan["run_id"], require_current=True)
     pins = _plan_pins(ep, plan["run_id"])
