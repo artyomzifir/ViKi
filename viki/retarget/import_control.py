@@ -115,6 +115,87 @@ def _verify_report_sources(report: Mapping) -> dict:
     return status
 
 
+_REPORT_URDF_SHA_KEYS = ("new_urdf_sha256", "urdf_sha256")
+
+
+def _verify_report_urdf(report: Mapping, urdf: Path) -> dict:
+    """Bind the supplied URDF bytes to the report's declared assembly identity.
+
+    The external report may declare the assembly as a path (``new_urdf``,
+    resolved absolute or relative to the repository root) and/or as an explicit
+    SHA-256.  Either form is sufficient only when the supplied ``urdf_path``
+    hashes to the same bytes.  Path identity is never compared by string: a
+    byte-identical copy elsewhere is accepted, and a different assembly that
+    happens to share joint names is rejected before any run is created.
+    """
+    explicit_sha = None
+    for key in _REPORT_URDF_SHA_KEYS:
+        value = report.get(key)
+        if value is None:
+            continue
+        if not isinstance(value, str) or not _SHA256.fullmatch(value.lower()):
+            raise ValueError(f"report {key} must be a SHA-256 hex digest")
+        if explicit_sha is not None and value.lower() != explicit_sha:
+            raise ValueError("report new_urdf_sha256 and urdf_sha256 disagree")
+        explicit_sha = value.lower()
+
+    declared_path = None
+    resolved = None
+    path_sha = None
+    path_status = None
+    if report.get("new_urdf") is not None:
+        declared_path = report["new_urdf"]
+        if not isinstance(declared_path, str) or not declared_path.strip():
+            raise ValueError("report new_urdf must be a non-empty path")
+        candidate = Path(declared_path).expanduser()
+        if not candidate.is_absolute():
+            candidate = _repo_root() / candidate
+        resolved = candidate.resolve()
+        if resolved.is_file():
+            path_sha = file_hash(resolved)
+            path_status = "match"
+            if explicit_sha is not None and path_sha != explicit_sha:
+                raise ValueError(
+                    "report new_urdf bytes do not match the report's declared SHA-256"
+                )
+        elif explicit_sha is not None:
+            # A report path from the producing machine may be absent here; the
+            # explicit digest still verifies the supplied bytes.
+            path_status = "missing"
+        else:
+            raise ValueError(
+                "report new_urdf is not available for verification: "
+                f"{declared_path} -> {resolved}"
+            )
+
+    identity_sha = explicit_sha or path_sha
+    if identity_sha is None:
+        raise ValueError(
+            "report declares no verifiable URDF identity (new_urdf, "
+            "new_urdf_sha256 or urdf_sha256); refusing to inherit kinematic "
+            "acceptance for an unspecified assembly"
+        )
+    supplied_sha = file_hash(urdf)
+    if supplied_sha != identity_sha:
+        raise ValueError(
+            "urdf_path does not match the report's verified URDF identity: "
+            f"report {identity_sha}, supplied {supplied_sha}"
+        )
+    return {
+        "verified": True,
+        "declared_path": declared_path,
+        "resolved_path": str(resolved) if resolved is not None else None,
+        "declared_path_status": path_status,
+        "declared_sha256": identity_sha,
+        "supplied_urdf_sha256": supplied_sha,
+        "verification": (
+            "explicit_sha256" if explicit_sha is not None
+            else "declared_path_sha256"
+        ),
+        "path_matches": (resolved == urdf) if resolved is not None else None,
+    }
+
+
 def _resolve_mesh(filename: str, urdf: Path) -> Path:
     candidate = Path(filename)
     if candidate.is_file():
@@ -184,6 +265,27 @@ def _check_cln(ep: Episode, control_summary: Mapping, report: Mapping) -> tuple[
         if timestamps.ndim != 1 or timestamps.dtype.kind not in "iu":
             raise ValueError("cln.npz timestamps must be a 1-D integer array")
         timestamps = timestamps.astype(np.int64, copy=True)
+        if "coordinate_frame" not in cln.files:
+            raise ValueError(
+                "cln.npz has no coordinate_frame; the source world cannot be verified"
+            )
+        frame = np.asarray(cln["coordinate_frame"])
+        if frame.ndim != 0 or frame.dtype.kind not in "US":
+            raise ValueError("cln.npz coordinate_frame must be a scalar string")
+        cln_frame = frame.item()
+        if isinstance(cln_frame, bytes):
+            try:
+                cln_frame = cln_frame.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError("cln.npz coordinate_frame is not UTF-8") from exc
+        if not isinstance(cln_frame, str) or not cln_frame.strip():
+            raise ValueError("cln.npz coordinate_frame must be a non-empty string")
+        declared_frame = report["coordinate_frame"]
+        if cln_frame != declared_frame:
+            raise ValueError(
+                "cln.npz coordinate_frame does not match the report source world: "
+                f"cln {cln_frame!r}, report {declared_frame!r}"
+            )
         available = set(cln.files)
     frames = int(control_summary["frames"])
     if frames != int(report["frames"]):
@@ -243,6 +345,7 @@ def import_control_episode(
 
     report = _load_report(report_file)
     report_sha = file_hash(report_file)
+    urdf_identity = _verify_report_urdf(report, urdf)
     source_status = _verify_report_sources(report)
     control = _load_control(control_file)
     summary = validate_imported_control(control)
@@ -274,7 +377,7 @@ def import_control_episode(
             file_hash(path)
         for path in meshes
     }
-    urdf_sha = file_hash(urdf)
+    urdf_sha = urdf_identity["supplied_urdf_sha256"]
 
     source_pose = _EXPLICIT_POSE.get(human_pose_source, "imported_control")
     source_metadata = {
@@ -289,6 +392,7 @@ def import_control_episode(
         "report_schema": report.get("schema"),
         "report_accepted_kinematic_control": True,
         "report_coordinate_frame": report["coordinate_frame"].strip(),
+        "report_urdf_identity": urdf_identity,
         "report_source_sha256": declared_cln_sha,
         "episode_cln_sha256": cln_sha,
         "urdf_sha256": urdf_sha,
@@ -305,7 +409,9 @@ def import_control_episode(
                    "accepted_kinematic_control": True,
                    "inherited_external_validation": True,
                    "freshly_certified_in_this_repository": False},
-        "urdf": {"path": str(urdf), "sha256": urdf_sha, "meshes": len(meshes)},
+        "urdf": {"path": str(urdf), "sha256": urdf_sha, "meshes": len(meshes),
+                 "verified_against_report": True,
+                 "report_identity": urdf_identity},
         "cln": {"path": str(ep.cln_npz), "sha256": cln_sha},
         "coordinate_frame": report["coordinate_frame"].strip(),
         "frames": int(summary["frames"]),

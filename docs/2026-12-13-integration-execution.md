@@ -619,3 +619,38 @@ images or retarget change.
 - Root must export the imported real 831x30 named plan and read it back with
   numpy only (`allow_pickle=False`). This task makes no numerical or physical
   acceptance claim.
+
+---
+
+# Integration execution ledger — imported control identity binding
+
+Date: 2026-12-13. Review fix in `viki/retarget/import_control.py` only; no
+source/control/model data, default model, plan schema or solver change.
+
+## Completed (review pending)
+
+- **Source world is checked, not just source bytes.** `_check_cln` now reads the
+  scalar `coordinate_frame` from the episode `cln.npz` and requires exact
+  equality with the report's declared world. Matching timestamps and cln hash no
+  longer let an arbitrary report world relabel the same FK poses.
+- **URDF identity is the report's assembly, not the joint-name set.** The
+  supplied `urdf_path` must hash to the report-declared `new_urdf` bytes
+  (absolute or repository-root-relative) and/or the explicit
+  `new_urdf_sha256`/`urdf_sha256`. A report without either verifiable identity
+  fails before run creation. Path strings are not compared, so a byte-identical
+  copy is accepted; an altered or different assembly is rejected. The verified
+  identity is stored in run config and plan `source_metadata`.
+- Focused negative cases were added to
+  `tests/unit_tests/retarget/test_import_control.py`: wrong cln world with hashes
+  kept consistent, altered URDF bytes, and a report with no verifiable URDF
+  identity (plus a wrong explicit hash). Tests were **not run** by Goose.
+
+## Verification
+
+- `python3 -m py_compile` on the changed module and test file: see report.
+- No pytest, Docker build or real import was run.
+
+## Limitations
+
+- Root still verifies an actual good import, an incorrect world rejection and an
+  altered-URDF rejection before any accepted run exists.

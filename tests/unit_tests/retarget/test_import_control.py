@@ -31,6 +31,7 @@ def _episode(tmp_path, frames=5):
         rotations=np.repeat(np.eye(3)[None, None], frames, axis=0).repeat(21, axis=1).astype(np.float32),
         hand_fit_positions=np.zeros((frames, 21, 3), dtype=np.float32),
         hand_fit_rotations=np.repeat(np.eye(3)[None, None], frames, axis=0).repeat(21, axis=1).astype(np.float32),
+        coordinate_frame=np.asarray("hocap_tag_1"),
     )
     names = (*ARM, *HAND)
     control = {
@@ -62,6 +63,8 @@ def _episode(tmp_path, frames=5):
         '<robot name="x"><link name="l"><visual><geometry>'
         '<mesh filename="missing.obj"/></geometry></visual></link></robot>'
     )
+    report["new_urdf"] = str(urdf_path)
+    report["new_urdf_sha256"] = file_hash(urdf_path)
     return Episode(root=root), control_path, report_path, urdf_path, control, report
 
 
@@ -141,6 +144,45 @@ def test_declared_hand_fit_requires_that_track(tmp_path):
     _assert_no_run(ep)
 
 
+def test_cln_world_must_equal_report_source_world(tmp_path):
+    ep, control_path, report_path, urdf_path, _, report = _episode(tmp_path)
+    with np.load(ep.cln_npz) as cln:
+        rewritten = {key: cln[key] for key in cln.files}
+    rewritten["coordinate_frame"] = np.asarray("other_world")
+    np.savez(ep.cln_npz, **rewritten)
+    # Keep clock and hashes matching so only the declared world differs.
+    report["source_sha256"] = file_hash(ep.cln_npz)
+    report_path.write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="coordinate_frame"):
+        _call(ep, control_path, report_path, urdf_path)
+    _assert_no_run(ep)
+
+
+def test_alter_urdf_is_rejected_before_any_run(tmp_path):
+    ep, control_path, report_path, urdf_path, _, report = _episode(tmp_path)
+    urdf_path.write_text(
+        '<robot name="altered"><link name="l"><visual><geometry>'
+        '<mesh filename="missing.obj"/></geometry></visual></link></robot>'
+    )
+    with pytest.raises(ValueError, match="verified URDF identity"):
+        _call(ep, control_path, report_path, urdf_path)
+    _assert_no_run(ep)
+
+
+def test_report_must_declare_a_verifiable_urdf_identity(tmp_path):
+    ep, control_path, report_path, urdf_path, _, report = _episode(tmp_path)
+    report.pop("new_urdf")
+    report.pop("new_urdf_sha256")
+    report_path.write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="no verifiable URDF identity"):
+        _call(ep, control_path, report_path, urdf_path)
+    report["new_urdf_sha256"] = "0" * 64
+    report_path.write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="verified URDF identity"):
+        _call(ep, control_path, report_path, urdf_path)
+    _assert_no_run(ep)
+
+
 def test_success_case_tags_source_pose_and_writes_v10(tmp_path):
     pytest.importorskip("pinocchio")
     pytest.importorskip("pink")
@@ -148,7 +190,10 @@ def test_success_case_tags_source_pose_and_writes_v10(tmp_path):
     candidates = sorted(root.glob("shadow_hand/*/ur10_shadow.urdf"))
     if not candidates:
         pytest.skip("vendor UR10+Shadow assembly is not present")
-    ep, control_path, report_path, _, _, _ = _episode(tmp_path)
+    ep, control_path, report_path, _, _, report = _episode(tmp_path)
+    report["new_urdf"] = str(candidates[0])
+    report["new_urdf_sha256"] = file_hash(candidates[0])
+    report_path.write_text(json.dumps(report))
     result = _call(
         ep, control_path, report_path, candidates[0], human_pose_source="hand_fit"
     )
