@@ -135,8 +135,10 @@ normalizer, so a stale or foreign render cannot be attached silently.
 
 Assets are copied byte-for-byte into `episodes/<id>/rgb/` (`<camera>.mp4`,
 `cameras.json`, optional `object_motion.npz` copied as the whole archive with
-its `timestamps_us`/`source_timestamps_us`/`source_frame_indices` verified
-exactly against the render clock and never resampled) and each video is re-decoded by the
+its `timestamps_us` kept as the exact **source recording** clock (not the
+retimed action clock), `source_timestamps_us` verified against the render's
+source clock and `source_frame_indices` against the render's frame map; rows
+reach the action clock only through that exact index map — no resampling) and each video is re-decoded by the
 public action-video validator: origin 0, exact integer action PTS, terminal hold
 from the render manifest, and the actual frame count. Videos are never re-encoded
 or re-timed. The numpy `.npz` stays loadable with `allow_pickle=False` and needs

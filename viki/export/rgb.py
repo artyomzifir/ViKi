@@ -233,21 +233,31 @@ def publish_rgb_assets(ep: Episode, synthesis_run_id: str, destination: Path,
         for key, array in arrays.items():
             if array.dtype.hasobject:
                 raise ValueError(f"object motion {key} would require pickle")
-        for key, expected in (
-            ("timestamps_us", np.asarray(render["action_timestamps_us"], dtype=np.int64)),
+        object_clock = arrays.get("timestamps_us")
+        object_source = arrays.get("source_timestamps_us")
+        object_indices = arrays.get("source_frame_indices")
+        if object_clock is None or object_source is None or object_indices is None:
+            raise ValueError("object motion is missing its source clock or frame map")
+        # The object archive keeps the *source recording* clock, not the retimed
+        # action clock: photographic.py copies batch.timestamps_us[frames].
+        for name, expected in (
             ("source_timestamps_us",
              np.asarray(render["action_source_timestamps_us"], dtype=np.int64)),
             ("source_frame_indices",
              np.asarray(render["source_frame_indices"], dtype=np.int64)),
         ):
-            stored = arrays.get(key)
-            if stored is None:
-                raise ValueError(f"object motion is missing its {key} source/action map")
+            stored = arrays[name]
             if stored.dtype != expected.dtype or not np.array_equal(stored, expected):
-                raise ValueError(f"object motion {key} differs from the render action clock")
-        frames = int(arrays["timestamps_us"].size)
+                raise ValueError(
+                    f"object motion source/action mapping differs: {name}")
+        if (object_clock.dtype != object_source.dtype
+                or not np.array_equal(object_clock, object_source)):
+            raise ValueError(
+                "object motion timestamps_us is not its exact source recording clock")
+        frames = int(object_clock.size)
         if frames != int(render["frames"]):
-            raise ValueError("object motion frame count differs from the render")
+            raise ValueError(
+                "object motion source-clock rows do not match the rendered action rows")
         target = destination / "object_motion.npz"
         shutil.copy2(object_source, target)
         object_motion = {
@@ -258,7 +268,11 @@ def publish_rgb_assets(ep: Episode, synthesis_run_id: str, destination: Path,
             "arrays": sorted(arrays),
             "object_ids": [str(v) for v in arrays.get("object_ids", [])],
             "world_frame": (str(arrays["world_frame"]) if "world_frame" in arrays else None),
-            "source_to_action": "exact_source_frame_indices_no_resampling",
+            "object_clock": "source_recording_clock_unchanged_not_action_clock",
+            "source_to_action": "row t maps via exact source_frame_indices; "
+                                "no interpolation or clock alias",
+            "timestamps_us_semantics": "source recording clock, not the retimed "
+                                       "action clock",
             "provenance": recipe.get("object_motion", {}).get("pose_provenance"),
         }
         staged.append(target)
