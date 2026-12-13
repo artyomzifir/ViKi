@@ -1,43 +1,29 @@
 """Render the frozen checked control in eight calibrated cameras using CUDA."""
 import argparse
 import json
-import re
 import shutil
-import subprocess
 import time
 from pathlib import Path
 from types import SimpleNamespace
 
 import cv2
-import imageio_ffmpeg
 import numpy as np
 import pinocchio as pin
 from viki.retarget.solver import PinocchioKinematics
 from viki.retarget.frames import base_transform
 from viki.runs import atomic_json, file_hash
+from viki.synthesis import encode_action_video
 from viki.synthesis.robot_layers import MeshLayerRenderer
 from viki.synthesis.warp_mesh import CudaRigRenderer
 from rig_stack_common import CAMERAS, CONTROL, ROOT, SOURCE
 
 
 def encode(folder, output, stamps):
-    listing = folder/'frames.ffconcat'
-    durations = np.r_[np.diff(stamps)/1e6, 1/30]
-    listing.write_text('ffconcat version 1.0\n'+''.join(
-        f'file {i:06d}.png\noption framerate 1000000\nduration {dt:.6f}\n'
-        for i, dt in enumerate(durations)))
-    ff = imageio_ffmpeg.get_ffmpeg_exe()
-    subprocess.run([ff, '-y', '-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', str(listing),
-        '-fps_mode', 'vfr', '-enc_time_base', '1:1000000', '-c:v', 'libx264', '-threads', '2',
-        '-x264-params', 'fps=30/1', '-bf', '0', '-crf', '20', '-pix_fmt', 'yuv420p',
-        '-video_track_timescale', '1000000', '-movflags', '+faststart', str(output)], check=True)
-    decoded = subprocess.run([ff, '-hide_banner', '-i', str(output), '-vf', 'showinfo', '-f', 'null', '-'],
-        capture_output=True, text=True, check=True)
-    pts = np.array([int(n) for n in re.findall(r'\bn:\s*\d+\s+pts:\s*(-?\d+)\s+pts_time:', decoded.stderr)], np.int64)
-    if not np.array_equal(pts, stamps-stamps[0]):
-        raise ValueError(f'encoded action PTS differ: {output}')
-    return {'path': str(output), 'sha256': file_hash(output), 'decoded_frames': len(pts),
-        'exact_microsecond_action_pts': True}
+    # Compatibility wrapper: the recipe and its full verification live in
+    # viki.synthesis.video.encode_action_video.
+    report = encode_action_video(folder, output, stamps)
+    return {'path': report['path'], 'sha256': report['sha256'],
+        'decoded_frames': report['decoded_frames'], 'exact_microsecond_action_pts': True}
 
 
 def main():

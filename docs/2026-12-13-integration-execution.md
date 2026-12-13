@@ -1052,3 +1052,28 @@ No algorithm work was done; the default model is unchanged.
 - `git diff` of the descriptor: the first 55 entries compare equal to `HEAD`
   in Python, `explicit_thresholds` and `lineage` compare equal, and the only
   removed line is the `files` array closing bracket.
+
+## Shared exact action-clock video encoding
+
+`viki/synthesis/video.py` now owns the verified VFR encode recipe that
+`scripts/render_verified_rig_stack.py` used inline; the script's `encode()` is
+a thin compatibility wrapper. `encode_action_video` refuses an existing
+output, encodes into a temporary sibling and publishes atomically only after
+`validate_action_video` decodes every frame and matches exact integer PTS. The
+check uses an explicit `settb=1/1000000` filter timebase with `-copyts`, so a
+container offset cannot disappear, and reads packet timebase/PTS/duration from
+a stream-copy `framecrc` rather than ffprobe. Packet count is reported
+separately from decoded frame count. Action stamps are validated by the shared
+`strict_int64_vector` (no flattening, no unsigned wrap) and then by exact
+Python-integer span and adjacency comparisons, so an int64-span overflow is
+rejected before any `np.diff`. The final packet duration is reported in
+microseconds (ticks x timebase x 1e6, not seconds) and a requested hold is
+converted as `Fraction(us, 1_000_000) / timebase` into exact ticks.
+
+Measured on this archive: the manifest asks for a 33333 µs final hold, but
+ffmpeg 6.1.1 and imageio-ffmpeg's 7.0.2 both leave the last packet duration at
+1 µs (a known requested-versus-actual mismatch, to be fixed separately with a
+measured FFmpeg recipe). `expected_last_duration_us` therefore stays opt-in. The eleven 831-frame videos
+in `data/rig_stack_full_20261203/` decode with exact action PTS and time origin
+0; a dropped frame, a bumped stamp and a `-output_ts_offset 0.5` copy are
+rejected. No pytest suite and no build were run for this task.

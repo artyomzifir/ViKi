@@ -8,6 +8,38 @@ RGB videos and preserves the action clock without asserting a successful grasp.
 Public API: `SceneJobStore`, `save_scene_recipe`, `list_scene_recipes`,
 `scene_plan_motion`.
 
+## Exact action-clock video encoding
+
+`encode_action_video(frame_directory, output, timestamps_us, *,
+last_duration_us=33333, nominal_fps=30)` is the shared encoder for rendered
+frame series; `validate_action_video(path, timestamps_us, *,
+expected_last_duration_us=None)` is its independent check. Frame files must be
+contiguous `000000.png`…, and stamps come from the shared
+`strict_int64_vector` check plus exact Python-integer span/adjacency tests:
+nested, unsigned-above-int64, boolean, float, empty, non-increasing and
+int64-span-overflow inputs are rejected rather than flattened or wrapped.
+Encoding keeps the archived recipe — ffconcat with per-file `framerate
+1000000` and integer-microsecond segment durations, `-fps_mode vfr`,
+`-enc_time_base 1:1000000`, x264 `-bf 0`, CRF 20, yuv420p,
+`video_track_timescale 1000000`, `+faststart` — writes the PTS origin at 0,
+and records the final hold (`last_duration_us`, default 33333 µs) in the
+manifest. ffmpeg's concat demuxer does not turn that trailing hold into a final
+packet duration: the archived videos and this encoder both leave the last
+packet at 1 µs. The report states both honestly — `last_requested_hold_us`
+(what the manifest asked for) and `last_packet_duration_us` (measured, in
+microseconds), with `last_packet_hold_matches_requested=false`; the mismatch is
+documented, not fixed here. Pass `expected_last_duration_us` only where the
+actual packet duration is known.
+
+The output is encoded to a temporary sibling and published atomically only
+after validation decodes every frame and compares exact integer PTS
+(`settb=1/1000000` with `-copyts`); packet timing comes from a stream copy
+(`framecrc`), whose rational timebase is parsed exactly, and a requested
+microsecond duration is converted as `Fraction(us, 1_000_000) / timebase`.
+Both PTS digests are hashed over the origin-normalized action array, so a
+shifted action clock still compares equal. Existing outputs are
+refused. Packet count is reported, never equated with decoded frame count.
+
 ## Fixed-camera photographic composition
 
 `restore_camera_background`, `load_plan_motion`, `render_camera_robot`, `render_camera_objects` and
