@@ -214,10 +214,18 @@ def _dependency_versions(executor: str) -> dict:
 
 def _fingerprint_view(request: Mapping) -> dict:
     plan = request.get("plan") or {}
+    if plan.get("run_id") is not None:
+        # Input plan: the exact pinned run is identity; the requested alias is
+        # informational only and may be renamed without changing the request.
+        plan_identity = {"input_run": plan["run_id"]}
+    else:
+        # Output plan: the name selects the run that will be created, so it is
+        # semantic identity even though no run ID exists yet.
+        plan_identity = {"output_name": plan.get("requested")}
     return {
         "schema": request["schema"], "kind": request["kind"],
         "episode": request["episode"], "lane": request["lane"],
-        "plan_run": plan.get("run_id"), "config": request["config"],
+        "plan": plan_identity, "config": request["config"],
         "inputs": request["inputs"], "upstream": request["upstream"],
         "dependencies": request["dependencies"],
     }
@@ -615,8 +623,10 @@ def _normalize_photographic_recipe(ep, config, options) -> dict:
     from viki.synthesis import photographic_recipe_inputs
     cfg = _recipe_config(config)
     preflight = photographic_recipe_inputs(ep, cfg)
-    return _block(_recipe_config_value(cfg), preflight["plan"],
-                  preflight["inputs"], preflight["upstream"], preflight["details"])
+    value = _recipe_config_value(cfg)
+    value["plan_id"] = preflight["plan"]["run_id"]
+    return _block(value, preflight["plan"], preflight["inputs"],
+                  preflight["upstream"], preflight["details"])
 
 
 def _execute_photographic_recipe(ep, config, plan, report):
@@ -661,9 +671,9 @@ def _normalize_replay(ep, config, options) -> dict:
     driver = raw.get("driver", "dryrun")
     if not isinstance(driver, str) or not driver.strip():
         raise ValueError("driver must be a non-empty string")
-    plan = _resolve_plan(ep, raw.get("plan_id", options.get("plan_id")))
+    plan = _resolve_plan(ep, options.get("plan_id", raw.get("plan_id")))
     pins = _plan_pins(ep, plan["run_id"])
-    normalized = {"driver": driver, "plan_id": plan["requested"]}
+    normalized = {"driver": driver, "plan_id": plan["run_id"]}
     return _block(normalized, plan, pins, [{"stage": "retarget",
                                             "run_id": plan["run_id"]}])
 
@@ -686,10 +696,10 @@ def _normalize_trajectory_export(ep, config, options) -> dict:
     if name is not None and (not isinstance(name, str) or not name.strip()
                              or Path(name).name != name):
         raise ValueError("name must be a plain non-empty dataset name")
-    plan = _resolve_plan(ep, raw.get("plan_id", options.get("plan_id")))
+    plan = _resolve_plan(ep, options.get("plan_id", raw.get("plan_id")))
     pins = _plan_pins(ep, plan["run_id"])
     normalized = {"out_dir": str(out_dir), "name": name,
-                  "plan_id": plan["requested"]}
+                  "plan_id": plan["run_id"]}
     return _block(normalized, plan, pins, [{"stage": "retarget",
                                             "run_id": plan["run_id"]}])
 
@@ -901,7 +911,12 @@ def execute_operation(request: Mapping, report=None):
     if not ep.root.is_dir():
         raise ValueError(f"episode directory does not exist: {ep.root}")
     options = {"lane": req["lane"]}
-    if req["plan"]["requested"] is not None:
+    if req["plan"]["run_id"] is not None:
+        # Re-normalizing an input-plan request must use the pinned run, never
+        # the informational alias: an active/name flip must not reject a
+        # queued request that already names the exact run.
+        options["plan_id"] = req["plan"]["run_id"]
+    elif req["plan"]["requested"] is not None:
         options["plan_id"] = req["plan"]["requested"]
     fresh = normalize_operation(ep, req["kind"], req["config"], **options)
     if fresh["fingerprint"] != req["fingerprint"]:
@@ -1242,11 +1257,11 @@ def _execute_default_retarget(ep, config, plan, report):
 
 def _normalize_object_relative(ep, config, options) -> dict:
     raw = _strict_keys(config, frozenset({"plan_id"}), "object_relative")
-    plan = _resolve_plan(ep, raw.get("plan_id", options.get("plan_id")))
+    plan = _resolve_plan(ep, options.get("plan_id", raw.get("plan_id")))
     pins = [_pin(ep.cln_npz, "cln_npz"),
             _pin(ep.object_models_npz, "object_models")]
     pins += _plan_pins(ep, plan["run_id"])
-    return _block({"plan_id": plan["requested"]}, plan, pins,
+    return _block({"plan_id": plan["run_id"]}, plan, pins,
                   [{"stage": "retarget", "run_id": plan["run_id"]}])
 
 

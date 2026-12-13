@@ -21,8 +21,20 @@ dependencies  executor id, Python and pinned package versions
 fingerprint   SHA-256 over kind/episode/lane/plan run/config/inputs/upstream/deps
 ```
 
-The fingerprint deliberately excludes the original plan name, clock values and
-other informational metadata. The exact plan run ID is what is pinned.
+Plan identity has two cases:
+
+- **Input plan** (`plan.run_id` pinned): the exact run ID is the identity and
+  the requested active/name alias is informational only. Aliases pointing at
+  the same run produce the same fingerprint; execution re-normalizes with the
+  pinned run ID, so an active/name flip never rejects an already-queued request.
+  Normalized configs (`replay`, `trajectory_export`, `object_relative`,
+  `photographic_recipe`) store the resolved run ID, not the original name.
+- **Output plan** (`plan.run_id` is null, e.g. `articulated_retarget`,
+  `default_retarget`): the plan name selects the run that will be created, so
+  it is part of the fingerprint. Two identical solves under different names are
+  different requests.
+
+Clock values and other informational metadata are excluded.
 
 ## Registry (implemented only)
 
@@ -140,3 +152,6 @@ registered.
   `collect_visual_inputs` recipe path. No queue/CLI/UI changes.
 - 2026-12-13 — shared legacy scene/perception/retarget adapters with
   `OfflineJobStore` semantics and public factories; no queue/CLI change.
+- 2026-12-13 — plan identity fix: input plans pin one exact run and keep the
+  alias informational; output plan names are semantic and fingerprinted.
+  Focused tests added under `tests/unit_tests/workflows/` (not run here).
