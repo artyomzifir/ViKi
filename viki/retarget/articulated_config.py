@@ -75,8 +75,8 @@ _RETARGET_METHODS: dict[str, RetargetMethodInfo] = {
         status="experimental",
         lane="cpu",
         description=(
-            "Full articulated recomputation without a prefix; R2 acceptance is "
-            "still pending."
+            "Full articulated recomputation without a prefix; experimental "
+            "method requiring per-episode kinematic validation."
         ),
         requires_prefix=False,
     ),
