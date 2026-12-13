@@ -1,7 +1,9 @@
 # Single compose file and one docker/Dockerfile for every ViKi image.
 #
 #   web       docker compose up                       -> FastAPI on :8000 (target runtime)
-#   scene-worker  docker compose up                   -> durable RGB-D/3DGS jobs (target gpu-runtime)
+#   cpu-worker docker compose up                      -> durable CPU-lane jobs (target runtime)
+#   scene-worker  docker compose up                   -> durable GPU-lane jobs (target gpu-runtime)
+#       Both workers consume the same shared queue at config SCENE_JOBS_DIR.
 #
 #   test      docker compose run --rm test [args]      -> pytest tests/ (args append), target test
 #   cli       docker compose run --rm cli <verb> ...   -> `viki <verb> ...`, target runtime
@@ -17,7 +19,9 @@
 #   docker compose --profile experimental run --rm test-experiments
 #
 # Every target is a stage of docker/Dockerfile; no image is built FROM another
-# tag. web and scene-worker start on `up`; all other services use profiles.
+# tag. web, cpu-worker and scene-worker start on `up`; all other services use
+# profiles. Workers are separate processes over one disk queue — the web
+# server never forks a worker.
 
 # ── host access, limits, mounts shared by the app containers ───────────────────
 x-app-volumes: &app-volumes
@@ -144,9 +148,25 @@ services:
       target: gpu-runtime
     image: viki-gpu
     restart: unless-stopped
-    entrypoint: ["/app/docker/entrypoint.sh", "viki", "scene-worker"]
+    entrypoint: ["/app/docker/entrypoint.sh", "viki", "offline-worker", "--lane", "gpu"]
     command: []
     environment: *gpu-env
+
+  # CPU lane of the same shared offline queue. Runtime image, same queue path
+  # (data/scene_jobs via the ./data mount), never started from the web process.
+  cpu-worker:
+    mem_limit: ${VIKI_CPU_WORKER_MEMORY:-11g}
+    memswap_limit: ${VIKI_CPU_WORKER_MEMORY:-11g}
+    <<: *common
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: runtime
+    image: viki-runtime
+    container_name: viki-cpu-worker
+    restart: unless-stopped
+    entrypoint: ["/app/docker/entrypoint.sh", "viki", "offline-worker", "--lane", "cpu"]
+    command: []
 
   test:
     <<: *common

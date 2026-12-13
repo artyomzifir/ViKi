@@ -36,6 +36,51 @@ def _episode(arg: str) -> Episode:
     return Episode(root=Path(arg))
 
 
+# ─────────────────── shared offline workflow boundary ───────────────────
+#
+# Every offline stage that has a canonical kind in ``viki.workflows`` goes
+# through normalize-then-execute here, so the CLI, the durable queue and the
+# web enqueue path build the same pinned request and fingerprint. No stage
+# algorithm lives in this module.
+
+
+def _offline_config(path: str) -> dict:
+    import json
+    value = json.loads(Path(path).read_text())
+    if not isinstance(value, dict):
+        raise SystemExit("--config-json must contain a JSON object")
+    return value
+
+
+def _offline_queue(queue=None):
+    from viki.config import load
+    return Path(queue or load().SCENE_JOBS_DIR)
+
+
+def _normalized_request(kind: str, ep: Episode, config: dict, *,
+                        plan_id=None, lane=None) -> dict:
+    from viki.workflows import normalize_operation
+    options = {} if lane is None else {"lane": lane}
+    if plan_id is not None:
+        options["plan_id"] = plan_id
+    return normalize_operation(ep, kind, config, **options)
+
+
+def _workflow_result(kind: str, ep: Episode, config: dict, *,
+                     plan_id=None, lane=None):
+    from viki.workflows import execute_operation
+    request = _normalized_request(kind, ep, config, plan_id=plan_id, lane=lane)
+    return execute_operation(request)
+
+
+def _enqueue_operation(kind: str, ep: Episode, config: dict, *,
+                       plan_id=None, queue=None) -> dict:
+    from viki.jobs import OfflineJobStore
+    options = {} if plan_id is None else {"plan_id": plan_id}
+    return OfflineJobStore(_offline_queue(queue)).submit_operation(
+        ep, kind, config, **options)
+
+
 # ─────────────────────────── stage handlers ────────────────────────────
 
 
@@ -71,9 +116,9 @@ def _cmd_record(a) -> None:
 
 
 def _cmd_extract(a) -> None:
-    from viki.perception.extract import extract_episode
-
-    print(extract_episode(_episode(a.episode), backend=a.backend, hand=a.hand))
+    config = {"backend": a.backend, "hand": a.hand}
+    print(_workflow_result("extract", _episode(a.episode),
+                           {k: v for k, v in config.items() if v is not None}))
 
 
 def _cmd_perceive(a) -> None:
@@ -91,9 +136,7 @@ def _cmd_perceive(a) -> None:
 
 
 def _cmd_cloud(a) -> None:
-    from viki.perception.cloud import build_cloud
-
-    print(build_cloud(_episode(a.episode)))
+    print(_workflow_result("cloud", _episode(a.episode), {}))
 
 
 def _cmd_auto_prompts(a) -> None:
@@ -234,11 +277,9 @@ def _cmd_scene(a) -> None:
 
 
 def _cmd_prepare(a) -> None:
-    from viki.prepare.run import prepare_episode
-
-    print(prepare_episode(
-        _episode(a.episode), a.window, a.polyorder, profile=a.profile,
-    ))
+    print(_workflow_result("prepare", _episode(a.episode), {
+        "window_length": a.window, "polyorder": a.polyorder, "profile": a.profile,
+    }))
 
 
 def _cmd_checkpoints(a) -> None:
@@ -254,9 +295,7 @@ def _cmd_checkpoints(a) -> None:
 
 
 def _cmd_hand_fit(a) -> None:
-    from viki.perception.hand_fit import refine_cln
-
-    print(refine_cln(_episode(a.episode)))
+    print(_workflow_result("hand_fit", _episode(a.episode), {}))
 
 
 def _cmd_geometry_fit(a) -> None:
@@ -283,10 +322,9 @@ def _cmd_geometry_fit(a) -> None:
         print(f"active hand-fit overlay: {overlay['overlay']} -> {overlay['path']}")
 
 
-def _cmd_retarget(a) -> None:
-    from viki.retarget import retarget_episode
-
-    options = {
+def _retarget_options(a) -> dict:
+    """Legacy robot/gripper options explicitly supplied on the command line."""
+    return {
         key: value
         for key, value in {
             "gripper": a.gripper,
@@ -303,7 +341,7 @@ def _cmd_retarget(a) -> None:
             "adapter_rpy_deg": a.adapter_rpy_deg,
             "adapter_radius_mm": a.adapter_radius_mm,
             "sequential_baseline": a.sequential_baseline,
-            "collision_workers":a.collision_workers,
+            "collision_workers": a.collision_workers,
             "object_grasp": a.object_grasp,
             "object_cube_side_mm": a.object_cube_side_mm,
             "object_track_path": a.object_track_path,
@@ -313,7 +351,47 @@ def _cmd_retarget(a) -> None:
         }.items()
         if value is not None
     }
-    print(retarget_episode(_episode(a.episode), robot=a.robot, options=options, plan_id=a.plan))
+
+
+def _cmd_retarget(a) -> None:
+    import json
+    from viki.retarget import retarget_method_info
+
+    method = a.method
+    options = _retarget_options(a)
+    articulated = method not in (None, "default")
+    if a.config_json is not None and not articulated:
+        raise SystemExit(
+            "--config-json selects an articulated method; pass "
+            "--method <articulated> (legacy 'default' uses --robot/--gripper)")
+    if method not in (None, "default") and not a.config_json:
+        raise SystemExit(f"--method {method} requires --config-json")
+    if articulated and options:
+        # One explicit parser: a method either takes its JSON config or the
+        # legacy robot options, never a silent merge of both.
+        raise SystemExit(
+            f"--method {method} cannot be combined with legacy robot options: "
+            f"{', '.join(sorted(options))}")
+    ep = _episode(a.episode)
+    if not articulated:
+        config = {"robot": a.robot, "options": options, "plan_id": a.plan}
+        print(_workflow_result("default_retarget", ep, config))
+        return
+    info = retarget_method_info(method)
+    config = _offline_config(a.config_json)
+    declared = config.get("method")
+    if declared is not None and declared != method:
+        raise SystemExit(
+            f"--config-json declares method {declared!r}, not --method {method!r}")
+    config["method"] = method
+    if a.plan is None:
+        raise SystemExit(f"--method {method} requires --plan")
+    request = _normalized_request("articulated_retarget", ep, config,
+                                  plan_id=a.plan, lane=info.lane)
+    from viki.workflows import execute_operation
+    result = execute_operation(request)
+    print(json.dumps({"fingerprint": request["fingerprint"], "kind": request["kind"],
+                      "lane": request["lane"], "result": result}, sort_keys=True))
 
 
 def _cmd_import_control(a) -> None:
@@ -331,15 +409,68 @@ def _cmd_import_control(a) -> None:
 
 
 def _cmd_object_relative(a) -> None:
-    from viki.object_centric import build_object_relative_episode
-
-    print(build_object_relative_episode(_episode(a.episode), plan_id=a.plan))
+    print(_workflow_result("object_relative", _episode(a.episode),
+                           {"plan_id": a.plan}))
 
 
 def _cmd_replay(a) -> None:
-    from viki.replay import replay_episode
+    print(_workflow_result("replay", _episode(a.episode),
+                           {"driver": "dryrun", "plan_id": a.plan}))
 
-    print(replay_episode(_episode(a.episode), plan_id=a.plan))
+
+def _cmd_offline(a) -> None:
+    import json
+
+    config = _offline_config(a.config_json)
+    ep = _episode(a.episode)
+    if a.enqueue:
+        job = _enqueue_operation(a.operation, ep, config,
+                                 plan_id=a.plan, queue=a.queue)
+        envelope = {"fingerprint": job["request"]["fingerprint"],
+                    "job_id": job["id"], "kind": job["kind"],
+                    "lane": job["lane"], "state": job["state"]}
+    else:
+        request = _normalized_request(a.operation, ep, config, plan_id=a.plan)
+        from viki.workflows import execute_operation
+        envelope = {"fingerprint": request["fingerprint"],
+                    "kind": request["kind"], "lane": request["lane"],
+                    "result": execute_operation(request)}
+    print(json.dumps(envelope, indent=2, sort_keys=True, default=str))
+
+
+def _cmd_offline_worker(a) -> None:
+    import signal
+    import threading
+    from viki.jobs import OfflineJobStore
+
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+    OfflineJobStore(_offline_queue(a.queue)).work(
+        lane=a.lane, once=a.once, stop=stop)
+
+
+def _cmd_offline_jobs(a) -> None:
+    import json
+    from viki.jobs import OfflineJobStore
+
+    store = OfflineJobStore(_offline_queue(a.queue))
+    action = a.action
+    if action == "list":
+        jobs = store.list(a.episode)
+        if a.lane is not None:
+            from viki.jobs import _job_lane
+            jobs = [job for job in jobs if _job_lane(job) == a.lane]
+        if a.state is not None:
+            jobs = [job for job in jobs if job.get("state") == a.state]
+        result = jobs
+    elif action == "get":
+        result = store.get(a.job_id)
+    elif action == "cancel":
+        result = store.cancel(a.job_id)
+    else:
+        result = store.retry(a.job_id)
+    print(json.dumps(result, indent=2, sort_keys=True, default=str))
 
 
 def _cmd_plans(a) -> None:
@@ -580,14 +711,9 @@ def _cmd_camera_plate(a):
 
 
 def _cmd_scene_worker(a):
-    import signal
-    import threading
-    from viki.config import load
-    from viki.synthesis import SceneJobStore
-    stop = threading.Event()
-    signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    signal.signal(signal.SIGINT, lambda *_: stop.set())
-    SceneJobStore(a.queue or load().SCENE_JOBS_DIR).work(once=a.once, stop=stop)
+    # Compatibility alias: the GPU lane of the shared offline worker.
+    a.lane = "gpu"
+    _cmd_offline_worker(a)
 
 
 def _cmd_scene_runs(a):
@@ -714,7 +840,27 @@ def _cmd_scene_compose(a):
     print(json.dumps(result, indent=2))
 
 
+def _retarget_help() -> str:
+    lines = ["retarget methods (method  lane  status):"]
+    for info in list_retarget_methods():
+        lines.append(f"  {info.method:<24} {info.lane:<4} {info.status:<12} {info.description}")
+    lines.append("Articulated methods require --plan and a --config-json; legacy 'default'")
+    lines.append("keeps --robot/--gripper and its persisted defaults unchanged.")
+    return "\n".join(lines)
+
+
+def _offline_help() -> str:
+    lines = ["implemented operations (kind  lane  status):"]
+    for cap in list_capabilities():
+        flag = " [experimental]" if cap.status == "experimental" else ""
+        lines.append(f"  {cap.kind:<22} {cap.lane:<4} {cap.status:<12}{flag} {cap.description}")
+    lines.append("Direct runs and --enqueue share one normalized request fingerprint.")
+    return "\n".join(lines)
+
+
 def _build_parser() -> argparse.ArgumentParser:
+    from viki.retarget import list_retarget_methods
+    from viki.workflows import list_capabilities
     from viki.perception.profiles import (
         CLEAN_LANDMARKS_V1,
         DEFAULT_PERCEPTION_PROFILE,
@@ -940,9 +1086,25 @@ def _build_parser() -> argparse.ArgumentParser:
     pcp.add_argument("--polyorder", type=int, default=2)
     pcp.set_defaults(func=_cmd_checkpoints)
 
-    pt = sub.add_parser("retarget", help="cln.npz -> plan.h5")
+    pt = sub.add_parser(
+        "retarget",
+        help="cln.npz -> plan.h5 (legacy robot options or an articulated --method)",
+        epilog=_retarget_help(),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     pt.add_argument("episode")
     pt.add_argument("--plan", default=None, help="plan name (default: robot-gripper); each run is retained")
+    pt.add_argument(
+        "--method",
+        choices=[info.method for info in list_retarget_methods()],
+        default=None,
+        help="'default' keeps the legacy robot options; experimental methods need --config-json",
+    )
+    pt.add_argument(
+        "--config-json",
+        default=None,
+        help="articulated retarget config JSON (method field optional; conflicts rejected)",
+    )
     pt.add_argument("--robot", default=None)
     pt.add_argument("--gripper", default=None)
     pt.add_argument("--pose-source", choices=["landmarks", "hand_fit"], default=None)
@@ -976,7 +1138,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="also archive frame-wise IK + post-hoc smoothing for comparison",
     )
-    pt.add_argument("--collision-workers",type=int,default=1,help="offline exact collision sweep processes")
+    pt.add_argument("--collision-workers",type=int,default=None,help="offline exact collision sweep processes (default: config, 1)")
     pt.set_defaults(func=_cmd_retarget)
 
     pic = sub.add_parser(
@@ -1160,10 +1322,46 @@ def _build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--enqueue", action="store_true", help="submit to durable scene-worker queue")
     sp.add_argument("--force", action="store_true", help="create a new preparation run even if a matching run exists")
     sp.set_defaults(func=_cmd_scene_prepare)
-    sw = sub.add_parser("scene-worker", help="consume disk-backed scene jobs in a separate process")
+    sw = sub.add_parser("scene-worker", help="compatibility alias for `offline-worker --lane gpu`")
     sw.add_argument("--once", action="store_true")
     sw.add_argument("--queue")
-    sw.set_defaults(func=_cmd_scene_worker)
+    sw.set_defaults(func=_cmd_scene_worker, lane="gpu")
+    ow = sub.add_parser(
+        "offline-worker",
+        help="consume canonical offline jobs for one lane from the shared disk queue",
+    )
+    ow.add_argument("--lane", choices=["cpu", "gpu"], default="gpu",
+                    help="gpu is the default; cpu runs the runtime image")
+    ow.add_argument("--once", action="store_true", help="run at most one admitted job")
+    ow.add_argument("--queue", help="queue directory (default: config SCENE_JOBS_DIR)")
+    ow.set_defaults(func=_cmd_offline_worker)
+    poff = sub.add_parser(
+        "offline",
+        help="normalize and run (or enqueue) one shared offline operation",
+        epilog=_offline_help(),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    poff.add_argument("operation", help="implemented operation kind (see registry below)")
+    poff.add_argument("episode")
+    poff.add_argument("--config-json", required=True, help="operation config JSON object")
+    poff.add_argument("--plan", default=None, help="named plan or exact retarget run")
+    poff.add_argument("--enqueue", action="store_true", help="submit to the shared disk queue")
+    poff.add_argument("--queue", help="queue directory (default: config SCENE_JOBS_DIR)")
+    poff.set_defaults(func=_cmd_offline)
+    oj = sub.add_parser("offline-jobs", help="list, inspect, cancel or retry queued jobs")
+    ojsub = oj.add_subparsers(dest="action", required=True)
+    ojl = ojsub.add_parser("list", help="newest first")
+    ojl.add_argument("--episode", default=None)
+    ojl.add_argument("--lane", choices=["cpu", "gpu"], default=None)
+    ojl.add_argument("--state", default=None)
+    ojl.add_argument("--queue")
+    ojl.set_defaults(func=_cmd_offline_jobs)
+    for name, help_text in (("get", "print one job"), ("cancel", "cancel or request cancel"),
+                            ("retry", "requeue a terminal job as a new attempt")):
+        leaf = ojsub.add_parser(name, help=help_text)
+        leaf.add_argument("job_id")
+        leaf.add_argument("--queue")
+        leaf.set_defaults(func=_cmd_offline_jobs)
     sr = sub.add_parser("scene-runs", help="list reconstruction inputs and saved scene drafts")
     sr.add_argument("episode")
     sr.set_defaults(func=_cmd_scene_runs)
