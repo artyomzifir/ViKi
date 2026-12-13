@@ -405,6 +405,262 @@ def _validate_prefix_order(summary, names, fitting, assembly, prefix_report) -> 
         raise ValueError("prefix report assembly differs from assembly_urdf")
 
 
+def _integer_clock(raw, label: str) -> tuple[np.ndarray, dict]:
+    """Validate a cached microsecond clock without touching any pose."""
+    values = np.asarray(raw)
+    if values.ndim != 1 or values.size == 0:
+        raise ValueError(f"{label} timestamps must be a non-empty vector")
+    if np.issubdtype(values.dtype, np.floating):
+        if not np.isfinite(values).all() or not np.array_equal(values, np.rint(values)):
+            raise ValueError(f"{label} timestamps must be integer microseconds")
+    elif not np.issubdtype(values.dtype, np.integer):
+        raise ValueError(f"{label} timestamps must be integer microseconds")
+    times = values.astype(np.int64, copy=False)
+    if np.any(np.diff(times) <= 0):
+        raise ValueError(f"{label} timestamps must be strictly increasing")
+    return times, {
+        "frames": int(times.shape[0]),
+        "first_us": int(times[0]),
+        "last_us": int(times[-1]),
+    }
+
+
+def _cln_clock(path: Path) -> dict:
+    with np.load(path, allow_pickle=False) as data:
+        if "timestamps" not in data.files:
+            raise ValueError(f"{path} has no timestamps")
+        _, clock = _integer_clock(data["timestamps"], "cln.npz")
+        frame = data["coordinate_frame"] if "coordinate_frame" in data.files else None
+    clock["coordinate_frame"] = (
+        str(np.asarray(frame).item()) if frame is not None else None
+    )
+    return clock
+
+
+def _selected_object_ids(available: tuple[str, ...], selection: tuple[str, ...]) -> tuple[str, ...]:
+    if not available:
+        raise ValueError("object input declares no object IDs")
+    if not selection:
+        return available
+    missing = [name for name in selection if name not in available]
+    if missing:
+        raise ValueError(
+            f"requested object ID(s) {missing} are absent from the object input; "
+            f"available: {list(available)}"
+        )
+    return selection
+
+
+def _object_input(ep: Episode, cfg: ArticulatedRetargetConfig) -> dict:
+    """Pin the declared object track and its clock metadata, without estimating."""
+    selection = tuple(str(name) for name in (cfg.object_ids or ()))
+    if cfg.object_tracks_path:
+        if cfg.object_pose_provenance is None:
+            raise ValueError(
+                "explicit pose_provenance is required for a supplied object track"
+            )
+        path = _require_file(cfg.object_tracks_path, "object_tracks_path", ".npz")
+        with np.load(path, allow_pickle=False) as data:
+            required = ("poses_world", "object_ids", "valid", "timestamps_us", "world_frame")
+            missing = [key for key in required if key not in data.files]
+            if missing:
+                raise ValueError(f"supplied object track lacks keys {missing}")
+            ids = tuple(str(value) for value in np.asarray(data["object_ids"]).ravel())
+            poses = np.asarray(data["poses_world"])
+            valid = np.asarray(data["valid"])
+            _, clock = _integer_clock(data["timestamps_us"], "supplied object track")
+            world = str(np.asarray(data["world_frame"]).item())
+        selected = _selected_object_ids(ids, selection)
+        count = clock["frames"]
+        if poses.shape != (count, len(ids), 4, 4) or valid.shape != (count, len(ids)):
+            raise ValueError(
+                "supplied object track shapes are not aligned: expected "
+                f"({count}, {len(ids)}, 4, 4) poses and ({count}, {len(ids)}) valid"
+            )
+        clock["world_frame"] = world
+        return {
+            "source_kind": "supplied",
+            "path": str(path),
+            "sha256": file_hash(path),
+            "pose_provenance": cfg.object_pose_provenance,
+            "min_object_confidence": float(cfg.min_object_confidence),
+            "available_object_ids": list(ids),
+            "selected_object_ids": list(selected),
+            "clock": clock,
+        }
+
+    if cfg.object_pose_provenance is not None:
+        raise ValueError(
+            "pose_provenance applies only to a supplied tracks_path; native "
+            "object-model provenance is preserved from its inputs"
+        )
+    path = ep.object_models_npz
+    if not path.is_file():
+        raise ValueError(
+            f"episode {ep.id} has neither object_tracks_path nor {path.name}"
+        )
+    with np.load(path, allow_pickle=False) as data:
+        missing = [
+            key for key in ("schema", "object_ids", "track_confidence")
+            if key not in data.files
+        ]
+        if missing:
+            raise ValueError(f"native object models lack keys {missing}")
+        schema = str(np.asarray(data["schema"]).item())
+        ids = tuple(str(int(value)) for value in np.asarray(data["object_ids"]).ravel())
+        confidence = np.asarray(data["track_confidence"])
+        frame = data["coordinate_frame"] if "coordinate_frame" in data.files else None
+    if confidence.ndim != 2 or confidence.shape[1] != len(ids):
+        raise ValueError(
+            "native object-model track_confidence must align one column per object"
+        )
+    selected = _selected_object_ids(ids, selection)
+    return {
+        "source_kind": "native_object_models",
+        "path": str(path),
+        "sha256": file_hash(path),
+        "schema": schema,
+        "pose_provenance": None,
+        "min_object_confidence": float(cfg.min_object_confidence),
+        "available_object_ids": list(ids),
+        "selected_object_ids": list(selected),
+        "clock": {
+            "source": "recorded scene sync_us, verified against the recording at execution",
+            "frames": int(confidence.shape[0]),
+            "coordinate_frame": (
+                str(np.asarray(frame).item()) if frame is not None else None
+            ),
+        },
+    }
+
+
+def articulated_input_preflight(
+    ep: Episode,
+    cfg: ArticulatedRetargetConfig,
+    *,
+    plan_id: str,
+) -> dict:
+    """Resolve and pin every declared input of an articulated retarget.
+
+    This is the data-only half of :func:`retarget_articulated_episode`: it
+    validates the method/prefix invariants, resolves workspace-root-relative
+    paths, verifies prefix pins, and reads clock and object metadata from the
+    archives. It builds no robot model, runs no FK, no fitting and no solve, so
+    a request can be normalized or queued before any work is admitted. The
+    execution stage rechecks every pin through the same function.
+    """
+    if not isinstance(ep, Episode):
+        raise TypeError("ep must be an Episode")
+    if not isinstance(cfg, ArticulatedRetargetConfig):
+        raise TypeError("cfg must be an ArticulatedRetargetConfig")
+    name = validate_plan_id(plan_id)
+    information = retarget_method_info(cfg.method)
+    if information.status != "experimental":
+        raise ValueError(f"method {cfg.method!r} is not an experimental articulated method")
+    if not ep.cln_npz.is_file():
+        raise ValueError(f"episode {ep.id} has no cln.npz")
+    prefix_keys = ("prefix_control", "prefix_report", "prefix_sha256",
+                   "prefix_source_sha256")
+    if cfg.method == ARTICULATED_PREFIX_METHOD:
+        missing_prefix = [key for key in prefix_keys if getattr(cfg, key) is None]
+        if missing_prefix:
+            raise ValueError(f"continuation requires {missing_prefix}")
+    else:
+        if any(getattr(cfg, key) is not None for key in prefix_keys):
+            raise ValueError(f"{cfg.method} is prefix-free")
+
+    fitting = _require_file(cfg.fitting_urdf, "fitting_urdf", ".urdf")
+    assembly = _require_file(cfg.assembly_urdf, "assembly_urdf", ".urdf")
+    meshes = _mesh_files(assembly)
+    cln_sha = file_hash(ep.cln_npz)
+    clock = _cln_clock(ep.cln_npz)
+
+    inputs = [
+        {"name": "cln", "path": str(ep.cln_npz), "sha256": cln_sha},
+        {"name": "fitting_urdf", "path": str(fitting), "sha256": file_hash(fitting)},
+        {"name": "assembly_urdf", "path": str(assembly), "sha256": file_hash(assembly)},
+    ]
+    for path in meshes:
+        inputs.append({
+            "name": f"assembly_mesh:{path.name}",
+            "path": str(path),
+            "sha256": file_hash(path),
+        })
+
+    prefix_files: dict[str, str | None] = {"prefix_control": None, "prefix_report": None}
+    if cfg.method == ARTICULATED_PREFIX_METHOD:
+        control = _require_file(cfg.prefix_control, "prefix_control", ".npz")
+        report_file = _require_file(cfg.prefix_report, "prefix_report", ".json")
+        control_sha = file_hash(control)
+        if control_sha != cfg.prefix_sha256:
+            raise ValueError(
+                "prefix_control does not match prefix_sha256: "
+                f"expected {cfg.prefix_sha256}, actual {control_sha}"
+            )
+        if cln_sha != cfg.prefix_source_sha256:
+            raise ValueError(
+                "prefix_source_sha256 does not match this episode's cln.npz: "
+                f"expected {cfg.prefix_source_sha256}, actual {cln_sha}"
+            )
+        import json
+        prefix_report = json.loads(report_file.read_text())
+        if not isinstance(prefix_report, Mapping):
+            raise ValueError("prefix report must be a JSON object")
+        supplied_fitting = _prefix_urdf(
+            prefix_report, "source_urdf", ("source_urdf", "fitting_urdf"), "fitting model",
+        )
+        if file_hash(supplied_fitting) != file_hash(fitting):
+            raise ValueError("prefix report fitting model differs from fitting_urdf")
+        supplied_assembly = _prefix_urdf(
+            prefix_report, "new_urdf", ("new_urdf", "assembly_urdf", "urdf"), "assembly",
+        )
+        if file_hash(supplied_assembly) != file_hash(assembly):
+            raise ValueError("prefix report assembly differs from assembly_urdf")
+        prefix_files = {"prefix_control": str(control), "prefix_report": str(report_file)}
+        inputs.append({"name": "prefix_control", "path": str(control), "sha256": control_sha})
+        inputs.append({
+            "name": "prefix_report",
+            "path": str(report_file),
+            "sha256": file_hash(report_file),
+        })
+
+    object_input = _object_input(ep, cfg)
+    inputs.append({
+        "name": ("object_tracks" if object_input["source_kind"] == "supplied"
+                 else "object_models"),
+        "path": object_input["path"],
+        "sha256": object_input["sha256"],
+    })
+
+    return {
+        "plan_id": name,
+        "method": {
+            "name": cfg.method,
+            "status": information.status,
+            "lane": information.lane,
+            "requires_prefix": information.requires_prefix,
+            "production_ready": information.production_ready,
+        },
+        "clock": clock,
+        "object_input": object_input,
+        "inputs": inputs,
+        "files": {
+            "cln": str(ep.cln_npz),
+            "fitting_urdf": str(fitting),
+            "assembly_urdf": str(assembly),
+            "assembly_meshes": [str(path) for path in meshes],
+            **prefix_files,
+        },
+        "profiles": {
+            "hand_fit": SHADOW_SEGMENT_DIRECTIONS_V1.name,
+            "object_target": OBJECT_LIFT_RELATIVE_V1.name,
+            "framewise": SHADOW_FRAMEWISE_V1.name,
+            "refinement": SHADOW_CLEARANCE_REFINEMENT_V1.name,
+            "validation": SHADOW_KINEMATIC_VALIDATION_V1.name,
+        },
+    }
+
+
 def retarget_articulated_episode(
     ep: Episode,
     cfg: ArticulatedRetargetConfig,
@@ -427,26 +683,11 @@ def retarget_articulated_episode(
     information = retarget_method_info(cfg.method)
     if information.status != "experimental":
         raise ValueError(f"method {cfg.method!r} is not an experimental articulated method")
-    if not ep.cln_npz.is_file():
-        raise ValueError(f"episode {ep.id} has no cln.npz")
     from viki.perception import load_hand_geometry, load_object_pose_batch
-    if cfg.method == ARTICULATED_PREFIX_METHOD:
-        missing_prefix = [
-            key for key in ("prefix_control", "prefix_report", "prefix_sha256",
-                            "prefix_source_sha256")
-            if getattr(cfg, key) is None
-        ]
-        if missing_prefix:
-            raise ValueError(f"continuation requires {missing_prefix}")
-    else:
-        if any(getattr(cfg, key) is not None for key in (
-            "prefix_control", "prefix_report", "prefix_sha256", "prefix_source_sha256",
-        )):
-            raise ValueError(f"{cfg.method} is prefix-free")
-
-    fitting = _require_file(cfg.fitting_urdf, "fitting_urdf", ".urdf")
-    assembly = _require_file(cfg.assembly_urdf, "assembly_urdf", ".urdf")
-    meshes = _mesh_files(assembly)
+    preflight = articulated_input_preflight(ep, cfg, plan_id=name)
+    fitting = Path(preflight["files"]["fitting_urdf"])
+    assembly = Path(preflight["files"]["assembly_urdf"])
+    meshes = tuple(Path(path) for path in preflight["files"]["assembly_meshes"])
     hand = load_hand_geometry(ep)
     batch = load_object_pose_batch(
         ep,
