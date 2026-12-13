@@ -25,7 +25,7 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 
 from viki import config as viki_config
-from viki.contracts import Episode
+from viki.contracts import Episode, WORKSPACE_ROOT, normalize_workspace_path
 from viki.perception.masks import (
     CAMERA_MASKS_SCHEMA,
     _file_sha256,
@@ -46,7 +46,7 @@ from viki.runs import artifact, atomic_json, digest, recording
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _SAFE_RUN = re.compile(r"[A-Za-z0-9._-]+")
-_MODEL_DIR = Path(getattr(viki_config, "MODELS_DIR", "models"))
+_MODEL_DIR = Path(getattr(viki_config, "MODELS_DIR", WORKSPACE_ROOT / "models"))
 
 # The registry is the single place this stage may obtain SAM weights from.
 SAM2_REGISTRY: dict[str, dict[str, Any]] = {
@@ -165,9 +165,13 @@ def parse_camera_mask_tracking_config(value, *, ep: Episode) -> CameraMaskTracki
     if bool(prompts_json) == bool(seed_revision):
         raise ValueError("declare exactly one of prompts_json or seed_revision")
     if prompts_json is not None:
-        prompts_json = Path(prompts_json).expanduser()
-        if not prompts_json.is_absolute() or not prompts_json.is_file():
-            raise ValueError("prompts_json must be an existing absolute path")
+        # Resolve relative paths against WORKSPACE_ROOT (not Path.cwd) so CLI
+        # and HTTP resolve to the same file from /tmp and /app.
+        prompts_json = Path(str(prompts_json)).expanduser()
+        prompts_json = Path(normalize_workspace_path(
+            str(prompts_json).strip(), name="prompts_json"))
+        if not prompts_json.is_file():
+            raise ValueError("prompts_json must be an existing path")
         prompts_json = prompts_json.resolve()
     if seed_revision is not None:
         if not isinstance(seed_revision, str) or not _SAFE_RUN.fullmatch(seed_revision) \
@@ -178,7 +182,10 @@ def parse_camera_mask_tracking_config(value, *, ep: Episode) -> CameraMaskTracki
     if source_episode is None:
         source_episode = ep
     elif not isinstance(source_episode, Episode):
-        source_episode = Episode(Path(source_episode).expanduser().resolve())
+        # Relative episode roots resolve against WORKSPACE_ROOT, never CWD.
+        root = Path(str(source_episode)).expanduser()
+        root = Path(normalize_workspace_path(str(root).strip(), name="source_episode"))
+        source_episode = Episode(root.resolve())
 
     max_width = raw.get("max_width", 640)
     if isinstance(max_width, bool) or not isinstance(max_width, int) or not 0 < max_width <= 640:
@@ -188,11 +195,10 @@ def parse_camera_mask_tracking_config(value, *, ep: Episode) -> CameraMaskTracki
     if model not in SAM2_REGISTRY:
         raise ValueError(f"unknown SAM model {model!r}; known: {sorted(SAM2_REGISTRY)}")
     registry = SAM2_REGISTRY[model]
-    checkpoint = Path(raw.get("checkpoint", _MODEL_DIR / registry["checkpoint"])).expanduser()
-    if not checkpoint.is_absolute():
-        checkpoint = (Path.cwd() / checkpoint).resolve()
-    else:
-        checkpoint = checkpoint.resolve()
+    # Resolve relative checkpoints against WORKSPACE_ROOT, never Path.cwd, so the
+    # same config resolves identically from /tmp and /app.
+    checkpoint = Path(str(raw.get("checkpoint", _MODEL_DIR / registry["checkpoint"]))).expanduser()
+    checkpoint = Path(normalize_workspace_path(str(checkpoint).strip(), name="checkpoint")).resolve()
     expected = str(raw.get("checkpoint_sha256", registry["sha256"])).lower()
     if not _SHA256.fullmatch(expected):
         raise ValueError("checkpoint_sha256 must be a SHA-256 hex digest")
@@ -319,7 +325,15 @@ def cv2_imwrite(path: Path, rgb: np.ndarray, quality: int) -> bool:
 
 
 def _seed_masks(ep: Episode, config: CameraMaskTrackingConfig, width: int, height: int,
-                timestamps: Sequence[int]):
+                timestamps: Sequence[int], world: str, K: np.ndarray, T: np.ndarray,
+                first_rgb_sha256: str):
+    """Load frame-0 seed masks, bound to the exact capture they were made from.
+
+    A seed is no longer trusted merely because its camera ID, roles and shape
+    agree. The revision's ``source`` identity must name the same capture: the
+    same clock, world frame, resized K/T geometry and first RGB frame. Missing
+    identity fields are rejected explicitly rather than accepted as "unknown".
+    """
     revision = camera_mask_revision(ep, config.seed_revision)
     metadata = revision["metadata"]
     if metadata.get("camera_id") != config.camera:
@@ -331,17 +345,53 @@ def _seed_masks(ep: Episode, config: CameraMaskTrackingConfig, width: int, heigh
     if sorted(map(int, metadata.get("person_ids", ()))) != list(config.person_ids) \
             or sorted(map(int, metadata.get("object_ids", ()))) != list(config.object_ids):
         raise ValueError("seed revision roles differ from the declared roles")
-    seed_clock = digest(timestamps)
-    if metadata.get("source_clock_sha256") not in (None, seed_clock):
+
+    source = metadata.get("source")
+    if not isinstance(source, Mapping):
+        raise ValueError("seed revision has no source identity; refusing an unknown capture")
+    if source.get("camera") != config.camera:
+        raise ValueError("seed revision source camera differs from the tracking camera")
+    if source.get("source_clock_sha256") != digest(timestamps):
         raise ValueError("seed revision source clock differs from the tracking clock")
+    if source.get("coordinate_frame") != world:
+        raise ValueError("seed revision world frame differs from the tracking world")
+    calibration = source.get("calibration")
+    if not isinstance(calibration, Mapping):
+        raise ValueError("seed revision has no source calibration; refusing an unknown geometry")
+    if calibration.get("camera") != config.camera:
+        raise ValueError("seed revision calibration camera differs")
+    if calibration.get("coordinate_frame") != world:
+        raise ValueError("seed revision calibration world frame differs")
+    seed_K, seed_T = calibration.get("K"), calibration.get("T_world_camera")
+    if seed_K is None or seed_T is None:
+        raise ValueError("seed revision has no resized K/T geometry; refusing an unknown geometry")
+    try:
+        seed_K = np.asarray(seed_K, dtype=float)
+        seed_T = np.asarray(seed_T, dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("seed revision calibration geometry is malformed") from exc
+    if not np.array_equal(seed_K, K) or not np.array_equal(seed_T, T):
+        raise ValueError("seed revision resized K/T differs from the tracking calibration")
+    rgb_hashes = source.get("rgb_sha256")
+    if isinstance(rgb_hashes, (str, bytes)) or not isinstance(rgb_hashes, Sequence) \
+            or not rgb_hashes:
+        raise ValueError("seed revision has no source RGB hashes; refusing an unknown capture")
+    if rgb_hashes[0] != first_rgb_sha256:
+        raise ValueError("seed revision first RGB frame differs from the tracking capture")
+
     declared = sorted(config.roles())
     path = Path(revision["masks"]) / "000000.npz"
     with np.load(path, allow_pickle=False) as archive:
         ids = [int(v) for v in archive["ids"]]
         masks = np.array(archive["masks"], copy=True)
-    if ids != declared or masks.dtype != np.bool_ or masks.shape != (len(declared), height, width):
+    if masks.dtype != np.bool_ or masks.shape != (len(declared), height, width):
         raise ValueError("seed revision frame-0 masks are not canonical for the declared roles")
-    return {object_id: masks[row].copy() for row, object_id in enumerate(ids)}, revision
+    # Canonical IDs may be stored in any unique order; map id -> row and check
+    # the role set instead of demanding a pre-sorted archive.
+    if len(ids) != len(set(ids)) or set(ids) != set(declared):
+        raise ValueError("seed revision frame-0 mask IDs do not match the declared roles")
+    row_of = {object_id: row for row, object_id in enumerate(ids)}
+    return {object_id: masks[row_of[object_id]].copy() for object_id in declared}, revision
 
 
 def _run_sam2_video(config: CameraMaskTrackingConfig, frame_dir: Path, prompts, seed,
@@ -484,7 +534,8 @@ def track_camera_masks(ep: Episode, config: CameraMaskTrackingConfig | Mapping |
                 reader, config.camera, frame_dir, config.max_width, profile["jpeg_quality"])
             declared_prompts = _load_prompts(config.prompts_json, declared, width, height) \
                 if config.prompts_json is not None else {}
-            seed, seed_revision = _seed_masks(ep, config, width, height, timestamps) \
+            seed, seed_revision = _seed_masks(
+                ep, config, width, height, timestamps, world, K, T, rgb_hashes[0]) \
                 if config.seed_revision is not None else ({}, None)
             native_K, native_distortion, _native_T = reader.camera(config.camera)
 
