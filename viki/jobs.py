@@ -32,7 +32,11 @@ _STAGE_OF_KIND = {"scene_prepare": "reconstruction", "scene_clean": "scene_clean
                   "hand_fit": "hand_fit", "label": "label", "cloud": "cloud",
                   "retarget": "retarget", "default_retarget": "retarget",
                   "articulated_retarget": "retarget", "replay": "replay",
-                  "trajectory_export": "export", "photographic_render": "scene_render"}
+                  "trajectory_export": "export", "photographic_render": "scene_render",
+                  "mask_import": "camera_masks", "mask_track": "camera_masks",
+                  "camera_plate": "camera_plate", "background_import": "scene_background",
+                  "background_restore": "scene_background",
+                  "photographic_recipe": "scene_recipe"}
 _LANES: dict[str, str] | None = None
 
 
