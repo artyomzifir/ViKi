@@ -58,7 +58,9 @@ def _candidate(extra: dict | None = None) -> dict:
 
 def _write_case(tmp_path: Path, control: dict, report: dict):
     root = tmp_path / "episode"
-    root.mkdir()
+    # Every call rewrites cln/control/report, so sharing a parent is safe and
+    # lets negative cases call this helper twice at one tmp_path.
+    root.mkdir(parents=True, exist_ok=True)
     (root / "cln.npz").write_bytes(b"cln-bytes")
     control_file = tmp_path / "candidate.npz"
     np.savez(control_file, **control)
