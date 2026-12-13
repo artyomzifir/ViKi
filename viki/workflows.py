@@ -23,6 +23,8 @@ unknown config fields and unknown request keys are rejected.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, fields as dataclass_fields, is_dataclass
 import importlib.metadata
 import importlib.util
@@ -97,20 +99,44 @@ _MASK_FILE = re.compile(r"^(?P<prefix>.*?)(?P<index>\d{6})\.npz$")
 # ───────────────────────────── common helpers ─────────────────────────────
 
 
+# Relative config paths normally resolve against the repository workspace, as
+# the CLI expects. The HTTP transport opens this scope for one episode so a
+# caller-supplied relative path denotes a file inside that episode, never an
+# arbitrary path elsewhere in the workspace.
+_RELATIVE_BASE: ContextVar = ContextVar("viki_workflows_relative_base", default=None)
+
+
+@contextmanager
+def relative_paths(base):
+    """Resolve relative config paths against ``base`` within this scope."""
+    token = _RELATIVE_BASE.set(Path(base).expanduser().resolve())
+    try:
+        yield
+    finally:
+        _RELATIVE_BASE.reset(token)
+
+
+def _resolve_relative(path: Path, name: str) -> Path:
+    base = _RELATIVE_BASE.get()
+    if base is not None:
+        return (base / path).resolve()
+    return Path(normalize_workspace_path(str(path), name=name))
+
+
 def _absolute(value: object, name: str) -> Path:
     if not isinstance(value, (str, Path)) or not str(value).strip():
         raise ValueError(f"{name} must be a non-empty path")
     path = Path(str(value)).expanduser()
     if not path.is_absolute():
-        path = Path(normalize_workspace_path(str(path), name=name))
+        path = _resolve_relative(path, name)
     return path.resolve()
 
 
 def _workspace_file(value: object, name: str) -> Path:
     if not isinstance(value, (str, Path)) or not str(value).strip():
         raise ValueError(f"{name} must be a non-empty path")
-    resolved = normalize_workspace_path(str(value).strip(), name=name)
-    path = Path(resolved)
+    value_path = Path(str(value).strip()).expanduser()
+    path = value_path if value_path.is_absolute() else _resolve_relative(value_path, name)
     if not path.is_file():
         raise ValueError(f"{name} does not exist: {path}")
     return path.resolve()
@@ -864,6 +890,17 @@ def normalize_operation(ep: Episode, kind: str, config: Mapping, **options) -> d
     """Build the canonical JSON request for one offline operation."""
     if not isinstance(ep, Episode):
         raise TypeError("ep must be an Episode")
+    # Canonicalize once, before any adapter builds pins: every operation then
+    # pins the same absolute episode view regardless of the caller's CWD
+    # (Python, CLI and HTTP). An episode that is already absolute keeps its
+    # exact root, so existing request fingerprints are unchanged.
+    canonical_root = Path(normalize_workspace_path(str(ep.root), name="episode"))
+    if not canonical_root.is_absolute():
+        canonical_root = Path(ep.root).expanduser().resolve()
+    canonical_root = Path(canonical_root).resolve()
+    if Path(ep.root).resolve() != canonical_root:
+        from dataclasses import replace
+        ep = replace(ep, root=canonical_root)
     adapter = _adapter(kind)
     if not isinstance(config, Mapping):
         raise ValueError("config must be a mapping")
