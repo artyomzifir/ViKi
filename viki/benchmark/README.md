@@ -100,3 +100,26 @@ before their planned refactor; descriptor entries point at the snapshots and
 keep `origin_path`, `origin_commit`, digest and reason),
 rig manifest/render status/validation/renderer, 11 reviewed videos and the
 reviewed background/calibration/depth files for each of the eight cameras.
+
+### M0.2 extension (rendering inputs and working-source snapshots)
+
+The same descriptor now also pins what the full-rig renderer consumed and the
+pre-refactor sources, still integrity-only:
+
+- the 54 `mesh_inputs` of `data/rig_stack_full_20261203/renderer.json`, with
+  each `/app/<path>` mapped to the repository-relative `<path>` by stripping
+  only the literal `/app/` prefix (the original string is kept as
+  `renderer_path`);
+- the eight `data/rig_stack_full_20261203/<camera>/inputs/layers.json`
+  manifests, each added only after its declared `source_rgb_sha256` matched,
+  plus the eight source RGB videos it declares;
+- nine exact working-source snapshots from commit `da4f06f` under
+  `data/integration_baselines/shadow-control-20261203/sources/<origin path>`
+  (local and gitignored), with `origin_path`, `origin_commit` and digest.
+
+`metadata.m0_2_extension` records the counts and the verification protocol;
+`metadata.local_model_weights` records the *current* SAM 2.1 small and Big-LaMa
+weight hashes as an **integrity pin only**. It is not evidence that an archived
+run used those bytes (`historical_weight_usage: unverified`), no repeatability
+tolerance is declared, no mismatching hash was blessed, and per-frame mask
+trees are left to durable import manifests rather than expanded here.

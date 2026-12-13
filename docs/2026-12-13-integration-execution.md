@@ -969,3 +969,86 @@ reader; no solver, FK, numerical value, archive rewrite or default-model change.
 - Assertions were added but pytest was **not run** in this task (compile and diff
   checks only). No full suite, root functional run, Docker build, solver
   invocation or new numeric measurement.
+
+---
+
+# Integration execution ledger — M0.2
+
+Date: 2026-12-13. Branch: `codex/integrate-experimental-pipeline`.
+Plan: [experimental pipeline integration](2026-12-13-experimental-pipeline-integration-plan.md).
+The overall plan is **not complete**; this ledger records one task only.
+No algorithm work was done; the default model is unchanged.
+
+## Completed (review pending)
+
+- **M0.2 — pin rendering inputs and working-source snapshots before the
+  pixel-path refactor.**
+  `viki/benchmark/fixtures/shadow-control-20261203.json` grew from 55 to 134
+  entries. The 55 pre-existing entries were verified first (real Docker CLI,
+  exit 0, 55/55 ok) and are byte-identical afterwards; the archived acceptance
+  thresholds and lineage block are unchanged. Only the closing `]` line of the
+  `files` array moved, because entries were appended.
+- **Renderer mesh inputs (54).** Every `metadata.mesh_inputs` entry of
+  `data/rig_stack_full_20261203/renderer.json` was mapped from
+  `/app/<path>` to the repository-relative `<path>` by stripping only the
+  literal `/app/` prefix (absolute or `..`-containing results rejected), then
+  verified with the public `viki verify-fixture` command (exit 0, 54/54 ok).
+  Each descriptor entry keeps the renderer's declaration and the original
+  `/app/...` string as `renderer_path`.
+- **Full-camera layers (8 + 8).** The eight
+  `data/rig_stack_full_20261203/<camera>/inputs/layers.json` were pinned only
+  after the `source_rgb_sha256` each of them declares matched the source RGB
+  file; those eight RGB videos are pinned in the same batch (8/8 ok). Camera
+  ids in `layers.json` were cross-checked against the directory name.
+- **Working-source snapshots (9).** Exact git blobs from commit `da4f06f`
+  were written under
+  `data/integration_baselines/shadow-control-20261203/sources/<origin path>`
+  (local, gitignored, not committed): `scripts/prepare_fixed_camera_layers.py`,
+  `prepare_rig_stack.py`, `refine_rig_backgrounds.py`,
+  `prepare_full_rig_stack.py`, `rig_stack_common.py`,
+  `render_verified_rig_stack.py` and `viki/synthesis/warp_mesh.py`,
+  `warp_kernels.py`, `robot_layers.py`. Each snapshot is refused when a
+  differing file already exists (none did); the four earlier snapshots were
+  left untouched. The descriptor records `origin_path`, `origin_commit:
+  da4f06f`, the snapshot digest and the reason.
+- **Ledger/protocol metadata.** `metadata.m0_2_extension` records the entry
+  counts (55 → 134, +54 mesh, +8 layers, +8 source RGB, +9 snapshots), the
+  verification protocol actually executed, and an explicit `unverified` list.
+- **Model weight hashes (current local only).**
+  `metadata.local_model_weights` records
+  `models/reconstruction/sam2.1_hiera_small.pt` →
+  `6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38` and
+  `models/reconstruction/big-lama-v0.1.0.pt` →
+  `7ba7aa7ac37a4d41fdbbeba3a2af7ead18058552997e3a3cd1a3b2210c9e6b4c`,
+  flagged `integrity_pin_only: true` and `historical_weight_usage: unverified`.
+  This pin is **not** evidence that the archived SAM/LaMa inference used the
+  same bytes; that would need an archived run declaring the same digest.
+
+## Unverified / remaining limitations
+
+- **Historical weight usage is unverified.** No archived run was found that
+  independently declares either current digest, so no such claim is made.
+- **No repeatability tolerance is declared** for the renderer or any optimizer,
+  and no mismatching hash was blessed — mismatches would have aborted the
+  append.
+- **Per-frame mask trees are not expanded** in this descriptor; dense mask
+  pinning is left to durable import manifests.
+- The descriptor verifies the current local archive only; it does not show the
+  files are re-generatable from the source data.
+- No full test suite, no pytest and no build were run for this task; only the
+  real Docker CLI `verify-fixture` runs, a descriptor diff check and
+  `git diff --check`.
+
+## Verification (executed)
+
+- Pre-edit baseline: `docker compose --profile tools run --rm cli
+  verify-fixture viki/benchmark/fixtures/shadow-control-20261203.json --root
+  /app` → **exit 0, ok true, 55 files, 0 errors**.
+- Renderer mesh inputs (temporary manifest built from `renderer.json`, deleted
+  afterwards) → **exit 0, ok true, 54 files, 0 errors**.
+- Source RGB (temporary manifest from the eight `layers.json`
+  declarations) → **exit 0, ok true, 8 files, 0 errors**.
+- Extended descriptor → **exit 0, ok true, 134 files, 0 errors**.
+- `git diff` of the descriptor: the first 55 entries compare equal to `HEAD`
+  in Python, `explicit_thresholds` and `lineage` compare equal, and the only
+  removed line is the `files` array closing bracket.

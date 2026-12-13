@@ -83,7 +83,51 @@
         "calibration": "data/rig_stack_full_20261203/046122250168/camera.json",
         "depth": "data/rig_stack_full_20261203/046122250168/background_depth.npz"
       }
-    ]
+    ],
+    "m0_2_extension": {
+      "task": "M0.2 baseline preservation before the pixel-path refactor",
+      "date": "2026-12-13",
+      "integrity_only": true,
+      "optimizer_repeatability_claim": false,
+      "added_entries": {
+        "renderer_mesh_inputs": 54,
+        "full_camera_layers_manifests": 8,
+        "full_camera_source_rgb": 8,
+        "working_source_snapshots": 9
+      },
+      "entry_counts": {
+        "before": 55,
+        "added": 79,
+        "after": 134
+      },
+      "protocol": [
+        "all 55 pre-existing entries verified unchanged with viki verify-fixture before any edit",
+        "all 54 renderer.json mesh_inputs verified by viki verify-fixture with /app/<path> mapped to the repository-relative <path> (only the literal /app/ prefix is stripped; absolute or traversing paths are rejected)",
+        "each of the 8 data/rig_stack_full_20261203/<camera>/inputs/layers.json was pinned only after its declared source_rgb_sha256 matched the source RGB file, which is itself pinned here",
+        "the 9 working-source snapshots are exact git-blob copies from commit da4f06f, written only where no differing snapshot existed"
+      ],
+      "unverified": [
+        "current model weight hashes are a local integrity pin only; they do not show that the archived runs used the same bytes",
+        "no repeatability tolerance is declared for any optimizer or renderer run; no mismatched hash was blessed",
+        "per-frame mask trees are not expanded here; they are left to durable import manifests",
+        "the descriptor verifies the current local archive only, it does not show the files are re-generatable from source data"
+      ]
+    },
+    "local_model_weights": {
+      "integrity_pin_only": true,
+      "historical_weight_usage": "unverified",
+      "note": "hashes describe the current local files; they are not evidence that the archived inference runs used the same weights unless an archived run independently declares the same digest",
+      "files": [
+        {
+          "path": "models/reconstruction/sam2.1_hiera_small.pt",
+          "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38"
+        },
+        {
+          "path": "models/reconstruction/big-lama-v0.1.0.pt",
+          "sha256": "7ba7aa7ac37a4d41fdbbeba3a2af7ead18058552997e3a3cd1a3b2210c9e6b4c"
+        }
+      ]
+    }
   },
   "files": [
     {
@@ -317,6 +361,481 @@
     {
       "path": "data/fixed_camera_removal_20261202/view108/regression_control_20261203_collision_aware/report.json",
       "sha256": "d24d1fd4ae46dc72afce965b0da32f53f069f57a8128d36c87a0c90e16ec9ae4"
+    },
+    {
+      "path": "data/_hocap_assets/G10_textured/G10_1.textured_mesh.mtl",
+      "sha256": "22033aacf3808a9447f2474654e398e6170dd961c8bec076868018bcd1efe0ee",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/data/_hocap_assets/G10_textured/G10_1.textured_mesh.mtl"
+    },
+    {
+      "path": "data/_hocap_assets/G10_textured/G10_1.textured_mesh.obj",
+      "sha256": "b55223b09c5b1f9b3ecf0a9e82c72f4c854eacb1df2a89ccbefbb6f2f8f79bac",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/data/_hocap_assets/G10_textured/G10_1.textured_mesh.obj"
+    },
+    {
+      "path": "data/_hocap_assets/G10_textured/G10_1.textured_mesh.png",
+      "sha256": "9ebed72ca091000a426397e0b91223408c432f0d57f93d3e00f82612fabb7d46",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/data/_hocap_assets/G10_textured/G10_1.textured_mesh.png"
+    },
+    {
+      "path": "data/_hocap_assets/G10_textured/G10_2.textured_mesh.mtl",
+      "sha256": "ebf6ba0b812d6c2e850cdb44d06f45efcb02f9724b248967e96a14d8021c79cb",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/data/_hocap_assets/G10_textured/G10_2.textured_mesh.mtl"
+    },
+    {
+      "path": "data/_hocap_assets/G10_textured/G10_2.textured_mesh.obj",
+      "sha256": "ec17bb61a54fa4ea1733836d2987f7d4d13e65ea2fa178b0e6ebe317d0e8297b",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/data/_hocap_assets/G10_textured/G10_2.textured_mesh.obj"
+    },
+    {
+      "path": "data/_hocap_assets/G10_textured/G10_2.textured_mesh.png",
+      "sha256": "5709e31c36b03bc7fa0a6ad26ec23954cb608e6123858f631f20c348a0b8f813",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/data/_hocap_assets/G10_textured/G10_2.textured_mesh.png"
+    },
+    {
+      "path": "data/_hocap_assets/G10_textured/G10_3.textured_mesh.mtl",
+      "sha256": "1f7a054529369e00e5f3f603b58a601579180c10d4955dde44d85499de1205be",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/data/_hocap_assets/G10_textured/G10_3.textured_mesh.mtl"
+    },
+    {
+      "path": "data/_hocap_assets/G10_textured/G10_3.textured_mesh.obj",
+      "sha256": "a84e4c47c0b51deda7e3b52f8451d7d1380cc4d7674b124c446fc79b5eee398c",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/data/_hocap_assets/G10_textured/G10_3.textured_mesh.obj"
+    },
+    {
+      "path": "data/_hocap_assets/G10_textured/G10_3.textured_mesh.png",
+      "sha256": "ef1609d549901d6b0fcca7e0b00acb39a36ce9046cd3c5b5bcf701027bf95008",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/data/_hocap_assets/G10_textured/G10_3.textured_mesh.png"
+    },
+    {
+      "path": "data/_hocap_assets/G10_textured/G10_4.textured_mesh.mtl",
+      "sha256": "ddac80006f244eff22e7de0d322377d09005303dea17ea535f150f5ecf1adeba",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/data/_hocap_assets/G10_textured/G10_4.textured_mesh.mtl"
+    },
+    {
+      "path": "data/_hocap_assets/G10_textured/G10_4.textured_mesh.obj",
+      "sha256": "4f8d5b3cfbf68e997b9d4ea66409216f3c41a3b81d9f9008df694d4ceba26abd",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/data/_hocap_assets/G10_textured/G10_4.textured_mesh.obj"
+    },
+    {
+      "path": "data/_hocap_assets/G10_textured/G10_4.textured_mesh.png",
+      "sha256": "d26b4b1ba61908c5c26e69dcc73445fceee2b8bf7b51327a8cb9645b2ca25af9",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/data/_hocap_assets/G10_textured/G10_4.textured_mesh.png"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/02544f8a60633369/material.mtl",
+      "sha256": "5e0db1c0176ec691297f625d00ae3e465ea8d5b100b6add3e7367dd986c9f251",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/02544f8a60633369/material.mtl"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/02544f8a60633369/model.obj",
+      "sha256": "4586df3a314a709085d1df0e7be3543a3541f50016bf90bf2e6c98652dd5439b",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/02544f8a60633369/model.obj"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/0314a282395cdf22/material.mtl",
+      "sha256": "5e0db1c0176ec691297f625d00ae3e465ea8d5b100b6add3e7367dd986c9f251",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/0314a282395cdf22/material.mtl"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/0314a282395cdf22/model.obj",
+      "sha256": "f4e0ea11e8cc0b64a86e4a3f7afa5ebdd9b1c698f6253d306f61c26a158ab0fd",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/0314a282395cdf22/model.obj"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/1bdf54a7cbb778e3/material.mtl",
+      "sha256": "0d90fe7d688a6da0b82b0f8053231a1c8986de34aa839f8113ed53a610c09227",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/1bdf54a7cbb778e3/material.mtl"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/1bdf54a7cbb778e3/material_0.png",
+      "sha256": "480356fcf6998bbe309ea4a70305f455f6bb1bc094c00c229fe57c98374e7f83",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/1bdf54a7cbb778e3/material_0.png"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/1bdf54a7cbb778e3/model.obj",
+      "sha256": "67b3da172a7703b4ff9182599e8761b626355328aec849779a06666147a5cfee",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/1bdf54a7cbb778e3/model.obj"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/30a52b32d9ac6340/material.mtl",
+      "sha256": "7a2bbe7259ef23cf7eab31e25b9d4e0963d443dd962c73414c125b2452d498c1",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/30a52b32d9ac6340/material.mtl"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/30a52b32d9ac6340/model.obj",
+      "sha256": "4fd6f6e72adc1ad6b876eba1864fc0afcf94eb153a3742fad9066a8c0950af1d",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/30a52b32d9ac6340/model.obj"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/456996b0d0fa07b6/material.mtl",
+      "sha256": "0d90fe7d688a6da0b82b0f8053231a1c8986de34aa839f8113ed53a610c09227",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/456996b0d0fa07b6/material.mtl"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/456996b0d0fa07b6/material_0.png",
+      "sha256": "69d892081ba510770e4265d5268bd9a0d3ddb801efb40578b3269ea09900b4f2",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/456996b0d0fa07b6/material_0.png"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/456996b0d0fa07b6/model.obj",
+      "sha256": "cce1924668d7e226f48866727bc44b737020726732138cd652665ce5339d6138",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/456996b0d0fa07b6/model.obj"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/5493d584030820bc/material.mtl",
+      "sha256": "5e0db1c0176ec691297f625d00ae3e465ea8d5b100b6add3e7367dd986c9f251",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/5493d584030820bc/material.mtl"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/5493d584030820bc/model.obj",
+      "sha256": "19a33a8ffa7e7a1c3778982df04ed9fb256640634f73338f1e109cb44cee62fa",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/5493d584030820bc/model.obj"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/56042304ccd4c5f7/material.mtl",
+      "sha256": "5e0db1c0176ec691297f625d00ae3e465ea8d5b100b6add3e7367dd986c9f251",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/56042304ccd4c5f7/material.mtl"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/56042304ccd4c5f7/model.obj",
+      "sha256": "2d34d79b9235081de9e1c7e26a46e2cadea7b6e453930596db782fa67ce0f1b1",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/56042304ccd4c5f7/model.obj"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/572e276ae8a561c0/material.mtl",
+      "sha256": "0d90fe7d688a6da0b82b0f8053231a1c8986de34aa839f8113ed53a610c09227",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/572e276ae8a561c0/material.mtl"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/572e276ae8a561c0/material_0.png",
+      "sha256": "69d892081ba510770e4265d5268bd9a0d3ddb801efb40578b3269ea09900b4f2",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/572e276ae8a561c0/material_0.png"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/572e276ae8a561c0/model.obj",
+      "sha256": "7fa5133da6399d15c066b133ae77ce093a6122ee77f4bd29cee8e6b8bfe9906a",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/572e276ae8a561c0/model.obj"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/76f806edd3a93795/material.mtl",
+      "sha256": "5e0db1c0176ec691297f625d00ae3e465ea8d5b100b6add3e7367dd986c9f251",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/76f806edd3a93795/material.mtl"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/76f806edd3a93795/model.obj",
+      "sha256": "86c1c901ae48399629101509052e0bc7c69176ac671c8137cceb15e08c6c1329",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/76f806edd3a93795/model.obj"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/ab45cd1eb68fc348/material.mtl",
+      "sha256": "0d90fe7d688a6da0b82b0f8053231a1c8986de34aa839f8113ed53a610c09227",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/ab45cd1eb68fc348/material.mtl"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/ab45cd1eb68fc348/material_0.png",
+      "sha256": "69d892081ba510770e4265d5268bd9a0d3ddb801efb40578b3269ea09900b4f2",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/ab45cd1eb68fc348/material_0.png"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/ab45cd1eb68fc348/model.obj",
+      "sha256": "fd18956e7f33abc79cdec9dda5e8f220d3fc21332618016162cc4c4b76e743f7",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/ab45cd1eb68fc348/model.obj"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/ab58fe90020ab697/material.mtl",
+      "sha256": "5e3273c74dede005b6554f3c67c13830fffa795344b8baf28909a1998ba59d60",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/ab58fe90020ab697/material.mtl"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/ab58fe90020ab697/model.obj",
+      "sha256": "c1e50e3eace06193d41a1919711403d12f2e207c2c9a1566937059488c8ee00e",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/ab58fe90020ab697/model.obj"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/c95c7ce0d53114c3/material.mtl",
+      "sha256": "9c9685d57b43e20cd33b94f6a580df61afbc0ec23886a90d64de29a80cb15b48",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/c95c7ce0d53114c3/material.mtl"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/c95c7ce0d53114c3/model.obj",
+      "sha256": "f7368f83da9dd5c483583bd09ccebe50ddc24e0abc355f23d1bddc26064b3735",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/c95c7ce0d53114c3/model.obj"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/cfaf2548ba36a86b/material.mtl",
+      "sha256": "5e0db1c0176ec691297f625d00ae3e465ea8d5b100b6add3e7367dd986c9f251",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/cfaf2548ba36a86b/material.mtl"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/cfaf2548ba36a86b/model.obj",
+      "sha256": "3a7397f66c81bf5c6b7d326d2accf401c0cfba883e5d9f22b6bfbcd43640a75b",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/cfaf2548ba36a86b/model.obj"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/d371c043095a0443/material.mtl",
+      "sha256": "0d90fe7d688a6da0b82b0f8053231a1c8986de34aa839f8113ed53a610c09227",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/d371c043095a0443/material.mtl"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/d371c043095a0443/material_0.png",
+      "sha256": "c9ca4f798093efa8fdfec5a42cafa4e850e512ef7cbf79b68aa1e559d04fc9d7",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/d371c043095a0443/material_0.png"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/d371c043095a0443/model.obj",
+      "sha256": "6f01c4416ff36933dca739e6309924ed2d6511c0a5c6f88c198ed17d3109310a",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/d371c043095a0443/model.obj"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/d5456f0faa96a496/material.mtl",
+      "sha256": "5e0db1c0176ec691297f625d00ae3e465ea8d5b100b6add3e7367dd986c9f251",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/d5456f0faa96a496/material.mtl"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/d5456f0faa96a496/model.obj",
+      "sha256": "4dad83b1fe5cf0be5521cb3871237755c506fc8e990f762cae61ad24cce2e9bb",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/d5456f0faa96a496/model.obj"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/dc7e7c8b3df77849/material.mtl",
+      "sha256": "5e0db1c0176ec691297f625d00ae3e465ea8d5b100b6add3e7367dd986c9f251",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/dc7e7c8b3df77849/material.mtl"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/dc7e7c8b3df77849/model.obj",
+      "sha256": "f3b765f48a2ab53bc0007badc4fc16a8047d4502854f7e82e0c4513920dd1088",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/dc7e7c8b3df77849/model.obj"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/e44c420cbdcac460/material.mtl",
+      "sha256": "5e3273c74dede005b6554f3c67c13830fffa795344b8baf28909a1998ba59d60",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/e44c420cbdcac460/material.mtl"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/e44c420cbdcac460/model.obj",
+      "sha256": "54a9ee657362d608a812292998b1238c2792cd1e311493eefcce6314d49056f5",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/e44c420cbdcac460/model.obj"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/ee7f0295d1e8e268/material.mtl",
+      "sha256": "0d90fe7d688a6da0b82b0f8053231a1c8986de34aa839f8113ed53a610c09227",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/ee7f0295d1e8e268/material.mtl"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/ee7f0295d1e8e268/material_0.png",
+      "sha256": "c40c265bec931e61ca9fba7cc10759a74eb1de72018a371884a6f188e647f45f",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/ee7f0295d1e8e268/material_0.png"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/ee7f0295d1e8e268/model.obj",
+      "sha256": "2e253ce1484988a4ff67cbac290105a4d8a670ff35e4ad23a12ffc2dc2fafa48",
+      "source": "data/rig_stack_full_20261203/renderer.json#mesh_inputs",
+      "renderer_path": "/app/models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/ee7f0295d1e8e268/model.obj"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/037522251142/inputs/layers.json",
+      "sha256": "e16bb9fd7e6540e6fcefb429e9a08bbb0712ceb5a83ce5025bb6dec4099dc639",
+      "camera": "037522251142"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/043422252387/inputs/layers.json",
+      "sha256": "85e7cc0eef92eb33f6897ec0ab70f938271f3ca20fd236bf5394169c732b8320",
+      "camera": "043422252387"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/046122250168/inputs/layers.json",
+      "sha256": "3f6a47240e8187f472dc1998f879f9d62678524a63027a865c5233e3d166093b",
+      "camera": "046122250168"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/105322251225/inputs/layers.json",
+      "sha256": "4dd0ef407a4a510383646b0ae380aebcc8e7eb887c4bc549dda2e6bdfb432442",
+      "camera": "105322251225"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/105322251564/inputs/layers.json",
+      "sha256": "6f2acef429cd94005eee0d869b0786f15652ae5345ca301330ce56270f02647f",
+      "camera": "105322251564"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/108222250342/inputs/layers.json",
+      "sha256": "c3b3d65fdbab9632498d75c1302353f953b38a1c1cd927fd417936d5dcb3829d",
+      "camera": "108222250342"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/115422250549/inputs/layers.json",
+      "sha256": "9f1afdd5df8c22cd85deffa4a9d038bd36999544496aef9a13320b96e2be4004",
+      "camera": "115422250549"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/117222250549/inputs/layers.json",
+      "sha256": "e6975e8b654aa0476196601883b1b1ffbb87ee9678698ee7c18a312bd867d11f",
+      "camera": "117222250549"
+    },
+    {
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/raw/037522251142.mp4",
+      "sha256": "2d3d124f7b492a22b03811fd9c6f2dd5b34f69ddeba8de36524331c7ef3e688a",
+      "camera": "037522251142",
+      "declared_in": "data/rig_stack_full_20261203/037522251142/inputs/layers.json"
+    },
+    {
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/raw/043422252387.mp4",
+      "sha256": "546d90086ffc6f50430600d88cecc110253f9b1ec6af3534373b15ccef53a002",
+      "camera": "043422252387",
+      "declared_in": "data/rig_stack_full_20261203/043422252387/inputs/layers.json"
+    },
+    {
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/evaluation/heldout/raw/046122250168.mp4",
+      "sha256": "b7b79268b26adccba21e6ba989283d17e6357f897ddcdb7eea88b5f79ac1c191",
+      "camera": "046122250168",
+      "declared_in": "data/rig_stack_full_20261203/046122250168/inputs/layers.json"
+    },
+    {
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/raw/105322251225.mp4",
+      "sha256": "b8c913b43e7bd0087ee3718414dd7eee68845e4a9670dbb894d760066a04ffee",
+      "camera": "105322251225",
+      "declared_in": "data/rig_stack_full_20261203/105322251225/inputs/layers.json"
+    },
+    {
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/raw/105322251564.mp4",
+      "sha256": "462c0e4c48500524e54f5f05f2c4239261ea0005c42be36a9fd641d0df6fa09d",
+      "camera": "105322251564",
+      "declared_in": "data/rig_stack_full_20261203/105322251564/inputs/layers.json"
+    },
+    {
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/raw/108222250342.mp4",
+      "sha256": "e845dcaccc805bd830cd4cdf551e4411919faf3fe57d6e1f0c4821e093615563",
+      "camera": "108222250342",
+      "declared_in": "data/rig_stack_full_20261203/108222250342/inputs/layers.json"
+    },
+    {
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/raw/115422250549.mp4",
+      "sha256": "f848d65e8edbdb446ca4e232a618372d5cb621061a9028ba363bdf4602a140b9",
+      "camera": "115422250549",
+      "declared_in": "data/rig_stack_full_20261203/115422250549/inputs/layers.json"
+    },
+    {
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/raw/117222250549.mp4",
+      "sha256": "7e9ec6883bd8aeef8486f48ea4f555f4996d549f2905265c9796c3000eac0e58",
+      "camera": "117222250549",
+      "declared_in": "data/rig_stack_full_20261203/117222250549/inputs/layers.json"
+    },
+    {
+      "path": "data/integration_baselines/shadow-control-20261203/sources/scripts/prepare_fixed_camera_layers.py",
+      "sha256": "9e3d51e8745a5d171d0f105b113f094f77a0b25b7ce2818a34e9b8fa280b9433",
+      "origin_path": "scripts/prepare_fixed_camera_layers.py",
+      "origin_commit": "da4f06f",
+      "reason": "working source pinned before planned scripts/experiments refactor"
+    },
+    {
+      "path": "data/integration_baselines/shadow-control-20261203/sources/scripts/prepare_rig_stack.py",
+      "sha256": "ada6d03f2b9396faa1f85f03f7cc43bb5298ce57b5c799aa818f9f5edfd366ed",
+      "origin_path": "scripts/prepare_rig_stack.py",
+      "origin_commit": "da4f06f",
+      "reason": "working source pinned before planned scripts/experiments refactor"
+    },
+    {
+      "path": "data/integration_baselines/shadow-control-20261203/sources/scripts/refine_rig_backgrounds.py",
+      "sha256": "6b97481771def73edc59e059194dbad59221274e491c53214155eb840b2080c6",
+      "origin_path": "scripts/refine_rig_backgrounds.py",
+      "origin_commit": "da4f06f",
+      "reason": "working source pinned before planned scripts/experiments refactor"
+    },
+    {
+      "path": "data/integration_baselines/shadow-control-20261203/sources/scripts/prepare_full_rig_stack.py",
+      "sha256": "55c1d9f91c4f317f80a3b3a6722db458dffb113697803b9bc360769202693d69",
+      "origin_path": "scripts/prepare_full_rig_stack.py",
+      "origin_commit": "da4f06f",
+      "reason": "working source pinned before planned scripts/experiments refactor"
+    },
+    {
+      "path": "data/integration_baselines/shadow-control-20261203/sources/scripts/rig_stack_common.py",
+      "sha256": "7176305ea5d18215ecb24033089fa1f505eb2b79f9d12aacc598e76ae3df5f77",
+      "origin_path": "scripts/rig_stack_common.py",
+      "origin_commit": "da4f06f",
+      "reason": "working source pinned before planned scripts/experiments refactor"
+    },
+    {
+      "path": "data/integration_baselines/shadow-control-20261203/sources/scripts/render_verified_rig_stack.py",
+      "sha256": "ffa2fb8e491010c8612e57ece0fe65b56fb96b2715650a3724d0881b09a700b5",
+      "origin_path": "scripts/render_verified_rig_stack.py",
+      "origin_commit": "da4f06f",
+      "reason": "working source pinned before planned scripts/experiments refactor"
+    },
+    {
+      "path": "data/integration_baselines/shadow-control-20261203/sources/viki/synthesis/warp_mesh.py",
+      "sha256": "bb98be207d62bfc66d7569e135cd6bfc951f4e3b97da66d3f72528334a3ab199",
+      "origin_path": "viki/synthesis/warp_mesh.py",
+      "origin_commit": "da4f06f",
+      "reason": "working source pinned before planned scripts/experiments refactor"
+    },
+    {
+      "path": "data/integration_baselines/shadow-control-20261203/sources/viki/synthesis/warp_kernels.py",
+      "sha256": "03792b01205325ea34644a78a05a6fa602fc725162fc483771b5261c3dc9ab22",
+      "origin_path": "viki/synthesis/warp_kernels.py",
+      "origin_commit": "da4f06f",
+      "reason": "working source pinned before planned scripts/experiments refactor"
+    },
+    {
+      "path": "data/integration_baselines/shadow-control-20261203/sources/viki/synthesis/robot_layers.py",
+      "sha256": "d23811d4a42a5d63d432e5962a606b00f58e7bd49d69fa8d343dd28c51e0b4d3",
+      "origin_path": "viki/synthesis/robot_layers.py",
+      "origin_commit": "da4f06f",
+      "reason": "working source pinned before planned scripts/experiments refactor"
     }
   ]
 }
