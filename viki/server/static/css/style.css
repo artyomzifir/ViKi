@@ -680,3 +680,16 @@ button.scene-legend-row:focus-visible { outline: 1px solid var(--accent); outlin
   width: 100%; margin: 4px 0 8px; border: 1px solid var(--border);
   border-radius: 4px; background: #000; display: block;
 }
+.offline-canvas-wrap { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.offline-canvas-wrap canvas {
+  width: 100%; max-height: 58vh; object-fit: contain; background: #000;
+  border: 1px solid var(--border); border-radius: 4px; cursor: crosshair;
+}
+.offline-canvas-wrap [data-role="prompt-tools"] { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.offline-canvas-wrap [data-role="prompt-tools"] .cfg-row { flex: 0 0 auto; padding: 0; }
+.offline-tab textarea {
+  width: 100%; resize: vertical; font-family: inherit; font-size: 11px;
+  background: var(--surface, #11151a); color: var(--text); border: 1px solid var(--border);
+  border-radius: 4px; padding: 6px;
+}
+.offline-advanced summary { cursor: pointer; color: var(--muted); font-size: 11px; }

@@ -8,6 +8,9 @@ import { esc, prettyId } from './episodes.js';
 
 const OPERATIONS = [
   'articulated_retarget',
+  'mask_track',
+  'camera_plate',
+  'background_restore',
   'photographic_recipe',
   'photographic_render',
   'trajectory_export',
@@ -29,6 +32,8 @@ let state = {
   health: null,
   selectedJob: null,
   savedEpisode: '',
+  episodes: [],
+  prompt: null,
   detailSig: '',
   detailGeneration: 0,
   detailBusy: false,
@@ -122,6 +127,20 @@ function recipeCameras() {
   for (const run of state.options?.background_runs || []) add(run.camera_id);
   return out;
 }
+function operationCameraIds(op) {
+  const seen = new Set(cameraIds());
+  for (const list of [state.options?.mask_runs, state.options?.prompt_runs,
+    state.options?.camera_plate_runs]) {
+    for (const run of list || []) if (run.camera_id) seen.add(String(run.camera_id));
+  }
+  for (const preset of state.options?.normalization_presets || []) {
+    if (preset.operation !== op) continue;
+    const id = op === 'camera_plate' ? preset.config?.camera_id : preset.config?.camera;
+    if (id) seen.add(String(id));
+  }
+  return [...seen];
+}
+
 function recipeCameraIds() {
   const ids = new Set(recipeCameras());
   for (const run of state.options?.background_runs || []) {
@@ -228,6 +247,7 @@ async function loadEpisodes() {
   state.options = null;
   el('ep-meta').textContent = 'loading episodes…';
   const { episodes } = await api('GET', `/api/datasets/${encodeURIComponent(state.dataset)}/episodes`);
+  state.episodes = episodes || [];
   const sel = el('episode');
   sel.innerHTML = (episodes || []).map(ep =>
     `<option value="${escAttr(ep.id)}">${esc(episodeLabel(ep))}</option>`).join('');
@@ -243,8 +263,10 @@ async function loadEpisodes() {
 
 async function selectEpisode() {
   const id = el('episode').value;
-  const { episodes } = await api('GET', `/api/datasets/${encodeURIComponent(state.dataset)}/episodes`);
-  state.episode = (episodes || []).find(ep => ep.id === id) || null;
+  clearError();
+  state.episodes = state.episodes.length
+    ? state.episodes : (await api('GET', `/api/datasets/${encodeURIComponent(state.dataset)}/episodes`)).episodes || [];
+  state.episode = state.episodes.find(ep => ep.id === id) || null;
   if (!state.episode) return;
   const sameEpisode = state.savedEpisode === id;
   state.savedEpisode = id;
@@ -283,6 +305,8 @@ async function loadOptions() {
   if (!state.episode) return;
   const data = await api('GET', `/api/offline/options?episode=${encodeURIComponent(state.episode.path || state.episode.id)}`);
   state.options = data;
+  state.prompt = null;
+  clearError();
   renderForm();
   syncOperationMeta();
 }
@@ -328,11 +352,163 @@ function renderForm() {
   }
   const op = currentOperation();
   if (op === 'articulated_retarget') box.innerHTML = articulatedForm();
+  else if (op === 'mask_track') box.innerHTML = maskTrackForm();
+  else if (op === 'camera_plate') box.innerHTML = cameraPlateForm();
+  else if (op === 'background_restore') box.innerHTML = backgroundRestoreForm();
   else if (op === 'photographic_recipe') box.innerHTML = recipeForm();
   else if (op === 'photographic_render') box.innerHTML = renderRenderForm();
   else if (op === 'trajectory_export') box.innerHTML = exportForm();
   else box.innerHTML = '<div class="empty-state"><h2>Unsupported operation</h2></div>';
   wireForm();
+}
+
+function sourceEpisodeOptions() {
+  const current = state.episode?.path || state.episode?.id || '';
+  const rows = (state.episodes || []).filter(ep => ep.path && ep.path !== current);
+  return emptyOption('— this episode —')
+    + rows.map(ep => `<option value="${escAttr(ep.path)}">${esc(episodeLabel(ep))}</option>`).join('');
+}
+
+function maskRunsForCamera(camera, stage = 'mask') {
+  const rows = state.options?.[stage === 'plate' ? 'camera_plate_runs' : 'mask_runs'] || [];
+  return rows.filter(run => !camera || !run.camera_id || String(run.camera_id) === String(camera));
+}
+
+function runChoices(rows, label = '— select a revision —') {
+  return emptyOption(label) + rows.map(run => {
+    const stateText = run.freshness?.state || run.state || '';
+    const invalid = run.state !== 'done'
+      || (run.freshness?.state && run.freshness.state !== 'current');
+    return `<option value="${escAttr(run.run_id)}" ${invalid ? 'disabled' : ''}>
+      ${esc(run.run_id)}${run.camera_id ? ' · ' + esc(run.camera_id) : ''}
+      ${stateText ? ' · ' + esc(stateText) : ''}${invalid ? ' · unavailable' : ''}</option>`;
+  }).join('');
+}
+
+// ── mask tracking ────────────────────────────────────────────────────────
+
+function maskTrackForm() {
+  const presetMode = (state.options?.normalization_presets || [])
+    .some(p => p.operation === 'mask_track' && p.config?.seed_revision);
+  return `
+    <div class="calib-sec-title">Camera mask tracking · typed request</div>
+    ${section('Camera & source', `
+      ${presetSelect('mask_track')}
+      <div class="cfg-row"><label>Camera</label><select data-role="mask-camera" data-cfg="camera">${options(operationCameraIds('mask_track'), null, c => c)}</select></div>
+      <div class="cfg-row"><label>Source episode</label><select data-role="mask-source" data-cfg="source_episode">${sourceEpisodeOptions()}</select></div>
+      <div class="hint">Use a provided capture when the masks belong to another recording.</div>`)}
+    ${section('Roles', `
+      ${textField('person_ids', 'person IDs', 'e.g. 1', 'Positive integer IDs, comma separated; each must be annotated.')}
+      ${textField('object_ids', 'object IDs', 'e.g. 2', 'Optional; the union must exactly cover annotated prompts.')}`)}
+    ${section('Seed', `
+      <div class="cfg-row"><label>Seed</label><select data-role="seed-mode">
+        <option value="revision" ${presetMode ? 'selected' : ''}>existing camera_masks revision</option>
+        <option value="canvas" ${presetMode ? '' : 'selected'}>new frame-0 annotation</option>
+      </select></div>
+      <div data-role="seed-revision-box">
+        <div class="cfg-row"><label>Revision</label><select data-cfg="seed_revision" data-role="seed-revision">
+          ${runChoices(maskRunsForCamera(currentMaskCamera()))}
+        </select></div>
+        <div class="hint">Revision and prompts are mutually exclusive.</div>
+      </div>
+      ${textField('prompts_json', 'prompt seed path', 'saved by the canvas editor', 'Filled by Save prompts; presets may supply a current seed.')}
+      <div class="cfg-row"><label>Provenance</label><input data-cfg="provenance" value="manual_annotation"></div>
+      <div class="hint">Required by the server parser; recorded verbatim.</div>
+      ${numberField('max_width', 'max width', '640', '1', 'Server default is 640; frames are decoded at this width.')}`, true)}
+    ${section('Frame-0 annotation', `
+      <div class="cfg-row"><label>Camera frame</label>
+        <button data-role="load-frame">Load frame 0</button></div>
+      <div class="hint" data-role="frame-meta">Load the decoded frame before drawing; coordinates bind to its SHA-256.</div>
+      <div class="offline-canvas-wrap" data-role="canvas-wrap" hidden>
+        <canvas data-role="prompt-canvas"></canvas>
+        <div class="hint" data-role="prompt-tools">
+          <span class="cfg-row"><label>Bind to</label>
+            <select data-role="prompt-role"><option value="person">person</option><option value="object">object</option></select>
+            <input type="number" data-role="prompt-id" min="1" step="1" placeholder="ID"></span>
+          <span class="cfg-row"><label>Tool</label>
+            <select data-role="prompt-tool"><option value="box">box</option>
+              <option value="positive">positive point</option><option value="negative">negative point</option></select></span>
+          <button data-role="prompt-undo">Undo</button><button data-role="prompt-clear">Clear</button>
+        </div>
+        <div class="hint" data-role="prompt-list"></div>
+        <button class="primary" data-role="save-prompts">Save immutable prompts</button>
+        <div class="hint" data-role="prompt-saved"></div>
+      </div>
+      <div class="hint">The browser only stores typed coordinates; SAM runs on the GPU worker.</div>`)}
+    ${section('Optional server defaults', `
+      ${textField('checkpoint', 'checkpoint path', 'server registry default')}
+      ${textField('checkpoint_sha256', 'checkpoint SHA-256', 'server registry default')}
+      ${textField('model', 'model', 'server registry default')}
+      ${textField('propagation_profile', 'propagation profile', 'server registry default')}
+      <div class="hint">Leave empty to use the pinned registry entry. This UI never chooses weights.</div>`, true)}`;
+}
+
+function currentMaskCamera() {
+  return root?.querySelector('[data-role="mask-camera"]')?.value || '';
+}
+
+// ── camera plate ─────────────────────────────────────────────────────────
+
+function cameraPlateForm() {
+  return `
+    <div class="calib-sec-title">Camera plate · typed request</div>
+    ${section('Camera & masks', `
+      ${presetSelect('camera_plate')}
+      <div class="cfg-row"><label>Camera</label><select data-role="plate-camera" data-cfg="camera_id">${options(operationCameraIds('camera_plate'), null, c => c)}</select></div>
+      <div class="cfg-row"><label>Camera episode</label><select data-cfg="camera_episode" data-role="plate-source">${sourceEpisodeOptions()}</select></div>
+      <div class="cfg-row"><label>Masks revision</label><select data-cfg="camera_masks_run" data-role="plate-masks">
+        ${runChoices(maskRunsForCamera(currentPlateCamera()))}
+      </select></div>
+      ${textField('person_ids', 'person IDs', 'empty = every person role', 'Optional restriction of the selected mask revision.')}`, true)}
+    ${section('Provided object geometry (optional)', `
+      ${textAreaField('object_meshes', 'object meshes', 'id=path per line', 'Supplied meshes only; no estimation runs here.')}
+      ${textField('object_tracks', 'object tracks', 'workspace path to tracks')}
+      ${textField('object_ids', 'object IDs', 'comma-separated')}
+      ${textAreaField('object_track_provenance', 'track provenance', 'id=text per line, or one JSON value', 'Recorded with the plate, never interpreted.')}`, true)}
+    ${section('Server defaults', `
+      ${numberField('person_mask_dilation_px', 'person dilation, px', '', '1', 'Leave empty for the server default.')}
+      ${numberField('object_hull_dilation_px', 'object hull dilation, px', '', '1', 'Leave empty for the server default.')}
+      ${numberField('max_width', 'max width', '', '1', 'Leave empty for the server default.')}`, true)}`;
+}
+
+function currentPlateCamera() {
+  return root?.querySelector('[data-role="plate-camera"]')?.value || '';
+}
+
+function textAreaField(key, label, placeholder = '', hint = '') {
+  return row(label, `<textarea data-cfg="${key}" rows="3" placeholder="${escAttr(placeholder)}"></textarea>`, hint);
+}
+
+// ── background restore ───────────────────────────────────────────────────
+
+function backgroundRestoreForm() {
+  const backend = capability('background_restore');
+  const gpu = state.health?.gpu;
+  const available = backend ? `${esc(backend.status)} · ${esc(backend.lane)} lane` : 'not advertised';
+  return `
+    <div class="calib-sec-title">Background restoration · typed request</div>
+    ${section('Plate & layers', `
+      ${presetSelect('background_restore')}
+      <div class="cfg-row"><label>Camera plate run</label><select data-role="plate-run">
+        ${runChoices(maskRunsForCamera('', 'plate'), '— choose a camera_plate run —')}
+      </select></div>
+      ${textField('layers_dir', 'layers directory', 'plate run directory', 'Workspace-relative or absolute; prefilled from the chosen plate run.')}
+      <div class="hint">The plate run supplies layers.json, plate.png, holes.png and measured depth.</div>`, true)}
+    ${section('Backend', `
+      <div class="cfg-row"><label>Backend</label><select data-cfg="backend" data-role="restore-backend">
+        <option value="">— select —</option>
+        <option value="lama">lama</option><option value="migan">migan</option><option value="flux_klein">flux_klein</option>
+      </select></div>
+      <div class="hint">Registry availability: ${available}. GPU worker:
+        <span style="color:${gpu?.online ? 'var(--green)' : 'var(--red)'}">${gpu ? (gpu.online ? 'online' : 'offline') : 'unknown'}</span>.
+        Missing weights fail preflight explicitly; there is no fallback backend.</div>
+      ${textField('model_dir', 'model directory', 'models/reconstruction', 'Typed path; empty uses the server default.')}
+      <div class="hint">Weights are local and pinned by the server; this UI invents no URLs or hashes.</div>`)}
+    ${section('Optional revisions', `
+      <div class="cfg-row"><label>Initial background</label><select data-cfg="initial_background_run">
+        ${runChoices(state.options?.background_runs || [], '— none —')}
+      </select></div>
+      ${textField('edit_mask', 'edit mask path', 'workspace path to an edit mask PNG', 'Optional manual edit mask.')}`, true)}`;
 }
 
 function urdfDatalist() {
@@ -477,6 +653,111 @@ function wireForm() {
     method.addEventListener('change', syncMethodMeta);
     syncMethodMeta();
   }
+  const maskCamera = root.querySelector('[data-role="mask-camera"]');
+  if (maskCamera) {
+    maskCamera.addEventListener('change', () => {
+      const prompts = cfgEl('prompts_json');
+      if (prompts) prompts.value = '';
+      syncMaskRevisionChoices();
+      resetPromptState();
+    });
+    syncMaskRevisionChoices();
+    syncSeedMode();
+  }
+  const seedMode = root.querySelector('[data-role="seed-mode"]');
+  if (seedMode) seedMode.addEventListener('change', syncSeedMode);
+  const maskSource = root.querySelector('[data-role="mask-source"]');
+  if (maskSource) maskSource.addEventListener('change', () => {
+    const prompts = cfgEl('prompts_json');
+    if (prompts) prompts.value = '';
+    refreshSourceCameraChoices('mask').catch(showError);
+  });
+  const plateSource = root.querySelector('[data-role="plate-source"]');
+  if (plateSource) plateSource.addEventListener('change', () => {
+    refreshSourceCameraChoices('plate').catch(showError);
+  });
+  const loadFrame = root.querySelector('[data-role="load-frame"]');
+  if (loadFrame) loadFrame.addEventListener('click', () => loadPromptFrame().catch(showError));
+  const savePrompts = root.querySelector('[data-role="save-prompts"]');
+  if (savePrompts) savePrompts.addEventListener('click', () => savePromptsRun().catch(showError));
+  const undo = root.querySelector('[data-role="prompt-undo"]');
+  if (undo) undo.addEventListener('click', undoPrompt);
+  const clear = root.querySelector('[data-role="prompt-clear"]');
+  if (clear) clear.addEventListener('click', clearPrompts);
+  const canvas = root.querySelector('[data-role="prompt-canvas"]');
+  if (canvas) attachCanvas(canvas);
+  const plateCamera = root.querySelector('[data-role="plate-camera"]');
+  if (plateCamera) {
+    plateCamera.addEventListener('change', syncPlateMaskChoices);
+    syncPlateMaskChoices();
+  }
+  const plateRun = root.querySelector('[data-role="plate-run"]');
+  if (plateRun) plateRun.addEventListener('change', () => {
+    const layers = cfgEl('layers_dir');
+    if (layers && plateRun.value && state.episode) {
+      layers.value = `${state.episode.path || state.episode.id}/intermediates/runs/camera_plate/${plateRun.value}`;
+    }
+  });
+}
+
+async function refreshSourceCameraChoices(kind) {
+  const sourceSelect = root.querySelector(`[data-role="${kind}-source"]`);
+  const cameraSelect = root.querySelector(`[data-role="${kind}-camera"]`);
+  if (!cameraSelect) return;
+  const source = sourceSelect?.value;
+  const current = cameraSelect.value;
+  const ids = new Set(operationCameraIds(kind === 'mask' ? 'mask_track' : 'camera_plate'));
+  if (source) {
+    const data = await api('GET', `/api/offline/options?episode=${encodeURIComponent(source)}`);
+    for (const row of data.captured_cameras || []) {
+      const id = typeof row === 'string' ? row : row.id || row.camera_id;
+      if (id) ids.add(String(id));
+    }
+    for (const id of data.camera_ids || []) ids.add(String(id));
+  }
+  cameraSelect.innerHTML = options([...ids], null, camera => camera);
+  if ([...cameraSelect.options].some(option => option.value === current)) cameraSelect.value = current;
+  if (kind === 'mask') {
+    syncMaskRevisionChoices();
+    resetPromptState();
+  } else {
+    syncPlateMaskChoices();
+  }
+  clearError();
+}
+
+function syncMaskRevisionChoices() {
+  const select = cfgEl('seed_revision');
+  if (!select) return;
+  const selected = select.value;
+  select.innerHTML = runChoices(maskRunsForCamera(currentMaskCamera()));
+  if (!selected) return;
+  if ([...select.options].some(option => option.value === selected)) select.value = selected;
+  else select.insertAdjacentHTML('beforeend',
+    `<option value="${escAttr(selected)}" selected>${esc(selected)} · preset</option>`);
+}
+
+function syncPlateMaskChoices() {
+  const select = cfgEl('camera_masks_run');
+  if (!select) return;
+  const selected = select.value;
+  select.innerHTML = runChoices(maskRunsForCamera(currentPlateCamera()));
+  if (!selected) return;
+  if ([...select.options].some(option => option.value === selected)) select.value = selected;
+  else select.insertAdjacentHTML('beforeend',
+    `<option value="${escAttr(selected)}" selected>${esc(selected)} · preset</option>`);
+}
+
+function syncSeedMode() {
+  const mode = root.querySelector('[data-role="seed-mode"]')?.value || 'canvas';
+  const revision = root.querySelector('[data-role="seed-revision-box"]');
+  const canvasWrap = root.querySelector('[data-role="canvas-wrap"]');
+  if (revision) revision.hidden = mode !== 'revision';
+  if (canvasWrap) canvasWrap.hidden = mode !== 'canvas';
+  const prompts = cfgEl('prompts_json');
+  if (prompts) prompts.disabled = mode !== 'canvas';
+  const seed = cfgEl('seed_revision');
+  if (seed) seed.disabled = mode !== 'revision';
 }
 
 function syncMethodMeta() {
@@ -502,6 +783,30 @@ function syncMethodMeta() {
 function applyPreset(config) {
   if (!config || typeof config !== 'object') return;
   for (const [key, value] of Object.entries(config)) {
+    if (key === 'object_meshes') {
+      const rows = Array.isArray(value) ? value
+        : value && typeof value === 'object' ? Object.entries(value) : [];
+      const area = root.querySelector('[data-cfg="object_meshes"]');
+      if (area) area.value = rows.map(row => `${row[0]}=${row[1]}`).join('\n');
+      continue;
+    }
+    if (key === 'object_track_provenance') {
+      const area = root.querySelector('[data-cfg="object_track_provenance"]');
+      if (area) area.value = typeof value === 'object' && value
+        ? Object.entries(value).map(([name, text]) => `${name}=${text}`).join('\n')
+        : String(value ?? '');
+      continue;
+    }
+    if (key === 'initial_background') {
+      const select = root.querySelector('[data-cfg="initial_background_run"]');
+      if (select) {
+        if (![...select.options].some(option => option.value === String(value))) {
+          select.insertAdjacentHTML('beforeend', `<option value="${escAttr(value)}">${esc(value)}</option>`);
+        }
+        select.value = value ?? '';
+      }
+      continue;
+    }
     if (key === 'backgrounds' && value && typeof value === 'object') {
       for (const [camera, run] of Object.entries(value)) {
         const sel = root.querySelector(`[data-camera="${CSS.escape(camera)}"]`);
@@ -535,7 +840,7 @@ function applyPreset(config) {
         if (node.tagName === 'SELECT' && ![...node.options].some(o => o.value === String(value))) {
           node.insertAdjacentHTML('beforeend', `<option value="${escAttr(value)}">${esc(value)}</option>`);
         }
-        node.value = value ?? '';
+        node.value = (value && typeof value === 'object') ? JSON.stringify(value) : (value ?? '');
       }
     });
     if (key === 'method') {
@@ -547,7 +852,299 @@ function applyPreset(config) {
       if (plan && !plan.value) plan.value = String(value);
     }
   }
+  if ('seed_revision' in config && config.seed_revision) {
+    const mode = root.querySelector('[data-role="seed-mode"]');
+    if (mode) mode.value = 'revision';
+  }
+  if ('prompts_json' in config && config.prompts_json) {
+    const mode = root.querySelector('[data-role="seed-mode"]');
+    if (mode) mode.value = 'canvas';
+  }
+  if (root.querySelector('[data-role="mask-camera"]')) {
+    syncMaskRevisionChoices();
+    syncSeedMode();
+    if (root.querySelector('[data-role="mask-source"]')?.value) {
+      refreshSourceCameraChoices('mask').catch(showError);
+    }
+  }
+  if (root.querySelector('[data-role="plate-camera"]')) {
+    syncPlateMaskChoices();
+    if (root.querySelector('[data-role="plate-source"]')?.value) {
+      refreshSourceCameraChoices('plate').catch(showError);
+    }
+  }
   log('preset applied to the typed form', 'ok');
+}
+
+// ── frame-0 canvas (typed coordinates only; no SAM in the browser) ───────
+
+function parseIds(text, name) {
+  const ids = String(text || '').split(',').map(part => part.trim()).filter(Boolean)
+    .map(part => Number(part));
+  if (ids.some(id => !Number.isInteger(id) || id < 1)) {
+    throw new Error(`${name} must be positive integer IDs.`);
+  }
+  if (new Set(ids).size !== ids.length) throw new Error(`${name} contains duplicate IDs.`);
+  return ids;
+}
+
+function parseLines(text, name) {
+  const rows = String(text || '').split('\n').map(line => line.trim()).filter(Boolean);
+  return rows.map(line => {
+    const at = line.indexOf('=');
+    if (at <= 0 || !line.slice(at + 1).trim()) {
+      throw new Error(`${name} lines must be name=value.`);
+    }
+    return [line.slice(0, at).trim(), line.slice(at + 1).trim()];
+  });
+}
+
+function provenanceValue() {
+  const text = value('provenance') || 'manual_annotation';
+  if (/^[\[{]/.test(text)) {
+    try { return JSON.parse(text); }
+    catch { throw new Error('provenance looks like JSON but cannot be parsed.'); }
+  }
+  return text;
+}
+
+function declaredRoles() {
+  const persons = parseIds(value('person_ids'), 'person_ids');
+  const objects = parseIds(value('object_ids'), 'object_ids');
+  const overlap = persons.filter(id => objects.includes(id));
+  if (overlap.length) throw new Error(`IDs ${overlap.join(', ')} cannot be both person and object.`);
+  return { persons, objects };
+}
+
+function resetPromptState() {
+  state.prompt = null;
+  const meta = root?.querySelector('[data-role="frame-meta"]');
+  if (meta) meta.textContent = 'Load the decoded frame before drawing; coordinates bind to its SHA-256.';
+  const list = root?.querySelector('[data-role="prompt-list"]');
+  if (list) list.textContent = '';
+  const saved = root?.querySelector('[data-role="prompt-saved"]');
+  if (saved) saved.textContent = '';
+  const canvas = root?.querySelector('[data-role="prompt-canvas"]');
+  if (canvas) {
+    canvas.width = 1;
+    canvas.height = 1;
+  }
+}
+
+async function loadPromptFrame() {
+  const camera = currentMaskCamera();
+  if (!camera) throw new Error('Select a camera first.');
+  const source = root.querySelector('[data-role="mask-source"]')?.value
+    || state.episode.path || state.episode.id;
+  const width = Number(value('max_width') || 640);
+  const query = `episode=${encodeURIComponent(source)}&camera=${encodeURIComponent(camera)}&max_width=${width}`;
+  const meta = await api('GET', `/api/offline/prompt-frame/meta?${query}`);
+  if (!meta?.width || !meta?.height || !meta?.first_rgb_sha256) {
+    throw new Error('Prompt frame metadata is incomplete.');
+  }
+  const image = new Image();
+  image.src = `/api/offline/prompt-frame?${query}`;
+  await new Promise((resolve, reject) => {
+    image.onload = resolve;
+    image.onerror = () => reject(new Error('Cannot decode the prompt frame preview.'));
+  });
+  const canvas = root.querySelector('[data-role="prompt-canvas"]');
+  canvas.width = meta.width;
+  canvas.height = meta.height;
+  state.prompt = { meta, image, annotations: {}, history: [] };
+  drawPromptCanvas();
+  const box = root.querySelector('[data-role="frame-meta"]');
+  box.innerHTML = `frame ${meta.frame} · ${meta.width}×${meta.height} · ${meta.frames} frames
+    · max_width ${meta.max_width}<br>first_rgb_sha256 <code>${esc(meta.first_rgb_sha256.slice(0, 16))}…</code>`;
+  renderPromptList();
+  clearError();
+}
+
+function drawPromptCanvas() {
+  const canvas = root.querySelector('[data-role="prompt-canvas"]');
+  if (!canvas || !state.prompt) return;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(state.prompt.image, 0, 0, canvas.width, canvas.height);
+  const roles = { person: new Set(), object: new Set() };
+  try {
+    const declared = declaredRoles();
+    declared.persons.forEach(id => roles.person.add(id));
+    declared.objects.forEach(id => roles.object.add(id));
+  } catch { /* incomplete role text is reported on save */ }
+  for (const [key, item] of Object.entries(state.prompt.annotations)) {
+    const id = Number(key);
+    const color = roles.object.has(id) ? '#f59e0b' : '#22c55e';
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 2;
+    if (item.box) {
+      const [x1, y1, x2, y2] = item.box;
+      ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    }
+    item.points.forEach((point, index) => {
+      ctx.beginPath();
+      ctx.arc(point[0], point[1], 3, 0, Math.PI * 2);
+      ctx.fill();
+      if (item.labels[index] === 0) {
+        ctx.strokeStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(point[0], point[1], 5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = color;
+      }
+    });
+    ctx.fillStyle = '#fff';
+    ctx.fillText(String(id), (item.box?.[0] ?? item.points[0]?.[0] ?? 0) + 3,
+      (item.box?.[1] ?? item.points[0]?.[1] ?? 0) + 12);
+  }
+}
+
+function activeBinding() {
+  const role = root.querySelector('[data-role="prompt-role"]')?.value || 'person';
+  const id = Number(root.querySelector('[data-role="prompt-id"]')?.value);
+  if (!Number.isInteger(id) || id < 1) throw new Error('Enter a positive ID to bind annotations.');
+  const declared = declaredRoles();
+  const list = role === 'object' ? declared.objects : declared.persons;
+  if (!list.includes(id)) throw new Error(`ID ${id} is not declared in ${role}_ids.`);
+  return id;
+}
+
+function annotationFor(id) {
+  const key = String(id);
+  if (!state.prompt.annotations[key]) {
+    state.prompt.annotations[key] = { points: [], labels: [] };
+  }
+  return state.prompt.annotations[key];
+}
+
+function canvasPixel(event, canvas) {
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.min(canvas.width - 1, Math.max(0,
+    Math.floor((event.clientX - rect.left) * canvas.width / rect.width)));
+  const y = Math.min(canvas.height - 1, Math.max(0,
+    Math.floor((event.clientY - rect.top) * canvas.height / rect.height)));
+  return [x, y];
+}
+
+function attachCanvas(canvas) {
+  let origin = null;
+  canvas.addEventListener('pointerdown', event => {
+    if (!state.prompt) return;
+    const tool = root.querySelector('[data-role="prompt-tool"]')?.value || 'box';
+    if (tool !== 'box') return;
+    origin = canvasPixel(event, canvas);
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener('pointerup', event => {
+    if (!state.prompt || !origin) return;
+    const end = canvasPixel(event, canvas);
+    const box = [Math.min(origin[0], end[0]), Math.min(origin[1], end[1]),
+      Math.max(origin[0], end[0]), Math.max(origin[1], end[1])];
+    origin = null;
+    if (box[2] <= box[0] || box[3] <= box[1]) return;
+    try {
+      const id = activeBinding();
+      const item = annotationFor(id);
+      item.box = box;
+      state.prompt.history.push({ id, kind: 'box' });
+      drawPromptCanvas();
+      renderPromptList();
+      clearError();
+    } catch (err) { showError(err); }
+  });
+  canvas.addEventListener('click', event => {
+    if (!state.prompt) return;
+    const tool = root.querySelector('[data-role="prompt-tool"]')?.value || 'box';
+    if (tool === 'box') return;
+    try {
+      const id = activeBinding();
+      const point = canvasPixel(event, canvas);
+      const item = annotationFor(id);
+      item.points.push(point);
+      item.labels.push(tool === 'positive' ? 1 : 0);
+      state.prompt.history.push({ id, kind: 'point' });
+      drawPromptCanvas();
+      renderPromptList();
+      clearError();
+    } catch (err) { showError(err); }
+  });
+}
+
+function undoPrompt() {
+  const last = state.prompt?.history.pop();
+  if (!last) return;
+  const item = state.prompt.annotations[String(last.id)];
+  if (!item) return;
+  if (last.kind === 'box') delete item.box;
+  else {
+    item.points.pop();
+    item.labels.pop();
+  }
+  if (!item.box && !item.points.length) delete state.prompt.annotations[String(last.id)];
+  drawPromptCanvas();
+  renderPromptList();
+}
+
+function clearPrompts() {
+  if (!state.prompt) return;
+  state.prompt.annotations = {};
+  state.prompt.history = [];
+  drawPromptCanvas();
+  renderPromptList();
+}
+
+function renderPromptList() {
+  const box = root.querySelector('[data-role="prompt-list"]');
+  if (!box) return;
+  if (!state.prompt) { box.textContent = ''; return; }
+  const rows = Object.entries(state.prompt.annotations).map(([id, item]) =>
+    `${id}: ${item.box ? 'box' : ''}${item.box && item.points.length ? ' + ' : ''}`
+    + `${item.points.length ? item.points.length + ' point(s)' : ''}`).filter(Boolean);
+  box.innerHTML = rows.length ? rows.map(row => esc(row)).join('<br>')
+    : 'no annotations yet';
+}
+
+async function savePromptsRun() {
+  if (!state.prompt?.meta) throw new Error('Load the frame before saving prompts.');
+  const declared = declaredRoles();
+  if (!declared.persons.length) throw new Error('person_ids is required.');
+  const ordered = [...declared.persons, ...declared.objects];
+  const prompts = {};
+  for (const id of ordered) {
+    const item = state.prompt.annotations[String(id)];
+    if (!item || (!item.box && !item.points.length)) {
+      throw new Error(`Prompt ID ${id} needs a box or points.`);
+    }
+    const valueItem = { label: declared.persons.includes(id) ? 'person' : 'object' };
+    if (item.box) valueItem.box = item.box;
+    if (item.points.length) {
+      valueItem.points = item.points;
+      valueItem.labels = item.labels;
+    }
+    prompts[String(id)] = valueItem;
+  }
+  const source = root.querySelector('[data-role="mask-source"]')?.value || null;
+  const data = await api('POST', '/api/offline/prompts', {
+    episode: state.episode.path || state.episode.id,
+    camera: currentMaskCamera(),
+    person_ids: declared.persons,
+    object_ids: declared.objects,
+    prompts,
+    source_episode: source,
+    max_width: state.prompt.meta.max_width,
+    provenance: provenanceValue(),
+    first_rgb_sha256: state.prompt.meta.first_rgb_sha256,
+  });
+  const field = cfgEl('prompts_json');
+  if (field) field.value = data.prompts_json;
+  const saved = root.querySelector('[data-role="prompt-saved"]');
+  if (saved) {
+    saved.innerHTML = `saved prompt run <code>${esc(data.run_id)}</code> ·
+      <code>${esc(data.prompts_json)}</code>`;
+  }
+  clearError();
+  log('prompt seed saved', 'ok');
 }
 
 // ── request building ─────────────────────────────────────────────────────
@@ -614,6 +1211,79 @@ function buildRequest() {
     if (!body.plan) throw new Error('Plan name is required for articulated retarget.');
     return body;
   }
+  if (op === 'mask_track') {
+    const camera = currentMaskCamera();
+    if (!camera) throw new Error('Select a camera to track.');
+    const { persons, objects } = declaredRoles();
+    if (!persons.length) throw new Error('person_ids is required.');
+    const mode = root.querySelector('[data-role="seed-mode"]')?.value || 'canvas';
+    const config = {
+      camera,
+      person_ids: persons,
+      object_ids: objects,
+      provenance: provenanceValue(),
+    };
+    const source = root.querySelector('[data-role="mask-source"]')?.value;
+    if (source) config.source_episode = source;
+    const width = value('max_width');
+    if (width !== '') {
+      const parsed = Number(width);
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 640) {
+        throw new Error('max_width must be an integer in 1..640.');
+      }
+      config.max_width = parsed;
+    }
+    if (mode === 'revision') {
+      const seed = value('seed_revision');
+      if (!seed) throw new Error('Select an existing camera_masks revision.');
+      config.seed_revision = seed;
+    } else {
+      const prompts = value('prompts_json');
+      if (!prompts) throw new Error('Save the frame-0 prompts before queueing.');
+      config.prompts_json = prompts;
+      if (state.prompt?.meta?.max_width) config.max_width = state.prompt.meta.max_width;
+    }
+    for (const key of ['checkpoint', 'checkpoint_sha256', 'model', 'propagation_profile']) {
+      if (value(key)) config[key] = value(key);
+    }
+    body.config = config;
+    return body;
+  }
+  if (op === 'camera_plate') {
+    const camera = root.querySelector('[data-role="plate-camera"]')?.value;
+    const masks = value('camera_masks_run');
+    if (!camera) throw new Error('Select a camera.');
+    if (!masks) throw new Error('Select the camera_masks revision.');
+    const config = { camera_id: camera, camera_masks_run: masks };
+    const source = value('camera_episode');
+    if (source) config.camera_episode = source;
+    const persons = parseIds(value('person_ids'), 'person_ids');
+    if (persons.length) config.person_ids = persons;
+    const meshes = parseLines(value('object_meshes'), 'object_meshes');
+    if (meshes.length) config.object_meshes = meshes;
+    if (value('object_tracks')) config.object_tracks = value('object_tracks');
+    const objectIds = listValue('object_ids');
+    if (objectIds) config.object_ids = objectIds;
+    const provenance = parseLines(value('object_track_provenance'), 'object_track_provenance');
+    if (provenance.length) config.object_track_provenance = Object.fromEntries(provenance);
+    for (const key of ['person_mask_dilation_px', 'object_hull_dilation_px', 'max_width']) {
+      if (value(key) !== '') config[key] = Number(value(key));
+    }
+    body.config = config;
+    return body;
+  }
+  if (op === 'background_restore') {
+    const layers = value('layers_dir');
+    const backend = value('backend');
+    if (!layers) throw new Error('Choose a camera_plate run or enter layers_dir.');
+    if (!backend) throw new Error('Select a restoration backend.');
+    const config = { layers_dir: layers, backend };
+    if (value('model_dir')) config.model_dir = value('model_dir');
+    if (value('initial_background_run')) config.initial_background_run = value('initial_background_run');
+    if (value('edit_mask')) config.edit_mask = value('edit_mask');
+    body.config = config;
+    return body;
+  }
   if (op === 'photographic_recipe') {
     const backgrounds = {};
     root.querySelectorAll('[data-camera]').forEach(sel => {
@@ -648,9 +1318,15 @@ function buildRequest() {
   throw new Error('Unsupported operation.');
 }
 
+function clearError() {
+  const box = el('error');
+  if (box) box.innerHTML = '';
+}
+
 async function preflight() {
   const body = buildRequest();
   setBusy(true);
+  clearError();
   const preview = el('form');
   try {
     const data = await api('POST', '/api/offline/normalize', { ...body, enqueue: false });
@@ -665,8 +1341,11 @@ function showPreview(data, container) {
   block.className = 'calib-sec offline-preview';
   block.innerHTML = `<div class="calib-sec-title">Effective request · normalized</div>
     <div class="hint">fingerprint ${esc(data.fingerprint || req.fingerprint || '')} · kind ${esc(req.kind || '')}
-      · lane ${esc(req.lane || '')} · ${(req.inputs || []).length} pinned inputs</div>
-    <pre class="offline-json">${esc(JSON.stringify(req, null, 2))}</pre>
+      · lane ${esc(req.lane || '')} · ${(req.inputs || []).length} pinned inputs
+      · ${(req.upstream || []).length} upstream runs</div>
+    <details class="offline-advanced"><summary>Advanced · full normalized JSON</summary>
+      <pre class="offline-json">${esc(JSON.stringify(req, null, 2))}</pre>
+    </details>
     <div class="hint">Read-only. Edit the typed fields above to change the request.</div>`;
   const old = container.querySelector('.offline-preview');
   if (old) old.remove();
@@ -677,7 +1356,7 @@ async function submit() {
   const body = buildRequest();
   setBusy(true);
   try {
-    el('error').textContent = '';
+    clearError();
     const data = await api('POST', '/api/offline/submit', { ...body, enqueue: true });
     const job = data.job;
     log(`queued ${job.kind} · ${job.id.slice(0, 8)} · ${job.lane}`, 'ok');
