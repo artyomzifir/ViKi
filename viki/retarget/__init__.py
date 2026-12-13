@@ -25,6 +25,13 @@ from viki.retarget.run import (  # noqa: F401
 )
 from viki.retarget.timing import command_velocity_margin, retime_commands  # noqa: F401
 from viki.retarget.hand_fit import fit_hand_geometry  # noqa: F401
+from viki.retarget.object_targets import (  # noqa: F401
+    OBJECT_LIFT_RELATIVE_V1,
+    OBJECT_TARGET_PROFILES,
+    ObjectTargetProfile,
+    get_object_target_profile,
+    object_relative_palm_targets,
+)
 from viki.retarget.hand_profiles import (  # noqa: F401
     HUMAN_FROM_SHADOW,
     HAND_FIT_PROFILES,
@@ -57,6 +64,11 @@ __all__ = [
     "HandFitProfile",
     "SHADOW_SEGMENT_DIRECTIONS_V1",
     "get_hand_fit_profile",
+    "ObjectTargetProfile",
+    "OBJECT_TARGET_PROFILES",
+    "OBJECT_LIFT_RELATIVE_V1",
+    "get_object_target_profile",
+    "object_relative_palm_targets",
 ]
 
 from viki.retarget.shadow import retarget_shadow_episode

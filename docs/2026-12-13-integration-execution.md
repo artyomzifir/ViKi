@@ -468,3 +468,64 @@ unchanged.
 - No full suite, Docker build or broad audit was run. The 4-frame comparison is
   a self-consistency check against the archived fitter, not a hardware
   accuracy claim.
+
+### M3b — object-relative palm-target extraction (2026-12-13)
+
+`viki/retarget/object_targets.py` now holds the archived full control's
+target construction as public
+`object_relative_palm_targets(hand, *, object_poses_world, object_ids,
+object_timestamps_us, object_valid, coordinate_frame, profile=...)`, returning
+`(positions_world, rotations_world, carry_mask, phases)` and exported from
+`viki/retarget/__init__.py`. `hand` is the public `HandGeometryTrack`; its
+`palm_positions_world` / `palm_rotations_world` initialize the targets.
+
+Exact old arithmetic, frozen in the immutable registered profile
+`object-lift-relative-v1`:
+
+- lift threshold `median(z[:15]) + 0.01 m`;
+- contiguous lifted group of at least `20` frames, exactly one per selected
+  object — static, jittery or double-lift tracks raise
+  (`ambiguous lift phase`) rather than receiving a guessed window;
+- `19` approach frames before `lift_start`, `25` release frames after
+  `lift_end`, clipped to the recording;
+- palm anchor at `lift_start` in the object frame, `relative_p = t + R @
+  local_p`, `relative_r = R @ local_r`;
+- weight `linspace(0,1)` / `1` / `linspace(1,0)` and per-row
+  `Slerp([0,1], Rotation.from_matrix([human_r[i], relative_r[i]]))(w)`, as in the
+  source, including the sequential mutation of the running target in caller
+  object order.
+
+**Frame counts, not seconds.** Every profile constant is a frame count because
+sampling is not guaranteed uniform; timestamps remain integer microseconds and
+the object clock must equal `hand.timestamps_us` exactly (`array_equal`, integer
+dtype enforced). Frames and object IDs are never permuted or dropped;
+`phases` is sorted by `lift_start` and preserves the caller's ID strings.
+
+Inputs are validated before any arithmetic: `HandGeometryTrack` type, non-empty
+and fully valid hand rows, `(T, M, 4, 4)` finite poses with last row
+`0,0,0,1`, orthonormal rotations within `1e-5` with `det = +1`, non-empty unique
+IDs, `(T, M)` boolean validity with every selected object valid in every frame,
+and `coordinate_frame == hand.coordinate_frame`.
+
+**Deliberately outside this function** (solver/embodiment territory): no
+`HUMAN_FROM_SHADOW` palm-axis matrix, no robot base position/rpy, no
+`calibration_to_robot` / `calibration_rotation_to_robot`, no frozen prefix
+overwrite (the archive's `target_p[:frozen] = prefix[...]` and its
+`831`/`190` prefix logic are not reproduced), no object ID, frame count, file
+path or baseline constant. No solver, API, CLI, job-queue or other stage was
+touched; `scripts/retarget_full_shadow_control.py` and every other source is
+unchanged.
+
+Focused regression cases were written in
+`tests/unit_tests/retarget/test_object_targets.py` (profile registry and
+immutability, phase indices/window/carry mask, carry-row rigid construction,
+linear-weight Slerp, proper rotations with no axis/base applied, world-frame
+equivariance, two-object caller order and phase sort, frame clock and dtype,
+ID/frame/shape/rigidity/validity rejections, static/short/double lift, arbitrary
+frame counts, input immutability, unregistered profile copy) but were **not
+run** by Goose; root runs them.
+
+Root still has to compare all target states of the suffix beyond frame 641 with
+the frozen full control after applying the original axis and base transforms.
+No numerical-equality, acceptance or physical-success claim is made here; the
+protected baselines and archived artifacts are untouched.

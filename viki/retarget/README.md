@@ -427,3 +427,39 @@ Convergence uses the proposed QP step before nonlinear backtracking. A rejected
 large step is `stalled`, not `converged`. A completed, feasible plan can still
 track poorly: consult palm/TCP RMS and the
 [full-episode validation](../../docs/2026-11-23-full-rig-shadow-validation.md).
+
+## Object-relative palm targets
+
+`viki.retarget.object_relative_palm_targets(hand, *, object_poses_world,
+object_ids, object_timestamps_us, object_valid, coordinate_frame,
+profile=OBJECT_LIFT_RELATIVE_V1)` returns `(positions_world, rotations_world,
+carry_mask, phases)` for the objects the caller explicitly selects. The
+`hand` argument is a public `HandGeometryTrack`; its palm pose initializes the
+targets and stays untouched.
+
+The arithmetic is the archived full control's, unchanged, and lives in the
+immutable registered profile `object-lift-relative-v1`:
+
+- lift threshold: object world `z` above the median of the **first 15 frames**
+  plus `0.01 m`;
+- exactly one contiguous lifted group of at least **20 frames**; static,
+  jittery or double-lift tracks raise instead of receiving a guessed window;
+- blend window: **19 approach frames** before `lift_start` and **25 release
+  frames** after `lift_end`, clipped to the recording;
+- palm anchor frozen at `lift_start` in the object frame, then blended with a
+  linear position weight and an exact `Rotation`/`Slerp` between the human and
+  the object-relative rotation.
+
+All profile constants are **frame counts, not seconds**, because sampling is
+not guaranteed uniform; timestamps are integer microseconds and the object
+clock must equal the hand clock exactly. Object and hand frames must share the
+named `coordinate_frame`. Selected objects must be valid in every frame, their
+transforms must be proper rigid `4x4` matrices, and IDs must be non-empty and
+unique.
+
+The function applies **no** `HUMAN_FROM_SHADOW` axis matrix and **no** robot
+base: conversion into an embodiment belongs to the solver. It also overrides no
+frozen prefix; the archived control's own `HUMAN_FROM_SHADOW` and
+`calibration_to_robot`/`calibration_rotation_to_robot` steps (and its frozen
+prefix overwrite) stay outside this extraction, so reproducing the archive
+requires the caller to apply them in the same order.
