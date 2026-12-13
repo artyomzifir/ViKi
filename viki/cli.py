@@ -380,6 +380,14 @@ def _cmd_viz(a) -> None:
     print(out)
 
 
+def _cmd_verify_fixture(a) -> int:
+    import json
+    from viki.benchmark import verify_fixture
+    report = verify_fixture(a.manifest, root=a.root)
+    print(json.dumps(report.as_dict(), indent=2))
+    return 0 if report.ok else 1
+
+
 def _cmd_hocap_import(a) -> None:
     from viki.benchmark.hocap import import_sequence, render_report
 
@@ -998,6 +1006,14 @@ def _build_parser() -> argparse.ArgumentParser:
                      help="explicitly score an archived landmark-only HO-Cap episode")
     phe.set_defaults(func=_cmd_hocap_evaluate)
 
+    pvf = sub.add_parser(
+        "verify-fixture",
+        help="verify pinned repository-relative hashes in a fixture manifest (read-only)",
+    )
+    pvf.add_argument("manifest")
+    pvf.add_argument("--root", default=None, help="root directory for relative paths (default: cwd)")
+    pvf.set_defaults(func=_cmd_verify_fixture)
+
     prn = sub.add_parser(
         "run",
         help="extract -> prepare -> [scene perception] -> retarget -> [object-relative]",
@@ -1162,8 +1178,7 @@ def _build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     args = _build_parser().parse_args(argv)
-    args.func(args)
-    return 0
+    return args.func(args) or 0
 
 
 if __name__ == "__main__":

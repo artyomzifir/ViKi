@@ -15,5 +15,24 @@ from __future__ import annotations
 
 from viki.benchmark.hocap import ImportResult, import_sequence, render_report
 from viki.benchmark.evaluate import evaluate_episode
+from viki.benchmark.fixture import (
+    FixtureError,
+    FixtureFileResult,
+    FixtureVerifyReport,
+    load_fixture,
+    sha256_file,
+    verify_fixture,
+)
 
-__all__ = ["ImportResult", "import_sequence", "render_report", "evaluate_episode"]
+__all__ = [
+    "ImportResult",
+    "import_sequence",
+    "render_report",
+    "evaluate_episode",
+    "FixtureError",
+    "FixtureFileResult",
+    "FixtureVerifyReport",
+    "load_fixture",
+    "sha256_file",
+    "verify_fixture",
+]

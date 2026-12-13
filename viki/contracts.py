@@ -776,3 +776,63 @@ REPLAY_KEYS: tuple[str, ...] = (
     "robot",
     "dt",
 )
+
+
+# Pinned fixture descriptors are versioned; unknown schemas are rejected.
+FIXTURE_SCHEMA = "viki_fixture_v1"
+
+
+# ──────────────────────── fixture integrity reports ─────────────────────
+
+
+@dataclass(frozen=True)
+class FixtureError:
+    """One problem found while checking a pinned fixture descriptor."""
+
+    code: str
+    path: str
+    message: str
+
+    def as_dict(self) -> dict:
+        return {"code": self.code, "path": self.path, "message": self.message}
+
+
+@dataclass(frozen=True)
+class FixtureFileResult:
+    """Outcome for a single manifest entry; ``status`` is a short verdict word."""
+
+    path: str
+    expected_sha256: str | None
+    actual_sha256: str | None
+    status: str
+
+    def as_dict(self) -> dict:
+        return {
+            "path": self.path,
+            "expected_sha256": self.expected_sha256,
+            "actual_sha256": self.actual_sha256,
+            "status": self.status,
+        }
+
+
+@dataclass(frozen=True)
+class FixtureVerifyReport:
+    """Complete read-only result of ``verify_fixture``; never partially raised."""
+
+    manifest: str
+    root: str
+    ok: bool
+    files: tuple[FixtureFileResult, ...] = ()
+    errors: tuple[FixtureError, ...] = ()
+    metadata: dict = field(default_factory=dict)
+
+    def as_dict(self) -> dict:
+        return {
+            "manifest": self.manifest,
+            "root": self.root,
+            "ok": self.ok,
+            "schema": FIXTURE_SCHEMA,
+            "files": [f.as_dict() for f in self.files],
+            "errors": [e.as_dict() for e in self.errors],
+            "metadata": self.metadata,
+        }

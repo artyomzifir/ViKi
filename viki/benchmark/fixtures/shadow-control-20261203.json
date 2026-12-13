@@ -1,0 +1,318 @@
+{
+  "schema": "viki_fixture_v1",
+  "metadata": {
+    "name": "shadow-control-20261203",
+    "purpose": "Pinned integrity fixture for the verified 831-state full Shadow control and its 190-state frozen prefix.",
+    "integrity_only": true,
+    "optimizer_repeatability_claim": false,
+    "lineage": {
+      "rig_manifest": "data/rig_stack_full_20261203/rig_manifest.json",
+      "render_status": "data/rig_stack_full_20261203/render_status.json",
+      "control_protocol": "data/full_shadow_20261203/control/protocol.json",
+      "control_report": "data/full_shadow_20261203/control/report.json",
+      "frozen_prefix_candidate": "data/full_shadow_20261203/control/candidate_before_clearance_refinement.npz",
+      "frozen_prefix_report": "data/full_shadow_20261203/control/report_before_clearance_refinement.json",
+      "clearance_refinement": "data/full_shadow_20261203/control/clearance_refinement.json",
+      "prefix_sha256": "4a979ab92ffc2e51164369171f1722eae5e569ab6e65dde994537821b0e11085",
+      "frozen_prefix_frames": 190,
+      "frames": 831,
+      "old_urdf": "data/_hocap_demo_source/ur10_shadow.urdf",
+      "new_urdf": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/ur10_shadow.urdf"
+    },
+    "explicit_thresholds": {
+      "acceptance": {
+        "all_position_max_m": 0.02,
+        "carry_orientation_max_deg": 1,
+        "carry_position_max_m": 0.0015,
+        "constraint_tolerance": 1e-07
+      },
+      "protocol": {
+        "frames": 831,
+        "frozen_prefix_frames": 190,
+        "frozen_prefix_sha256": "4a979ab92ffc2e51164369171f1722eae5e569ab6e65dde994537821b0e11085",
+        "self_collision_clearance_m": 0.001
+      },
+      "note": "Thresholds are carried over unchanged from the archived protocol; this fixture verifies archive integrity only."
+    },
+    "reviewed_camera_files": [
+      {
+        "camera": "105322251564",
+        "background": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_background/20261203T165858-116ca50a1229/background.png",
+        "calibration": "data/rig_stack_full_20261203/105322251564/camera.json",
+        "depth": "data/rig_stack_full_20261203/105322251564/background_depth.npz"
+      },
+      {
+        "camera": "043422252387",
+        "background": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_background/20261203T165859-ef67dc6a15e6/background.png",
+        "calibration": "data/rig_stack_full_20261203/043422252387/camera.json",
+        "depth": "data/rig_stack_full_20261203/043422252387/background_depth.npz"
+      },
+      {
+        "camera": "037522251142",
+        "background": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_background/20261203T165900-d7b6ca0a4c6b/background.png",
+        "calibration": "data/rig_stack_full_20261203/037522251142/camera.json",
+        "depth": "data/rig_stack_full_20261203/037522251142/background_depth.npz"
+      },
+      {
+        "camera": "105322251225",
+        "background": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_background/20261203T165901-0f61da475102/background.png",
+        "calibration": "data/rig_stack_full_20261203/105322251225/camera.json",
+        "depth": "data/rig_stack_full_20261203/105322251225/background_depth.npz"
+      },
+      {
+        "camera": "108222250342",
+        "background": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_background/20261202T163638-903d52760f7a/background.png",
+        "calibration": "data/rig_stack_full_20261203/108222250342/camera.json",
+        "depth": "data/rig_stack_full_20261203/108222250342/background_depth.npz"
+      },
+      {
+        "camera": "117222250549",
+        "background": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_background/20261203T165902-e9cf19bf3dcb/background.png",
+        "calibration": "data/rig_stack_full_20261203/117222250549/camera.json",
+        "depth": "data/rig_stack_full_20261203/117222250549/background_depth.npz"
+      },
+      {
+        "camera": "115422250549",
+        "background": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_background/20261203T165902-979033b3735b/background.png",
+        "calibration": "data/rig_stack_full_20261203/115422250549/camera.json",
+        "depth": "data/rig_stack_full_20261203/115422250549/background_depth.npz"
+      },
+      {
+        "camera": "046122250168",
+        "background": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_background/20261203T165903-917deca66604/background.png",
+        "calibration": "data/rig_stack_full_20261203/046122250168/camera.json",
+        "depth": "data/rig_stack_full_20261203/046122250168/background_depth.npz"
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "data/full_shadow_20261203/control/candidate.npz",
+      "sha256": "4e2565b399d105d2bf21377941759f1c06d687b9e0afa24c275005c6da439aeb"
+    },
+    {
+      "path": "data/full_shadow_20261203/control/report.json",
+      "sha256": "c7350fd7e6208144c843160592a314008a986d9a3263b5fffa3b01b1abde5593"
+    },
+    {
+      "path": "data/full_shadow_20261203/control/protocol.json",
+      "sha256": "961a94fa3cf8ecf39339fc59170fb12ce136aa74fcea950e16617e1d207be412"
+    },
+    {
+      "path": "data/full_shadow_20261203/control/clearance_refinement.json",
+      "sha256": "e329d3af0bf268eca8feefd801bfaba3bd9a73d0b4659004d3aedf81f1b76916"
+    },
+    {
+      "path": "data/full_shadow_20261203/control/candidate_before_clearance_refinement.npz",
+      "sha256": "5e45ce7b9f1cd6b5a3ce843c5556f39054911252531d7c2239a8e1e031a6638d"
+    },
+    {
+      "path": "data/full_shadow_20261203/control/report_before_clearance_refinement.json",
+      "sha256": "eabfe94bb892f78798a88859c33252890ee5c82cfb01d2196469163ec9b46ced"
+    },
+    {
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/cln.npz",
+      "sha256": "0365055bd2ef115bb5e94f9275ab1f61a8e46603dde415e7f4f5f4349399d8f2"
+    },
+    {
+      "path": "data/fixed_camera_removal_20261202/view108/regression_control_20261203_collision_aware/candidate.npz",
+      "sha256": "4a979ab92ffc2e51164369171f1722eae5e569ab6e65dde994537821b0e11085"
+    },
+    {
+      "path": "data/fixed_camera_removal_20261202/view108/supplied_meshes/tracks.npz",
+      "sha256": "c87260879fa45835d8deeeaf8a692d9ddc3fbfb737b4ef577fb5739467da8998"
+    },
+    {
+      "path": "data/_hocap_demo_source/ur10_shadow.urdf",
+      "sha256": "c4c29482ca8e91908c0790275861c26182c0c9d2cc9682882939f4981c1be917"
+    },
+    {
+      "path": "models/robot_descriptions/shadow_hand/227060a84e01fb2c4813/ur10_shadow.urdf",
+      "sha256": "34259ab3fac01d214f12da3c840d96444a5b88eda3309ce229337fd85364fe45"
+    },
+    {
+      "path": "data/integration_baselines/shadow-control-20261203/sources/scripts/retarget_full_shadow_control.py",
+      "sha256": "eb716e812a0cc6d8b4247755c1a7004a64d92b9bd31237c4773f1d51ca482202",
+      "origin_path": "scripts/retarget_full_shadow_control.py",
+      "origin_commit": "da4f06f",
+      "reason": "working source pinned before planned scripts/experiments refactor"
+    },
+    {
+      "path": "data/integration_baselines/shadow-control-20261203/sources/scripts/refine_full_shadow_clearance.py",
+      "sha256": "06933e76896729a0c50076697c6eeca52f118af70903a8bcb7615fb791f0e919",
+      "origin_path": "scripts/refine_full_shadow_clearance.py",
+      "origin_commit": "da4f06f",
+      "reason": "working source pinned before planned scripts/experiments refactor"
+    },
+    {
+      "path": "data/integration_baselines/shadow-control-20261203/sources/experiments/shadow_hand_fit.py",
+      "sha256": "ce9a19ad4906ff773e2d91fc553bc2efbcf38f51465626f883504c0d862f3431",
+      "origin_path": "experiments/shadow_hand_fit.py",
+      "origin_commit": "da4f06f",
+      "reason": "working source pinned before planned scripts/experiments refactor"
+    },
+    {
+      "path": "data/integration_baselines/shadow-control-20261203/sources/experiments/shadow_timing.py",
+      "sha256": "90610014b2a2533f5ce2dff7c2116dd4c97dd63347a3b3cf699acdf50b1fd456",
+      "origin_path": "experiments/shadow_timing.py",
+      "origin_commit": "da4f06f",
+      "reason": "working source pinned before planned scripts/experiments refactor"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/rig_manifest.json",
+      "sha256": "4c99de4c2eb6881be61ab56c9c9802c1f47014046326ad6c3a65b9f6e4038aff"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/render_status.json",
+      "sha256": "630c5d99ea933108c8202626a4f9b8195785200d2bc2c2d8c33f4173406a08d2"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/full_episode_validation.json",
+      "sha256": "214cca8342a8d7cd8368de1fd517526d068684a6ce6364cfc4482306ef2416b1"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/renderer.json",
+      "sha256": "c6e9f725b22df4689d6fc8cc44a6f6756aac9f1464a347e6328708d63e672533"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/105322251564/synthetic.mp4",
+      "sha256": "572cb493d7ba4747c4e5aa5f13aad0c8031590167b0bac2d6ae6e3d9ecab3fda"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/043422252387/synthetic.mp4",
+      "sha256": "7d52964998dfd602b49cefc5a00b50a20e0e0886f526eddaf3c3230eb1d27e30"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/037522251142/synthetic.mp4",
+      "sha256": "49619b06697fc14e745a69edf7ecaec726de42c2530486965b97db8976729c70"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/105322251225/synthetic.mp4",
+      "sha256": "27dd2a3a5a805230b0f4896db2130cba600bf400898e2123885936a9f089090b"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/108222250342/synthetic.mp4",
+      "sha256": "09bd95dd9fa1d3aeec68458a9407c7d49a827d8f47031a6f84ae3317a8f56fd0"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/117222250549/synthetic.mp4",
+      "sha256": "fd0a0ad8edc84d655a5be83511a4edb0ffad2c82bcd6d2984c8ed06c60623384"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/115422250549/synthetic.mp4",
+      "sha256": "9cb4ae7aa2d840c4644c5b95bcc802af33872b7aad30b80976e7f7e6577bd463"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/046122250168/synthetic.mp4",
+      "sha256": "269fa40473399236e827b0d742f4356f45f9751d3a0d513fee371490b2714a85"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/eight_camera_stack.mp4",
+      "sha256": "965834615cf87afc73f3839f2a6a16f758dcea1e0ffe259806add9de0d408d45"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/eight_camera_reference.mp4",
+      "sha256": "c3ad583d77db4055b960173be6f3883b310b102d15b5d96fc08a060baececade"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/reference_and_robot.mp4",
+      "sha256": "51a9ef864b214cde7b40ba873605ae54e983372fc194fb86ec053162747823e1"
+    },
+    {
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_background/20261203T165858-116ca50a1229/background.png",
+      "sha256": "1792b5bd50f6cb0963269eb0fce68b5bd000993fb202a774597ea1773325c318"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/105322251564/camera.json",
+      "sha256": "e6b3703c1f31f57d7386733a77cd1fb427268375348b4196b971cf25806ab5f2"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/105322251564/background_depth.npz",
+      "sha256": "92e3e53703228b234d8d186c512f292821876221c7eb30779337d0ce8b1f5112"
+    },
+    {
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_background/20261203T165859-ef67dc6a15e6/background.png",
+      "sha256": "5b5e570c5287da83328e66baa2c8dba1e5d56b80ddcfe2b12c806848283e0bf6"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/043422252387/camera.json",
+      "sha256": "c6797de42bf17567277f9819f99b50d41f5b2dc55c1f1959088ba62030829c45"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/043422252387/background_depth.npz",
+      "sha256": "ae6beb4c7c13a3e92a73f7b6b1a10a6718dd5c8347c4184a6da238b757a0c75d"
+    },
+    {
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_background/20261203T165900-d7b6ca0a4c6b/background.png",
+      "sha256": "eb1d01afab9d78bfef82520bffd6dcaa1f85abe376ca0dfa546fea9e0f99be10"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/037522251142/camera.json",
+      "sha256": "66d5b6a7a410a27bf31dd4bae733a9856c5e05fc0612a8effb4f5f45a6dc9ef8"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/037522251142/background_depth.npz",
+      "sha256": "e71aa6cdbfb4445525f579acf6f9533f82a8827198dfb79707c52bd60a67587c"
+    },
+    {
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_background/20261203T165901-0f61da475102/background.png",
+      "sha256": "98642d49a9c312a584dd3ea562898a6ec252e3a8aaeb8f0b054396d899d42cd3"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/105322251225/camera.json",
+      "sha256": "e88f8c2bd8b83a9af9840723c8ed0a7970a8d8eeb1b6edb8ff2ab95007411bd8"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/105322251225/background_depth.npz",
+      "sha256": "7689401f70c9a031d5e433e98dc41341b1d4e2a2a1a8bd4fcaa9d25287748a0e"
+    },
+    {
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_background/20261202T163638-903d52760f7a/background.png",
+      "sha256": "d81091de8f21ec213e6c93df16cf0bdf19a1b3fd1afd6e2feeade1502cfd25d7"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/108222250342/camera.json",
+      "sha256": "5fb0a99cf86c4286a87065e76302b7c7dbae9e998d471078eb8d1977ac42150c"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/108222250342/background_depth.npz",
+      "sha256": "19f8bbe3a285088995e4a3597404bba2289a6b8efa4db5f839a1b6d5289b955b"
+    },
+    {
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_background/20261203T165902-e9cf19bf3dcb/background.png",
+      "sha256": "4640421498f82e44534a798059dbd0525601f06e02556947ada0064e88313c0c"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/117222250549/camera.json",
+      "sha256": "a178245d5f9cc97ed946c86236959ab1898fc0c0faa4506f0cd913a4f38d5027"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/117222250549/background_depth.npz",
+      "sha256": "e1736bc5dcde18e3ed95244628f382088c2d7bdee1fcd0e884ddd169d0ec0144"
+    },
+    {
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_background/20261203T165902-979033b3735b/background.png",
+      "sha256": "2fe109ad0e0ad5bb369d61bd2053ec49e04ba42dea7f4b15b6ae37b9f673b3d7"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/115422250549/camera.json",
+      "sha256": "3b5a599a8b8c1952114c40dd90179baf316028849c0732abc5f579d5123805dc"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/115422250549/background_depth.npz",
+      "sha256": "e809fb91a7a2090c0dcb3cbebb0b8c83fd0d08cff9f82c45e5b5fe77aebd9dff"
+    },
+    {
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_background/20261203T165903-917deca66604/background.png",
+      "sha256": "cdc3e69d21d4e14b71077aea7050faf09e22740567dab01a4f81d19e04dc4d1a"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/046122250168/camera.json",
+      "sha256": "eaea7241b477cea3d0e8a644eff20353eba310f5a46e05447605eb331fd3f9ba"
+    },
+    {
+      "path": "data/rig_stack_full_20261203/046122250168/background_depth.npz",
+      "sha256": "f4ce5f180a9947833ce4a58bbf3ff42a38b2f91591f2401e5f30124345b29e69"
+    }
+  ]
+}

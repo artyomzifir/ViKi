@@ -63,3 +63,40 @@ claiming a reproducible or held-out benchmark result. The pinned PnP archive pla
 sequences. The batch protocol and GPU command are in
 [`docs/2026-10-13-hocap-batch-protocol.md`](../../docs/2026-10-13-hocap-batch-protocol.md).
 Downloading alone does not imply that any sequence has been evaluated.
+
+## Pinned fixture integrity (`verify-fixture`)
+
+`viki/benchmark/fixtures/*.json` are versioned, **read-only** integrity
+descriptors for archived experiment results. Schema `viki_fixture_v1` lists
+repository-relative paths with explicit SHA-256 digests:
+
+```json
+{"schema": "viki_fixture_v1",
+ "metadata": {"integrity_only": true, "...": "lineage and explicit thresholds"},
+ "files": [{"path": "data/.../candidate.npz", "sha256": "..."}]}
+```
+
+```bash
+docker compose run --rm cli verify-fixture \
+  viki/benchmark/fixtures/shadow-control-20261203.json --root /app
+```
+
+The command prints a JSON report and exits nonzero on any problem: unknown
+schema, non-object `metadata`, absolute/traversing paths, symlinks resolving
+outside `--root` (or unresolvable, e.g. a symlink loop), duplicate entries after
+path canonicalisation (`a//b` / `a/./b` vs `a/b`), malformed digests, missing
+files, empty files, unreadable files, or hash mismatches. Files
+are hashed in streaming fashion; verification never writes to the manifest, the
+artifacts, or any baseline. It checks **archive integrity only** — it does not
+claim that an optimizer run is repeatable, and the pinned MP4 hashes are not a
+universal tolerance for a newly encoded video.
+
+`shadow-control-20261203.json` pins the 831-state full Shadow control, its
+190-state frozen prefix candidate/report, input CLN/object tracks, old and new
+URDF sources, the two orchestration scripts and two timing/fit experiments
+(the four working sources are preserved as exact local snapshots under
+`data/integration_baselines/shadow-control-20261203/sources/<origin path>`
+before their planned refactor; descriptor entries point at the snapshots and
+keep `origin_path`, `origin_commit`, digest and reason),
+rig manifest/render status/validation/renderer, 11 reviewed videos and the
+reviewed background/calibration/depth files for each of the eight cameras.
