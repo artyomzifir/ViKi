@@ -680,9 +680,29 @@ def control_plan_archive(
             "imported_residuals_meaning": "Inherited checks against the imported "
             "control's own targets; they are not a new success certificate.",
         }
+    archived_fk = {
+        "urdf_path": str(urdf),
+        "ee_frame": EE_FRAME,
+        "description": "FK of the archived command matrix through the passed "
+        "vendor URDF; no target is adjusted to improve these residuals.",
+        "position_rmse_mm": float(np.sqrt(np.mean(position_error_m ** 2)) * 1000.0),
+        "position_max_mm": float(position_error_m.max() * 1000.0),
+        "position_p95_mm": float(np.percentile(position_error_m, 95) * 1000.0),
+        "orientation_rmse_rad": float(np.sqrt(np.mean(orientation_error_rad ** 2))),
+        "orientation_max_rad": float(orientation_error_rad.max()),
+        "imported_vs_archived_position_max_difference_mm": float(
+            np.max(np.abs(position_error_m - values.imported_position_error_m)) * 1000.0
+        ),
+        "imported_vs_archived_orientation_max_difference_rad": float(
+            np.max(
+                np.abs(orientation_error_rad - values.imported_orientation_error_rad)
+            )
+        ),
+    }
     metrics = {
         "command_source": origin,
-        "solved_in_this_repository": False,
+        "solved_in_this_repository": bool(computed),
+        "solver_executed_by_serializer": False,
         "solver_status": solver_status,
         "grasp_success": "unverified",
         "hardware_ready": False,
@@ -695,24 +715,19 @@ def control_plan_archive(
         "hand_command_columns": len(values.hand_names),
         "hand_command_names": list(values.hand_names),
         origin: source_section,
-        "archived_fk": {
-            "urdf_path": str(urdf),
-            "ee_frame": EE_FRAME,
-            "description": "FK of the archived command matrix through the passed "
-            "vendor URDF; no target is adjusted to improve these residuals.",
-            "position_rmse_mm": float(np.sqrt(np.mean(position_error_m ** 2)) * 1000.0),
-            "position_max_mm": float(position_error_m.max() * 1000.0),
-            "position_p95_mm": float(np.percentile(position_error_m, 95) * 1000.0),
-            "orientation_rmse_rad": float(np.sqrt(np.mean(orientation_error_rad ** 2))),
-            "orientation_max_rad": float(orientation_error_rad.max()),
-            "imported_vs_archived_position_max_difference_mm": float(
-                np.max(np.abs(position_error_m - values.imported_position_error_m)) * 1000.0
-            ),
-            "imported_vs_archived_orientation_max_difference_rad": float(
-                np.max(
-                    np.abs(orientation_error_rad - values.imported_orientation_error_rad)
-                )
-            ),
+        "archived_fk": archived_fk,
+        # Standard top-level tracking aliases: exact copies of the archived FK
+        # values, so render/ScenePlanMotion consumers need not know the shape
+        # of ``archived_fk``.  Nothing is estimated or recomputed here.
+        **{
+            key: archived_fk[key]
+            for key in (
+                "position_rmse_mm",
+                "position_max_mm",
+                "position_p95_mm",
+                "orientation_rmse_rad",
+                "orientation_max_rad",
+            )
         },
         "scalar_opening": {
             "status": "unsupported",

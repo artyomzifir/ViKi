@@ -9,6 +9,33 @@ from viki.retarget import load_archive, plan_episode
 from viki.runs import freshness
 
 
+_TRACKING_ALIASES = (
+    "position_rmse_mm",
+    "position_max_mm",
+    "position_p95_mm",
+    "orientation_rmse_rad",
+    "orientation_max_rad",
+)
+
+
+def _with_tracking_aliases(metrics: object) -> object:
+    """Expose archived FK residuals under the standard top-level names.
+
+    Older v10 plans archived these values only inside ``archived_fk``.  Copy
+    them verbatim under the top-level aliases that render/ScenePlanMotion
+    consumes; no metric is estimated and the nested provenance is untouched.
+    """
+    if not isinstance(metrics, dict):
+        return metrics
+    archived = metrics.get("archived_fk")
+    if not isinstance(archived, dict):
+        return metrics
+    missing = {
+        key: archived[key] for key in _TRACKING_ALIASES if key not in metrics and key in archived
+    }
+    return {**metrics, **missing} if missing else metrics
+
+
 def scene_plan_motion(ep: Episode, reconstruction_run_id: str, plan_id: str) -> ScenePlanMotion:
     source = reconstruction_artifact(ep,reconstruction_run_id,"scene.json")
     if freshness(ep,source.parent.parent.name,reconstruction_run_id)["state"] != "current":
@@ -128,5 +155,5 @@ def load_plan_motion(ep: Episode, plan_id: str, coordinate_frame: str) -> SceneP
                 raise ValueError("invalid robot visual placement or scale")
         return ScenePlanMotion(run_id,coordinate_frame,str(plan["robot_key"]),str(plan["gripper_model"]),fps,
                                stamps.tolist(),q.tolist(),commands.tolist(),poses.tolist(),visuals,world,T_scene_plan.tolist(),
-                               json.loads(str(plan["metrics_json"])) if "metrics_json" in plan else {},
+                               _with_tracking_aliases(json.loads(str(plan["metrics_json"]))) if "metrics_json" in plan else {},
                                str(plan["solver_status"]) if "solver_status" in plan else "unknown")

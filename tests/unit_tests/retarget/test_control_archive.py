@@ -204,6 +204,18 @@ def test_plan_layout_clocks_and_named_split():
     assert metrics["command_source"] == "imported_control"
     assert metrics["physical_success"] is False
     assert metrics["hardware_ready"] is False
+    # The serializer archives an external control; it never solves.
+    assert metrics["solved_in_this_repository"] is False
+    assert metrics["solver_executed_by_serializer"] is False
+    # Standard top-level tracking aliases are exact copies of archived_fk.
+    for key in (
+        "position_rmse_mm",
+        "position_max_mm",
+        "position_p95_mm",
+        "orientation_rmse_rad",
+        "orientation_max_rad",
+    ):
+        assert metrics[key] == metrics["archived_fk"][key]
     assert metrics["scalar_opening"]["status"] == "unsupported"
     assert metrics["imported_control"]["source_metadata"]["control_sha256"] == "deadbeef"
 

@@ -65,6 +65,25 @@ def test_motion_preserves_demo_timing_commands_and_world_poses(recorded_episode)
     ({'timestamps':np.array([0.,.04,.1])},'microsecond'),
     ({'robot_joint_placements_calibration':np.zeros((3,2,4,4))},'placements'),
 ])
+def test_legacy_metrics_archived_fk_is_exposed_top_level(recorded_episode):
+    legacy = {
+        'command_source': 'computed_control',
+        'archived_fk': {
+            'position_rmse_mm': 228.0,
+            'position_max_mm': 231.0,
+            'position_p95_mm': 230.0,
+            'orientation_rmse_rad': .01,
+            'orientation_max_rad': .02,
+        },
+    }
+    scene,plan,_ = composition_inputs(recorded_episode,metrics_json=json.dumps(legacy))
+    result = scene_plan_motion(recorded_episode,scene,plan)
+    for key,value in legacy['archived_fk'].items():
+        assert result.tracking_metrics[key]==value
+    # The original nested provenance is preserved unchanged.
+    assert result.tracking_metrics['archived_fk']==legacy['archived_fk']
+
+
 def test_motion_rejects_unaligned_or_inconsistent_plan(recorded_episode,overrides,reason):
     scene,plan,_ = composition_inputs(recorded_episode,**overrides)
     with pytest.raises(ValueError,match=reason):

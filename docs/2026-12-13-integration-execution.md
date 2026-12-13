@@ -935,3 +935,37 @@ HTTP or UI wiring, no default-model or artifact change.
 - These focused pytest cases were **not run** in this task. No full suite, root
   functional run, Docker build, solver invocation, CLI/HTTP/UI path, or
   production-readiness claim. R2 remains unaccepted.
+
+---
+
+# Integration execution ledger — M3 tracking metadata consistency fix
+
+Date: 2026-12-13. Metadata-only fix in the plan-v10 serializer and the motion
+reader; no solver, FK, numerical value, archive rewrite or default-model change.
+
+## Completed
+
+- `control_archive.py`: `metrics_json` now sets
+  `solved_in_this_repository = bool(computed)` (previously always `False`, also
+  for `origin="computed_control"`), adds
+  `solver_executed_by_serializer = False` by construction, and exposes the
+  standard top-level tracking aliases `position_rmse_mm`, `position_max_mm`,
+  `position_p95_mm`, `orientation_rmse_rad`, `orientation_max_rad` as exact
+  copies of the existing `archived_fk` values. `archived_fk`, `imported=False`
+  semantics, physical/task unverified flags and explicit prefix lineage are
+  unchanged.
+- `synthesis/motion.py`: old v10 plans whose `metrics_json` carries the values
+  only inside `archived_fk` are normalised on read to the same top-level
+  aliases; values are copied verbatim, nothing is estimated and the nested
+  provenance is preserved. Current `render`/`ScenePlanMotion` consumers keep
+  reading `tracking_metrics.position_rmse_mm`.
+- Narrow metadata assertions updated in
+  `tests/unit_tests/retarget/test_control_archive.py` (imported origin) and
+  `tests/unit_tests/reconstruction/test_motion.py` (legacy `archived_fk`
+  normalisation).
+
+## Not run / limitations
+
+- Assertions were added but pytest was **not run** in this task (compile and diff
+  checks only). No full suite, root functional run, Docker build, solver
+  invocation or new numeric measurement.
