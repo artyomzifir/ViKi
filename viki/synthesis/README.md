@@ -172,7 +172,16 @@ lease (`viki.resources.scene_gpu_lease`, re-exported by
 `viki.reconstruction.resources`) prevents direct scene GPU operations
 overlapping it, including direct `segment_episode_sam2` runs. The lease is
 reentrant on the same thread (nested GPU stages) and exclusive across threads
-and processes; direct SAM 2 mask tracking already used the same wrapper. RAM/CPU ceilings are configured in Compose. Queued and
+and processes; direct SAM 2 mask tracking already used the same wrapper.
+
+Root acceptance corrected two measured leaks in the first version: a forked
+child inherited the thread-local depth and skipped the OS lock, and the default
+lease followed the caller's CWD. The depth now only counts when its stored
+owner PID is the current PID, so a fork child starts at depth 0 and is blocked
+by the parent's `flock`. `scene_gpu_lease` resolves `SCENE_JOBS_DIR` through
+`normalize_workspace_path` (workspace-relative, `/app/data/scene_jobs` in the
+container), so a run from `/tmp` contends with the active render on the same
+lock file. An explicit `gpu_lease(directory)` still uses the caller's directory. RAM/CPU ceilings are configured in Compose. Queued and
 running jobs support cancellation. Restart reconciles abandoned running jobs and
 manifests as interrupted, retaining checkpoints. Training resume restores actual
 parameters, optimizer and step; cleaning restarts. See
