@@ -73,6 +73,11 @@ def _workflow_result(kind: str, ep: Episode, config: dict, *,
     return execute_operation(request)
 
 
+def _job_envelope(job) -> dict:
+    return {"fingerprint": job["request"]["fingerprint"], "job_id": job["id"],
+            "kind": job["kind"], "lane": job["lane"], "state": job["state"]}
+
+
 def _enqueue_operation(kind: str, ep: Episode, config: dict, *,
                        plan_id=None, queue=None) -> dict:
     from viki.jobs import OfflineJobStore
@@ -375,7 +380,12 @@ def _cmd_retarget(a) -> None:
     ep = _episode(a.episode)
     if not articulated:
         config = {"robot": a.robot, "options": options, "plan_id": a.plan}
-        print(_workflow_result("default_retarget", ep, config))
+        if a.enqueue:
+            job = _enqueue_operation("default_retarget", ep, config,
+                                     plan_id=a.plan, queue=a.queue)
+            print(json.dumps(_job_envelope(job), indent=2, sort_keys=True, default=str))
+        else:
+            print(_workflow_result("default_retarget", ep, config))
         return
     info = retarget_method_info(method)
     config = _offline_config(a.config_json)
@@ -388,10 +398,16 @@ def _cmd_retarget(a) -> None:
         raise SystemExit(f"--method {method} requires --plan")
     request = _normalized_request("articulated_retarget", ep, config,
                                   plan_id=a.plan, lane=info.lane)
+    if a.enqueue:
+        job = _enqueue_operation("articulated_retarget", ep, config,
+                                 plan_id=a.plan, queue=a.queue)
+        print(json.dumps(_job_envelope(job), indent=2, sort_keys=True, default=str))
+        return
     from viki.workflows import execute_operation
     result = execute_operation(request)
     print(json.dumps({"fingerprint": request["fingerprint"], "kind": request["kind"],
-                      "lane": request["lane"], "result": result}, sort_keys=True))
+                      "lane": request["lane"], "result": result},
+                     indent=2, sort_keys=True, default=str))
 
 
 def _cmd_import_control(a) -> None:
@@ -426,9 +442,7 @@ def _cmd_offline(a) -> None:
     if a.enqueue:
         job = _enqueue_operation(a.operation, ep, config,
                                  plan_id=a.plan, queue=a.queue)
-        envelope = {"fingerprint": job["request"]["fingerprint"],
-                    "job_id": job["id"], "kind": job["kind"],
-                    "lane": job["lane"], "state": job["state"]}
+        envelope = _job_envelope(job)
     else:
         request = _normalized_request(a.operation, ep, config, plan_id=a.plan)
         from viki.workflows import execute_operation
@@ -459,8 +473,8 @@ def _cmd_offline_jobs(a) -> None:
     if action == "list":
         jobs = store.list(a.episode)
         if a.lane is not None:
-            from viki.jobs import _job_lane
-            jobs = [job for job in jobs if _job_lane(job) == a.lane]
+            from viki.jobs import job_lane
+            jobs = [job for job in jobs if job_lane(job) == a.lane]
         if a.state is not None:
             jobs = [job for job in jobs if job.get("state") == a.state]
         result = jobs
@@ -707,7 +721,8 @@ def _cmd_camera_plate(a):
         depth_sample_frames=tuple(a.depth_frames or ()))
     result = prepare_camera_plate(_episode(a.episode), config,
                                   report=lambda **v: print(json.dumps(v), file=sys.stderr))
-    print(json.dumps(dict(result), indent=2, default=str))
+    value = result._asdict() if hasattr(result, "_asdict") else dict(result)
+    print(json.dumps(value, indent=2, default=str))
 
 
 def _cmd_scene_worker(a):
@@ -841,6 +856,7 @@ def _cmd_scene_compose(a):
 
 
 def _retarget_help() -> str:
+    from viki.retarget import list_retarget_methods
     lines = ["retarget methods (method  lane  status):"]
     for info in list_retarget_methods():
         lines.append(f"  {info.method:<24} {info.lane:<4} {info.status:<12} {info.description}")
@@ -850,6 +866,7 @@ def _retarget_help() -> str:
 
 
 def _offline_help() -> str:
+    from viki.workflows import list_capabilities
     lines = ["implemented operations (kind  lane  status):"]
     for cap in list_capabilities():
         flag = " [experimental]" if cap.status == "experimental" else ""
@@ -1139,6 +1156,8 @@ def _build_parser() -> argparse.ArgumentParser:
         help="also archive frame-wise IK + post-hoc smoothing for comparison",
     )
     pt.add_argument("--collision-workers",type=int,default=None,help="offline exact collision sweep processes (default: config, 1)")
+    pt.add_argument("--enqueue", action="store_true", help="submit to the shared offline queue")
+    pt.add_argument("--queue", help="queue directory (default: config SCENE_JOBS_DIR)")
     pt.set_defaults(func=_cmd_retarget)
 
     pic = sub.add_parser(

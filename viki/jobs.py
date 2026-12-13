@@ -66,6 +66,9 @@ def _job_lane(job) -> str:
     return "gpu" if kind in _GPU_KINDS else "cpu"
 
 
+job_lane = _job_lane  # public alias for CLI/UI listing filters
+
+
 class OfflineJobStore:
     def __init__(self, directory: str | Path):
         self.directory = Path(directory)
