@@ -22,11 +22,11 @@ def _inputs(tmp_path, *, depth=True, plate=True):
     rgb = np.arange(height * width * 3, dtype=np.uint8).reshape(height, width, 3)
     holes = np.zeros((height, width), np.uint8)
     holes[2:4, 3:5] = 255
-    plate = rgb.copy()
-    plate[holes > 0] = 17
+    plate_rgb = rgb.copy()
+    plate_rgb[holes > 0] = 17
     cv2.imwrite(str(directory / "background.png"), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
     if plate:
-        cv2.imwrite(str(directory / "plate.png"), cv2.cvtColor(plate, cv2.COLOR_RGB2BGR))
+        cv2.imwrite(str(directory / "plate.png"), cv2.cvtColor(plate_rgb, cv2.COLOR_RGB2BGR))
         cv2.imwrite(str(directory / "holes.png"), holes)
     depth_m = np.full((height, width), np.nan, np.float32)
     valid = np.zeros((height, width), bool)
