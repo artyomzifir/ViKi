@@ -292,10 +292,19 @@ class OfflineJobStore:
                 continue
             if manifest.get("state") != "done" or manifest.get("run_id") != run_id:
                 continue
+            if manifest.get("job_id") is not None:
+                bound = manifest["job_id"] == job_id
+            else:
+                # Mirrors ``_confirmed_run``: only a legacy manifest without
+                # its own owner binding may fall back to the job's stored run.
+                bound = (job.get("schema") != "viki_offline_job_v1"
+                         and job.get("run_id") == run_id)
             check = freshness(ep, stage, run_id)
-            runs.append({"stage": stage, "run_id": run_id,
+            runs.append({"stage": stage, "run_id": run_id, "bound": bound,
                          "freshness": check,
                          "outputs": [entry.get("path") for entry in manifest.get("outputs", [])]})
+            if not bound or check["state"] != "current":
+                continue
             for entry in manifest.get("outputs", []):
                 if entry.get("kind") != "file":
                     continue
@@ -323,8 +332,15 @@ class OfflineJobStore:
     def artifact_file(self, job_id, index: int) -> Path:
         if type(index) is not int or index < 0:
             raise ValueError("artifact index must be a non-negative integer")
-        artifacts = self.results(job_id)["artifacts"]
+        result = self.results(job_id)
+        artifacts = result["artifacts"]
         if index >= len(artifacts):
+            stale = [f"{run['stage']}/{run['run_id']}: {'; '.join(run['freshness']['reasons'])}"
+                     for run in result["runs"]
+                     if not run.get("bound") or run["freshness"]["state"] != "current"]
+            if stale:
+                raise RuntimeError("artifact is not downloadable; run output changed "
+                                   "or is not bound to this job: " + " | ".join(stale))
             raise FileNotFoundError(f"job {job_id} has no artifact {index}")
         path = Path(artifacts[index]["path"])
         ep = Episode(Path(self.get(job_id)["episode"]))

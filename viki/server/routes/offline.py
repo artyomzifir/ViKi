@@ -25,7 +25,6 @@ from viki.workflows import (
     OperationNotImplemented,
     list_capabilities,
     normalize_operation,
-    relative_paths,
 )
 from viki.server.deps import get_offline_jobs
 
@@ -86,12 +85,35 @@ def _inside_allowed(path: Path) -> bool:
 
 
 def _validate_pins(request: dict) -> None:
-    """Reject any normalized input that names a file outside the project roots."""
+    """Validate computed pins and declared outputs, not raw request strings.
+
+    Scoped JSON pins (``meta.json``, ``status.json``) are episode-relative by
+    contract, so they resolve against ``request["episode"]``. Absolute pins and
+    declared export output directories must stay inside the configured roots.
+    """
+    episode = Path(request.get("episode", ""))
+    if not episode.is_absolute():
+        raise HTTPException(422, "normalized request episode must be absolute")
+
+    def resolve(value: str) -> Path:
+        path = Path(value).expanduser()
+        if not path.is_absolute():
+            path = episode / path
+        return path.resolve()
+
     for entry in request.get("inputs", []):
-        path = Path(entry.get("path", ""))
-        if not path.is_absolute() or not _inside_allowed(path):
+        path = resolve(entry.get("path", ""))
+        if not _inside_allowed(path):
             raise HTTPException(
                 422, f"input path is outside the configured workspace/data/models roots: {path}")
+    config = request.get("config") or {}
+    for key in ("out_dir", "output_dir"):
+        value = config.get(key)
+        if value is not None:
+            path = resolve(str(value))
+            if not _inside_allowed(path):
+                raise HTTPException(
+                    422, f"{key} is outside the configured workspace/data/models roots: {path}")
 
 
 class OperationBody(BaseModel):
@@ -104,11 +126,10 @@ class OperationBody(BaseModel):
 
 def _normalize(body: OperationBody):
     ep = _episode(body.episode)
-    # Relative config paths denote episode-local files for HTTP callers; the
-    # canonical request stores their resolved absolute paths.
-    with relative_paths(ep.root):
-        request = _call(normalize_operation, ep, body.operation, body.config,
-                        plan_id=body.plan)
+    # Every transport uses the same contract: relative config paths resolve
+    # against WORKSPACE_ROOT, so CLI/Python/HTTP share one fingerprint.
+    request = _call(normalize_operation, ep, body.operation, body.config,
+                    plan_id=body.plan)
     _validate_pins(request)
     return ep, request
 
@@ -122,8 +143,11 @@ def _envelope(request: dict, job=None) -> dict:
 
 
 def _methods() -> dict:
+    from viki.retarget import list_retarget_methods
     return {"schema": "viki_offline_methods_v1",
-            "methods": [asdict(capability) for capability in list_capabilities()]}
+            "methods": [asdict(capability) for capability in list_capabilities()],
+            "retarget_methods": [asdict(method)
+                                 for method in list_retarget_methods()]}
 
 
 @router.get("/methods")
@@ -150,6 +174,53 @@ def _recent_runs(ep, stages: tuple[str, ...], limit: int = 50) -> list[dict]:
                          "state": value.get("state"), "created_at": value.get("created_at")})
     rows.sort(key=lambda row: str(row.get("created_at") or ""), reverse=True)
     return rows[:limit]
+
+
+def _normalization_presets(ep) -> list[dict]:
+    """Recognized JSON configs in the episode root, for request prefill only.
+
+    Non-recursive by design: unrelated files elsewhere in the episode (raw
+    metadata, camera secrets) are never scanned or returned.
+    """
+    from viki.retarget import list_retarget_methods
+
+    methods = {method.method for method in list_retarget_methods()}
+    rows = []
+    for path in sorted(ep.root.glob("*config*.json")):
+        if not path.is_file() or path.stat().st_size > 512 * 1024:
+            continue
+        try:
+            value = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        if not isinstance(value, dict):
+            continue
+        operation = None
+        if value.get("method") in methods or {"assembly_urdf", "fitting_urdf"} <= set(value):
+            operation = "articulated_retarget"
+        elif {"backgrounds", "object_assets_path"} <= set(value):
+            operation = "photographic_recipe"
+        elif any(key in value for key in ("checkpoint", "seed_revision", "prompts_json")):
+            operation = "mask_track"
+        elif {"layers_dir", "initial_background"} & set(value):
+            operation = "background_restore"
+        if operation is not None:
+            rows.append({"name": path.stem, "path": str(path),
+                         "operation": operation, "config": value})
+    return rows
+
+
+def _urdf_assets() -> list[str]:
+    """URDF files present under the configured models root; presence only."""
+    from viki import config
+    root = Path(getattr(config, "MODELS_DIR", "models")).expanduser()
+    if not root.is_absolute():
+        root = WORKSPACE_ROOT / root
+    root = root.resolve()
+    if not root.is_dir():
+        return []
+    return [str(path.relative_to(root)) for path in sorted(root.rglob("*.urdf"))
+            if path.is_file()][:200]
 
 
 @router.get("/options")
@@ -191,9 +262,13 @@ def options(episode: str):
         "object_assets": optional(lambda: list_object_assets(ep)),
         "mask_runs": _recent_runs(ep, ("camera_masks",)),
         "background_runs": _recent_runs(ep, ("scene_background",)),
+        "render_runs": [row for row in _recent_runs(ep, ("scene_render",))
+                        if row.get("state") == "done"],
+        "normalization_presets": _normalization_presets(ep),
         "provided_assets": {
             "models": optional(registry.list_models),
             "calibration_presets": optional(list_presets),
+            "urdf": optional(_urdf_assets),
         },
     }
 
