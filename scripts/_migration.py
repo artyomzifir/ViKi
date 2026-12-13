@@ -35,8 +35,13 @@ def parse(parser: argparse.ArgumentParser, argv, *, script, operation: str,
           example: str, new: tuple[str, ...] = ()):
     """Return ``(episode, public_arguments)`` or exit with a mapped error."""
     args, forwarded = parser.parse_known_args(argv)
+    # Drop only the end-of-options marker; every following public flag is kept.
+    if forwarded and forwarded[0] == "--":
+        forwarded = forwarded[1:]
     used = [flag.replace("_", "-") for flag, value in vars(args).items()
-            if flag not in ("episode", *new) and value not in (None, False, [])]
+            if flag not in ("episode", *new)
+            and value is not None and value is not False
+            and not (isinstance(value, list) and not value)]
     if used:
         parser.error(
             "archived flag(s) --" + ", --".join(sorted(used)) +
