@@ -939,10 +939,49 @@ def wrist_pose(hand: "hm.CapsuleHand", q: np.ndarray) -> tuple[np.ndarray, np.nd
 # ── raw depth extraction ─────────────────────────────────────────────────
 
 
+_CAMERA_ID_KEYS = ("id", "device_id", "serial", "serial_number", "name")
+
+
+def _normalized_camera_meta(meta):
+    """Return a copy of ``meta`` whose ``cameras`` field is an id-keyed dict.
+
+    Recorded episodes may store ``cameras`` as a list of serial strings (or
+    list of dicts).  The SDK calibration readers expect ``meta['cameras'][id]``.
+    Normalize only this in-memory copy; the source ``meta.json`` is untouched.
+    """
+    if not isinstance(meta, Mapping):
+        return meta
+    cameras = meta.get("cameras")
+    if cameras is None or isinstance(cameras, Mapping):
+        return meta
+    if not isinstance(cameras, (list, tuple)):
+        raise ValueError("meta['cameras'] must be a mapping or a list")
+    normalized: dict = {}
+    for index, entry in enumerate(cameras):
+        if isinstance(entry, str) and entry.strip():
+            normalized[entry] = {}
+            continue
+        if isinstance(entry, Mapping):
+            ident = next((entry[key] for key in _CAMERA_ID_KEYS
+                          if isinstance(entry.get(key), str) and entry[key].strip()), None)
+            if ident is None:
+                raise ValueError(
+                    f"meta['cameras'][{index}] has no recognizable camera id")
+            normalized[ident] = dict(entry)
+            continue
+        raise ValueError(
+            f"meta['cameras'][{index}] must be a camera id string or mapping")
+    result = dict(meta)
+    result["cameras"] = normalized
+    return result
+
+
 def _cameras(raw: Path, meta: dict, preset: str | None, bg_subtract: bool):
     from viki.contracts import CalibrationExtrinsics
     from viki.perception.k4a_offline import K4ACalibration
     from viki.perception.rs_offline import RealSenseCalibration
+
+    meta = _normalized_camera_meta(meta)
 
     extr = json.loads((raw / "extrinsics.json").read_text()) if (raw / "extrinsics.json").exists() else {}
     bg_by_dev: dict = {}
@@ -1422,7 +1461,7 @@ def fit_hand_input_preflight(ep, cfg=None) -> dict:
         inputs.append({"name": "meta_scoped", **artifact(
             ep, {"path": str(meta_path.absolute()),
                  "json_fields": list(_FIT_META_FIELDS)})})
-        meta = json.loads(meta_path.read_text())
+        meta = _normalized_camera_meta(json.loads(meta_path.read_text()))
 
     raw = Path(ep.raw_dir)
     extrinsics: dict = {}
