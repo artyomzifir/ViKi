@@ -234,9 +234,10 @@ def publish_rgb_assets(ep: Episode, synthesis_run_id: str, destination: Path,
             if array.dtype.hasobject:
                 raise ValueError(f"object motion {key} would require pickle")
         object_clock = arrays.get("timestamps_us")
-        object_source = arrays.get("source_timestamps_us")
+        object_source_clock = arrays.get("source_timestamps_us")
         object_indices = arrays.get("source_frame_indices")
-        if object_clock is None or object_source is None or object_indices is None:
+        if (object_clock is None or object_source_clock is None
+                or object_indices is None):
             raise ValueError("object motion is missing its source clock or frame map")
         # The object archive keeps the *source recording* clock, not the retimed
         # action clock: photographic.py copies batch.timestamps_us[frames].
@@ -250,8 +251,8 @@ def publish_rgb_assets(ep: Episode, synthesis_run_id: str, destination: Path,
             if stored.dtype != expected.dtype or not np.array_equal(stored, expected):
                 raise ValueError(
                     f"object motion source/action mapping differs: {name}")
-        if (object_clock.dtype != object_source.dtype
-                or not np.array_equal(object_clock, object_source)):
+        if (object_clock.dtype != object_source_clock.dtype
+                or not np.array_equal(object_clock, object_source_clock)):
             raise ValueError(
                 "object motion timestamps_us is not its exact source recording clock")
         frames = int(object_clock.size)
