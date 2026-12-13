@@ -229,3 +229,7 @@ an inverse-transform reconstruction. Stored `hand_fit_model_nq` must be an
 integer equal to the rebuilt model's `nq`. The model stays internal: only the
 DTO and these two functions are public, read-only, and Pinocchio is imported
 lazily.
+- `import_camera_masks` is the public entry point for importing externally produced camera masks; call it through `viki.perception`, never a private module.
+- Imported masks are keyed by `filename_prefix` plus the `person` field, so a revision is identified by both the file series and the tracked person.
+- Import is strict: every expected frame must be present and each mask file is hash-checked against the recorded digest.
+- A mask whose hash matches is still `mask_quality_unverified`: hash integrity does not imply segmentation correctness.
