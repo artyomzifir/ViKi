@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from viki import datasets
@@ -122,6 +122,19 @@ class OperationBody(BaseModel):
     config: dict = Field(default_factory=dict)
     plan: str | None = None
     enqueue: bool = True
+
+
+class PromptBody(BaseModel):
+    """Typed annotation coordinates; no upload and no arbitrary path."""
+
+    episode: str = Field(min_length=1)
+    camera: str = Field(min_length=1)
+    person_ids: list[int] = Field(default_factory=list)
+    object_ids: list[int] = Field(default_factory=list)
+    prompts: dict = Field(default_factory=dict)
+    source_episode: str | None = None
+    max_width: int = Field(default=640, ge=1, le=640)
+    provenance: dict | str = "manual_annotation"
 
 
 def _normalize(body: OperationBody):
@@ -262,6 +275,13 @@ def options(episode: str):
         "episode": str(ep.root),
         "ready": recording.get("ready") if isinstance(recording, dict) else None,
         "captured_cameras": cameras,
+        "camera_ids": [row.get("id") for row in cameras
+                       if isinstance(row, dict) and row.get("id")],
+        "camera_metadata": {row["id"]: {key: row.get(key) for key in
+                                        ("frames", "K", "T_world_camera",
+                                         "depth_frames", "issues")}
+                            for row in cameras
+                            if isinstance(row, dict) and row.get("id")},
         "plans": plans,
         "active_plan": next((row["run_id"] for row in plans if row.get("active")), None)
         if isinstance(plans, list) else None,
@@ -270,6 +290,8 @@ def options(episode: str):
         "reconstructions": optional(lambda: list_reconstructions(ep)),
         "object_assets": optional(lambda: list_object_assets(ep)),
         "mask_runs": _recent_runs(ep, ("camera_masks",)),
+        "prompt_runs": _recent_runs(ep, ("camera_prompts",)),
+        "camera_plate_runs": _recent_runs(ep, ("camera_plate",)),
         "background_runs": _recent_runs(ep, ("scene_background",)),
         "render_runs": [row for row in _recent_runs(ep, ("scene_render",))
                         if row.get("state") == "done"],
@@ -280,6 +302,48 @@ def options(episode: str):
             "urdf": optional(_urdf_assets),
         },
     }
+
+
+@router.get("/prompt-frame")
+def prompt_frame(episode: str, camera: str,
+                 max_width: int = Query(default=640, ge=1, le=640)):
+    """JPEG preview of frame 0 for annotation; pixels come from perception."""
+    ep = _episode(episode)
+    from viki.perception import prompt_frame_preview
+    data, metadata = _call(prompt_frame_preview, ep, camera, max_width=max_width)
+    return Response(data, media_type="image/jpeg", headers={
+        "Cache-Control": "no-store",
+        "X-Prompt-Frame": str(metadata["frame"]),
+        "X-Camera": str(metadata["camera"]),
+        "X-Width": str(metadata["width"]),
+        "X-Height": str(metadata["height"]),
+        "X-Frames": str(metadata["frames"]),
+    })
+
+
+@router.get("/prompt-frame/meta")
+def prompt_frame_info(episode: str, camera: str,
+                      max_width: int = Query(default=640, ge=1, le=640)):
+    """Frame-0 geometry an annotation client needs; no pixel bytes."""
+    ep = _episode(episode)
+    from viki.perception import prompt_frame_metadata
+    return _call(prompt_frame_metadata, ep, camera, max_width=max_width)
+
+
+@router.post("/prompts", status_code=201)
+def create_prompts(body: PromptBody):
+    """Persist typed annotation coordinates as an immutable prompt seed."""
+    ep = _episode(body.episode)
+    source = _episode(body.source_episode) if body.source_episode else None
+    from viki.perception import CAMERA_PROMPTS_SCHEMA, save_camera_mask_prompts
+    result = _call(
+        save_camera_mask_prompts, ep, camera=body.camera,
+        person_ids=body.person_ids, object_ids=body.object_ids,
+        prompts=body.prompts, source_episode=source,
+        max_width=body.max_width, provenance=body.provenance)
+    return {"schema": CAMERA_PROMPTS_SCHEMA,
+            "run_id": result["run_id"], "path": result["path"],
+            "prompts_json": result["prompts_json"], "roles": result["roles"]}
 
 
 @router.post("/normalize")

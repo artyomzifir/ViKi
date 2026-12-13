@@ -125,6 +125,18 @@ def _pin(path: Path, name: str | None = None, **extra) -> dict:
     return entry
 
 
+def _camera_prompts_seed(path: Path) -> dict | None:
+    """Return the versioned prompt seed mapping, or None for legacy prompts."""
+    from viki.perception import CAMERA_PROMPTS_SCHEMA
+    try:
+        value = json.loads(Path(path).read_text())
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"prompts_json is not valid JSON: {exc}") from exc
+    if isinstance(value, Mapping) and value.get("schema") == CAMERA_PROMPTS_SCHEMA:
+        return dict(value)
+    return None
+
+
 def _scoped_meta(ep: Episode) -> dict:
     if not ep.meta_path.is_file():
         raise ValueError(f"episode {ep.id} has no meta.json")
@@ -395,9 +407,29 @@ def _normalize_mask_track(ep: Episode, config: Mapping, options: Mapping) -> dic
         raise ValueError("SAM checkpoint SHA-256 differs from the declared pin")
     pins.append({"name": "sam_checkpoint", "path": str(checkpoint.resolve()),
                  "sha256": actual})
-    if cfg.prompts_json is not None:
-        pins.append(_pin(Path(cfg.prompts_json), "prompts"))
     upstream = []
+    if cfg.prompts_json is not None:
+        prompts_path = Path(cfg.prompts_json)
+        pins.append(_pin(prompts_path, "prompts"))
+        # A versioned camera_prompts seed carries its own source binding. Pin
+        # that binding JSON and its run, so editing the seed or the capture it
+        # was annotated on cannot silently reuse a mask-track request.
+        seed = _camera_prompts_seed(prompts_path)
+        if seed is not None:
+            seed_camera = seed.get("camera")
+            seed_roles = {int(key): str(value)
+                          for key, value in (seed.get("roles") or {}).items()}
+            expected_roles = {int(v): "person" for v in cfg.person_ids}
+            expected_roles.update({int(v): "object" for v in cfg.object_ids})
+            if seed_camera != cfg.camera or seed_roles != expected_roles:
+                raise ValueError("prompt seed camera/roles differ from the mask_track config")
+            run_id = prompts_path.parent.name
+            if (prompts_path.name == "camera_prompts.json"
+                    and prompts_path.parent.parent.name == "camera_prompts"):
+                directory = _run_directory(ep, "camera_prompts", run_id)
+                pins.append(_pin(directory / "camera_prompts.json",
+                                 "camera_prompts:seed"))
+                upstream.append({"stage": "camera_prompts", "run_id": run_id})
     if cfg.seed_revision is not None:
         directory = _run_directory(ep, "camera_masks", cfg.seed_revision)
         if not directory.is_dir():

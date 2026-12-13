@@ -55,6 +55,7 @@ _STAGES = (
     "segment",
     "segment_lift",
     "camera_masks",
+    "camera_prompts",
     "camera_plate",
     "object_model",
     "prepare",

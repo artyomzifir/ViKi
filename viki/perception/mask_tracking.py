@@ -36,6 +36,13 @@ from viki.perception.masks import (
     camera_mask_revision,
 )
 from viki.perception.recorded import RecordedSceneReader
+from viki.perception.prompts import (
+    CAMERA_PROMPTS_SCHEMA,
+    LINEAGE_BOUND,
+    LINEAGE_LEGACY,
+    parse_prompt_objects,
+    validate_camera_prompts_seed,
+)
 from viki.perception.segmentation import (
     SAM2_CHECKPOINT_SHA256,
     SAM2_MODEL_CONFIG,
@@ -219,70 +226,34 @@ def parse_camera_mask_tracking_config(value, *, ep: Episode) -> CameraMaskTracki
         model=model, propagation_profile=profile)
 
 
-def _prompt_mapping(payload):
-    if not isinstance(payload, Mapping) or not payload:
-        raise ValueError("prompts JSON must be a non-empty object")
-    nested = payload.get("objects", payload.get("prompts"))
-    if nested is not None:
-        if not isinstance(nested, Mapping):
-            raise ValueError("prompts JSON 'objects' must be an object keyed by ID")
-        return nested
-    return payload
+def _load_prompts(path: Path, declared: Sequence[int], width: int, height: int, *,
+                  camera: str, frames: int, timestamps: Sequence[int], world: str,
+                  K: np.ndarray, T: np.ndarray, first_rgb_sha256: str):
+    """Load prompts and return ``(normalized, provenance_record)``.
 
-
-def _load_prompts(path: Path, declared: Sequence[int], width: int, height: int):
+    A versioned ``camera_prompts`` seed is bound to the exact capture before
+    any SAM import: same camera, roles, resized K/T, world frame, source clock
+    and first RGB frame. A legacy explicit prompts file is still accepted for
+    compatibility, but its lineage is recorded as unknown rather than implied.
+    """
     payload = json.loads(path.read_text())
-    mapping = _prompt_mapping(payload)
-    normalized: dict[int, dict[str, Any]] = {}
-    for key, value in mapping.items():
-        try:
-            object_id = int(key)
-        except (TypeError, ValueError) as exc:
-            raise ValueError(f"prompt ID {key!r} is not an integer") from exc
-        if object_id in normalized:
-            raise ValueError(f"prompt ID {object_id} is declared twice")
-        if not isinstance(value, Mapping):
-            raise ValueError(f"prompt {object_id} must be an object")
-        box = value.get("box")
-        points = value.get("points")
-        labels = value.get("labels")
-        if box is None and points is None:
-            raise ValueError(f"prompt {object_id} needs a box or points")
-        item: dict[str, Any] = {"id": object_id, "label": value.get("label")}
-        if box is not None:
-            if isinstance(box, (str, bytes)) or len(box) != 4:
-                raise ValueError(f"prompt {object_id} box must be [x1,y1,x2,y2]")
-            coords = [int(v) for v in box]
-            if coords != list(box):
-                raise ValueError(f"prompt {object_id} box must be integer pixels")
-            x1, y1, x2, y2 = coords
-            if not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
-                raise ValueError(f"prompt {object_id} box is outside the {width}x{height} frames")
-            item["box"] = coords
-        if points is not None:
-            if isinstance(points, (str, bytes)) or not points:
-                raise ValueError(f"prompt {object_id} points must be non-empty")
-            coords = []
-            for point in points:
-                if isinstance(point, (str, bytes)) or len(point) != 2:
-                    raise ValueError(f"prompt {object_id} point must be [x,y]")
-                x, y = int(point[0]), int(point[1])
-                if not (0 <= x < width and 0 <= y < height):
-                    raise ValueError(f"prompt {object_id} point is outside the {width}x{height} frames")
-                coords.append([x, y])
-            if labels is None:
-                point_labels = [1] * len(coords)
-            else:
-                if len(labels) != len(coords) or any(int(v) not in (0, 1) for v in labels):
-                    raise ValueError(f"prompt {object_id} labels must be one 0/1 per point")
-                point_labels = [int(v) for v in labels]
-            item["points"] = coords
-            item["labels"] = point_labels
-        normalized[object_id] = item
-    if set(normalized) != set(declared):
-        raise ValueError(f"prompts IDs {sorted(normalized)} must exactly cover declared roles "
-                         f"{sorted(declared)}")
-    return normalized
+    if isinstance(payload, Mapping) and payload.get("schema") == CAMERA_PROMPTS_SCHEMA:
+        normalized = validate_camera_prompts_seed(
+            payload, declared=declared, camera=camera, frames=frames,
+            timestamps=timestamps, world=world, K=K, T=T,
+            first_rgb_sha256=first_rgb_sha256, width=width, height=height)
+        return normalized, {
+            "kind": "camera_prompts_seed", "run_id": payload.get("run_id"),
+            "path": str(path), "sha256": _file_sha256(path),
+            "schema": CAMERA_PROMPTS_SCHEMA, "lineage": LINEAGE_BOUND,
+            "reference_provided": True, "independence": "not_claimed"}
+    normalized = parse_prompt_objects(payload, declared, width, height)
+    return normalized, {
+        "kind": "prompts_json", "path": str(path), "sha256": _file_sha256(path),
+        "lineage": LINEAGE_LEGACY,
+        "compatibility": "legacy_explicit_prompts_without_source_binding",
+        "objects": [normalized[key] for key in declared],
+        "reference_provided": False, "independence": "not_claimed"}
 
 
 def _decode_frames(reader: RecordedSceneReader, camera: str, frame_dir: Path,
@@ -532,17 +503,18 @@ def track_camera_masks(ep: Episode, config: CameraMaskTrackingConfig | Mapping |
             frame_dir = Path(tmp)
             frames, width, height, K, T, timestamps, rgb_hashes = _decode_frames(
                 reader, config.camera, frame_dir, config.max_width, profile["jpeg_quality"])
-            declared_prompts = _load_prompts(config.prompts_json, declared, width, height) \
-                if config.prompts_json is not None else {}
+            declared_prompts, prompts_lineage = (
+                _load_prompts(config.prompts_json, declared, width, height,
+                              camera=config.camera, frames=frames,
+                              timestamps=timestamps, world=world, K=K, T=T,
+                              first_rgb_sha256=rgb_hashes[0])
+                if config.prompts_json is not None else ({}, None))
             seed, seed_revision = _seed_masks(
                 ep, config, width, height, timestamps, world, K, T, rgb_hashes[0]) \
                 if config.seed_revision is not None else ({}, None)
             native_K, native_distortion, _native_T = reader.camera(config.camera)
 
-            prompts_record = ({"kind": "prompts_json", "path": str(config.prompts_json),
-                               "sha256": prompts_sha,
-                               "objects": [declared_prompts[key] for key in declared]}
-                              if config.prompts_json is not None else None)
+            prompts_record = prompts_lineage
             seed_record = ({"kind": "camera_masks_revision", "run_id": config.seed_revision,
                             "sha256": _file_sha256(
                                 Path(seed_revision["masks"]) / "000000.npz"),
