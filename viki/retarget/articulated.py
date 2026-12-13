@@ -17,8 +17,11 @@ Method semantics
 source SHA-256, full joint order, world frame, base pose and source clock prefix
 are checked against this episode before anything is solved.  Equal synthetic
 timestamps alone are not enough: ``ArticulatedRetargetConfig.prefix_source_sha256``
-must equal this episode's ``cln.npz`` digest.  The frozen commands and their
-action times are carried bitwise and are never refined.
+must equal this episode's ``cln.npz`` digest.  That CLN binding is separate from
+the report's ``source_sha256``, which names the older polished *command*
+artifact the prefix was regressed against and is kept as
+``older_control_origin_sha256``, never compared with the CLN digest.  The frozen
+commands and their action times are carried bitwise and are never refined.
 
 ``shadow-anatomical-object-v1`` has no prefix and starts from ``initial_q`` or
 the RobotConfig home pose with zero wrist angles.
@@ -54,7 +57,11 @@ from viki.runs import atomic_json, file_hash, recording
 
 from .archive import write_hdf5_archive
 from .articulated_config import retarget_method_info
-from .control_archive import control_plan_archive, validate_imported_control
+from .control_archive import (
+    CONTROL_KEYS,
+    control_plan_archive,
+    validate_imported_control,
+)
 from .frames import base_rotation, calibration_rotation_to_robot, calibration_to_robot
 from .framewise import SHADOW_FRAMEWISE_V1, solve_framewise_targets
 from .hand_fit import fit_hand_geometry
@@ -212,8 +219,50 @@ def _compare(value: object, expected, label: str) -> None:
         )
 
 
+#: The one documented optional member of a legacy prefix candidate.  It is a
+#: recording-side reference clock, not part of ``CONTROL_KEYS``: it is kept as
+#: lineage and checked for integer dtype and frame alignment, never used as the
+#: action clock.  Any other extra key is an undocumented schema change.
+PREFIX_OPTIONAL_KEYS: tuple[str, ...] = ("reference_timestamps",)
+
+
+def _prefix_reference_clock(values: object, frames: int, label: str) -> np.ndarray:
+    """Validate the optional legacy reference clock: integer, 1-D, row-aligned."""
+    array = np.asarray(values)
+    if array.dtype == np.bool_ or array.dtype.kind not in "iu":
+        raise ValueError(
+            f"prefix control {label} must be integer microseconds, got dtype "
+            f"{array.dtype}"
+        )
+    if array.ndim != 1:
+        raise ValueError(
+            f"prefix control {label} must be 1-D, got shape {array.shape}"
+        )
+    if array.shape[0] != frames:
+        raise ValueError(
+            f"prefix control {label} must align with the {frames} control rows, "
+            f"got {array.shape[0]}"
+        )
+    return array.astype(np.int64, copy=True)
+
+
 def _prefix_control(ep: Episode, cfg: ArticulatedRetargetConfig, frame: str):
-    """Read and pin the verified continuation prefix, or raise."""
+    """Read and pin the verified continuation prefix, or raise.
+
+    The saved candidate may carry the documented legacy optional
+    ``reference_timestamps`` beside the ten ``CONTROL_KEYS``.  Only those keys
+    are interpreted; the file is read as-is and its complete key set and
+    reference clock are preserved as lineage, so nothing is rewritten and no
+    unknown key is silently dropped.
+
+    Two different digests are involved and are never conflated.  The report's
+    ``source_sha256`` names the *older polished command artifact* the prefix was
+    regressed against (recorded as ``older_control_origin_sha256``), while
+    ``cfg.prefix_source_sha256`` independently binds this episode's ``cln.npz``
+    (checked here).  If the report itself carries ``source_cln_sha256`` or
+    ``episode_cln_sha256`` the CLN link is verified; otherwise the lineage says
+    the link is declared by the pinned config, not proved by the report.
+    """
     control_file = _require_file(cfg.prefix_control, "prefix_control", ".npz")
     report_file = _require_file(cfg.prefix_report, "prefix_report", ".json")
     control_sha = file_hash(control_file)
@@ -229,24 +278,102 @@ def _prefix_control(ep: Episode, cfg: ArticulatedRetargetConfig, frame: str):
             f"expected {cfg.prefix_source_sha256}, actual {cln_sha}"
         )
     with np.load(control_file, allow_pickle=False) as archive:
+        # The complete saved mapping is kept bitwise as stored; only CONTROL_KEYS
+        # are interpreted by validate_imported_control.
         control = {key: archive[key].copy() for key in archive.files}
-    summary = validate_imported_control(control)
+    missing = [key for key in CONTROL_KEYS if key not in control]
+    if missing:
+        raise ValueError(f"prefix control is missing required keys: {missing}")
+    unexpected = sorted(
+        key for key in control
+        if key not in CONTROL_KEYS and key not in PREFIX_OPTIONAL_KEYS
+    )
+    if unexpected:
+        raise ValueError(
+            "prefix control has undocumented keys; only "
+            f"{list(PREFIX_OPTIONAL_KEYS)} may accompany CONTROL_KEYS: {unexpected}"
+        )
+    canonical = {key: control[key] for key in CONTROL_KEYS}
+    summary = validate_imported_control(canonical)
+    frames = int(summary["frames"])
+    reference_clock = None
+    if "reference_timestamps" in control:
+        reference_clock = _prefix_reference_clock(
+            control["reference_timestamps"], frames, "reference_timestamps"
+        )
     prefix_report = json.loads(report_file.read_text())
     if prefix_report.get("accepted_kinematic_control") is not True:
         raise ValueError("prefix report did not accept the prefix control")
-    if str(prefix_report.get("source_sha256", "")).lower() != cfg.prefix_source_sha256:
-        raise ValueError("prefix report source_sha256 does not match prefix_source_sha256")
+    # ``source_sha256`` is the older polished command origin, not a CLN digest.
+    older_origin = prefix_report.get("source_sha256")
+    older_origin_sha256 = (
+        None if older_origin is None else (str(older_origin).strip().lower() or None)
+    )
+    reported_cln = [
+        str(prefix_report[key]).strip().lower()
+        for key in ("source_cln_sha256", "episode_cln_sha256")
+        if prefix_report.get(key) is not None
+    ]
+    for value in reported_cln:
+        if value != cln_sha:
+            raise ValueError(
+                "prefix report CLN digest does not match this episode's cln.npz: "
+                f"report={value}, actual={cln_sha}"
+            )
     declared_frame = prefix_report.get("coordinate_frame") or prefix_report.get("world_frame")
     if declared_frame is not None and str(declared_frame).strip() != frame:
         raise ValueError(
             f"prefix world frame {declared_frame!r} does not match {frame!r}"
         )
+    if prefix_report.get("frames") is not None and int(prefix_report["frames"]) != frames:
+        raise ValueError(
+            "prefix report frame count does not match the control: "
+            f"report={prefix_report['frames']!r}, control={frames}"
+        )
+    if prefix_report.get("duration_s") is not None:
+        action = summary["action_timestamps_us"]
+        span_s = (int(action[-1]) - int(action[0])) / 1e6
+        if abs(float(prefix_report["duration_s"]) - span_s) > 1e-6:
+            raise ValueError(
+                "prefix report duration does not match the action clock: "
+                f"report={prefix_report['duration_s']!r}, control={span_s}"
+            )
     _compare(control["base_position"], cfg.base_position, "base_position")
     _compare(control["base_rpy_deg"], cfg.base_rpy_deg, "base_rpy_deg")
     for key in ("base_position", "base_rpy_deg"):
         if key in prefix_report:
             _compare(prefix_report[key], getattr(cfg, key), key)
-    return control, summary, prefix_report, control_file, report_file
+    action = summary["action_timestamps_us"]
+    lineage = {
+        "control_sha256": cfg.prefix_sha256,
+        "report_sha256": file_hash(report_file),
+        "control_mapping_keys": sorted(str(key) for key in control),
+        "optional_reference_clock": None if reference_clock is None else {
+            "key": "reference_timestamps",
+            "units": "microseconds",
+            "frames": int(reference_clock.shape[0]),
+            "span_us": [int(reference_clock[0]), int(reference_clock[-1])],
+        },
+        "older_control_origin_sha256": older_origin_sha256,
+        "older_control_origin_meaning": "prefix_report.source_sha256: the older "
+        "polished command artifact this prefix was regressed against; it is not "
+        "this episode's cln.npz digest",
+        "source_episode": {
+            "episode_id": str(ep.id),
+            "cln_sha256": cln_sha,
+            "binding": "ArticulatedRetargetConfig.prefix_source_sha256, checked "
+            "here against this episode's cln.npz",
+            "report_proof": (
+                "verified: the prefix report carries its own CLN digest"
+                if reported_cln else
+                "declared by pinned config only; the prefix report carries no "
+                "CLN digest"
+            ),
+        },
+        "action_span_us": [int(action[0]), int(action[-1])],
+        "accepted_kinematic_control": True,
+    }
+    return control, summary, prefix_report, control_file, report_file, lineage
 
 
 def _prefix_urdf(prefix_report: Mapping[str, Any], key: str, candidates, label: str) -> Path:
@@ -339,11 +466,11 @@ def retarget_articulated_episode(
     frames = int(source_times.shape[0])
     cln_sha = file_hash(ep.cln_npz)
 
-    prefix = prefix_summary = prefix_report = None
+    prefix = prefix_summary = prefix_report = prefix_lineage = None
     prefix_files: list[Path] = []
     frozen = 0
     if cfg.method == ARTICULATED_PREFIX_METHOD:
-        prefix, prefix_summary, prefix_report, _, _ = _prefix_control(
+        prefix, prefix_summary, prefix_report, _, _, prefix_lineage = _prefix_control(
             ep, cfg, hand.coordinate_frame
         )
         frozen = int(prefix_summary["frames"])
@@ -387,12 +514,7 @@ def retarget_articulated_episode(
         "self_collision_clearance_m": SELF_CLEARANCE_M,
         "collision_pairs": COLLISION_PAIRS,
         "frozen_prefix_frames": frozen,
-        "prefix_lineage": None if prefix is None else {
-            "control_sha256": cfg.prefix_sha256,
-            "report_sha256": file_hash(Path(cfg.prefix_report)),
-            "source_sha256": cfg.prefix_source_sha256,
-            "accepted_kinematic_control": True,
-        },
+        "prefix_lineage": prefix_lineage,
         "task_unverified": True,
         "physics_unverified": True,
         "hardware_ready": False,
@@ -580,6 +702,29 @@ def retarget_articulated_episode(
 
         commands, times = retime(q)
 
+        def write_optimizer_diagnostics(refinement_ledger=()) -> None:
+            atomic_json(
+                run.directory / "optimizer_diagnostics.json",
+                {"framewise": [dict(item) for item in diagnostics],
+                 "refinement": [dict(item) for item in refinement_ledger],
+                 "scope": "optimizer termination only; not an acceptance, tracking or convergence claim"},
+            )
+
+        def build_control(commands: np.ndarray, times: np.ndarray,
+                          traces: Mapping[str, Any]) -> dict[str, Any]:
+            return {
+                "commands": np.asarray(commands, dtype=np.float32),
+                "joint_names": np.asarray(names),
+                "timestamps": np.asarray(times, dtype=np.int64),
+                "source_timestamps": source_times,
+                "base_position": np.asarray(cfg.base_position, dtype=np.float64),
+                "base_rpy_deg": np.asarray(cfg.base_rpy_deg, dtype=np.float64),
+                "target_positions": np.asarray(positions, dtype=np.float64),
+                "target_rotations": np.asarray(rotations, dtype=np.float64),
+                "position_error_m": np.asarray(traces["position_error_m"]),
+                "orientation_error_rad": np.asarray(traces["orientation_error_rad"]),
+            }
+
         def check(commands: np.ndarray, times: np.ndarray):
             return validate_articulated_commands(
                 kinematics, commands,
@@ -603,8 +748,16 @@ def retarget_articulated_episode(
             ))
             actionable = [index for index in offending if index >= frozen]
             if blocking or not actionable:
+                # A failed numerical path keeps everything needed to diagnose
+                # it: the candidate control, the report, the traces and the
+                # optimizer termination diagnostics.  No plan is registered.
                 atomic_json(run.directory / "validation_report.json", validation)
                 _atomic_npz(run.directory / "validation_traces.npz", **traces)
+                _atomic_npz(
+                    run.directory / "candidate.npz",
+                    **build_control(commands, times, traces),
+                )
+                write_optimizer_diagnostics()
                 raise RuntimeError(
                     "articulated control is not accepted and cannot be refined: "
                     + ", ".join(validation["failure_reasons"])
@@ -629,18 +782,7 @@ def retarget_articulated_episode(
         )
         atomic_json(run.directory / "validation_report.json", validation)
         _atomic_npz(run.directory / "validation_traces.npz", **traces)
-        control = {
-            "commands": np.asarray(commands, dtype=np.float32),
-            "joint_names": np.asarray(names),
-            "timestamps": np.asarray(times, dtype=np.int64),
-            "source_timestamps": source_times,
-            "base_position": np.asarray(cfg.base_position, dtype=np.float64),
-            "base_rpy_deg": np.asarray(cfg.base_rpy_deg, dtype=np.float64),
-            "target_positions": np.asarray(positions, dtype=np.float64),
-            "target_rotations": np.asarray(rotations, dtype=np.float64),
-            "position_error_m": np.asarray(traces["position_error_m"]),
-            "orientation_error_rad": np.asarray(traces["orientation_error_rad"]),
-        }
+        control = build_control(commands, times, traces)
         candidate_path = run.directory / "candidate.npz"
         _atomic_npz(candidate_path, **control)
         if not validation["accepted_kinematic_control"]:
