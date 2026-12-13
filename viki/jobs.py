@@ -36,7 +36,7 @@ _STAGE_OF_KIND = {"scene_prepare": "reconstruction", "scene_clean": "scene_clean
                   "mask_import": "camera_masks", "mask_track": "camera_masks",
                   "camera_plate": "camera_plate", "background_import": "scene_background",
                   "background_restore": "scene_background",
-                  "photographic_recipe": "scene_recipe"}
+                  "photographic_recipe": "scene_prepare"}
 _LANES: dict[str, str] | None = None
 
 
