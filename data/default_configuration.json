@@ -222,5 +222,8 @@
   "EXPORT_FPS": 15,
   "EPISODES_DIR": "data/episodes",
   "DATASETS_DIR": "data/datasets",
-  "SCENE_JOBS_DIR": "data/scene_jobs"
+  "SCENE_JOBS_DIR": "data/scene_jobs",
+  "OFFLINE_BUDGET_HEADROOM_MB": 4096,
+  "OFFLINE_BUDGET_CPU_THREADS": 12,
+  "OFFLINE_BUDGET_GPU_THREADS": 8
 }

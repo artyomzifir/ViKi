@@ -1283,3 +1283,35 @@ committed **unexecuted** and are not evidence.
 
 No job/request schema or algorithm change. `tests/unit_tests/...` unchanged, not
 run; root process kill/restart/cancel checks remain the evidence.
+
+## M6c3 — two-lane resource admission (unverified)
+
+- `viki/job_resources.py` is the neutral home for conservative per-kind hints
+  (RAM_MB / THREADS). They understate rather than claim measurements: e.g.
+  `scene_train` 20 GiB, SAM whole-video kinds 16 GiB, `camera_plate` 3 GiB,
+  retarget 2 GiB, photographic render 1 GiB.
+- `ResourceAdmission` keeps `.resource-reservations.json` under
+  `.resource.lock`, keyed `lane → worker_id → {kind, ram_mb, threads}`. A claim
+  sums both lanes' promises, subtracts them conservatively from
+  `min(/proc MemAvailable, cgroup limit − current)` and from the configured
+  lane thread cap, and keeps `OFFLINE_BUDGET_HEADROOM_MB` free. An oversized or
+  blocked job is left `queued` with a job `waiting` reason (and the budget
+  snapshot); it never starts blind.
+- The GPU worker acquires the common `scene_gpu_lease` **before** the claim. A
+  direct CLI/render holding that lease leaves the job queued with a "GPU lease
+  busy" reason, not an error; nested stage leases stay same-thread reentrant.
+- Stale reservations are not timed out: the active lane drops foreign worker
+  IDs (it holds that lane's OS worker lock); the other lane is dropped only
+  after this process takes its OS worker lock, proving no owner. A crashed
+  worker's reservation is therefore reconciled by the next claim in its lane.
+  Release runs in `finally`, covering cancel and error.
+- `health()` and the heartbeat expose `budgets` and queued `waiting` reasons.
+- New tracked defaults: `OFFLINE_BUDGET_HEADROOM_MB=4096`,
+  `OFFLINE_BUDGET_CPU_THREADS=12`, `OFFLINE_BUDGET_GPU_THREADS=8` (config
+  annotations added). The local user file is untouched; missing keys fall back
+  to these defaults in code. No server-side budget math.
+
+Tests in `tests/unit_tests/reconstruction/test_job_resources.py` (hints, lane
+separation, oversize reason, thread cap, crashed-worker reconcile) are
+committed **unexecuted** and are not evidence. Root must run the real two-lane
+contention/release/crash checks under a low budget.

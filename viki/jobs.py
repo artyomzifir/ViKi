@@ -188,9 +188,57 @@ class OfflineJobStore:
             return fresh
 
     def health(self):
+        from viki.job_resources import ResourceAdmission
         path = self.directory / "worker.json"
         value = json.loads(path.read_text()) if path.is_file() else {}
-        return {**value, "online": time.time() - value.get("updated_at", 0) < 10}
+        waiting = [{"id": job["id"], "kind": job.get("kind"), "lane": _job_lane(job),
+                    "reason": job["waiting"]["reason"]}
+                   for job in self.list()
+                   if job.get("state") == "queued" and job.get("waiting")]
+        return {**value, "online": time.time() - value.get("updated_at", 0) < 10,
+                "budgets": ResourceAdmission(self.directory).snapshot(),
+                "waiting": waiting}
+
+    def _waiting(self, job_id, reason, admission):
+        with self._lock():
+            value = self.get(job_id)
+            if value["state"] != "queued":
+                return
+            value["waiting"] = {"reason": reason, "since": time.time(),
+                                "budget": admission.snapshot()}
+            atomic_json(self._path(job_id), value)
+
+    def _clear_waiting(self, job_id):
+        with self._lock():
+            value = self.get(job_id)
+            if "waiting" in value:
+                value.pop("waiting")
+                atomic_json(self._path(job_id), value)
+
+    def _admit_and_execute(self, job, admission, worker_id):
+        """GPU lease first, then a resource claim, then execution."""
+        from contextlib import ExitStack
+        lane = _job_lane(job)
+        with ExitStack() as stack:
+            if lane == "gpu":
+                # A direct CLI render may hold the shared lease; the job then
+                # simply stays queued with a waiting reason, never an error.
+                from viki.resources import scene_gpu_lease
+                try:
+                    stack.enter_context(scene_gpu_lease())
+                except RuntimeError as exc:
+                    self._waiting(job["id"], f"GPU lease busy: {exc}", admission)
+                    return False
+            admitted, reason = admission.claim(lane, worker_id, job["kind"])
+            if not admitted:
+                self._waiting(job["id"], reason, admission)
+                return False
+            try:
+                self._clear_waiting(job["id"])
+                self._execute(job)
+            finally:
+                admission.release(lane, worker_id)
+        return True
 
     def _change(self, job_id, **updates):
         with self._lock():
@@ -205,6 +253,7 @@ class OfflineJobStore:
             job = self.get(job_id)
             if job["state"] != "queued":
                 return
+            job.pop("waiting", None)
             job.update(state="running", started_at=time.time())
             atomic_json(self._path(job_id), job)
 
@@ -387,6 +436,8 @@ class OfflineJobStore:
                                 run.update(state="interrupted",error="scene worker exited",finished_at=Run.now())
                                 atomic_json(path,run)
                     self._change(job["id"], state="interrupted", error="previous worker exited", finished_at=time.time())
+            from viki.job_resources import ResourceAdmission
+            admission = ResourceAdmission(self.directory)
             heartbeat_stop = threading.Event()
             worker_id = uuid4().hex
             capabilities = {"lane": lane or "all"}
@@ -394,7 +445,8 @@ class OfflineJobStore:
             def heartbeat():
                 while not heartbeat_stop.is_set():
                     atomic_json(self.directory / health_name, {"updated_at": time.time(), "worker_id": worker_id,
-                        "capabilities":capabilities})
+                        "capabilities":capabilities,
+                        "budgets": admission.snapshot()})
                     heartbeat_stop.wait(2)
 
             if lane != "cpu":
@@ -413,10 +465,14 @@ class OfflineJobStore:
                                if v["state"] == "queued"
                                and (lane is None or _job_lane(v) == lane)]
                     if pending:
-                        self._execute(pending[0])
-                    if once:
+                        ran = self._admit_and_execute(pending[0], admission, worker_id)
+                        if once:
+                            break
+                        if not ran:
+                            stop.wait(0.5)
+                    elif once:
                         break
-                    if not pending:
+                    else:
                         stop.wait(0.5)
             finally:
                 heartbeat_stop.set()
