@@ -76,10 +76,33 @@ def prepare_named_probe(source: Path = SOURCE, root: Path = ROOT) -> Episode:
     return ep
 
 
+def preflight_named_probe_destinations(source: Path, root: Path, report: Path) -> None:
+    """Refuse to touch existing destinations or a source that cannot be probed.
+
+    Runs before ``report.mkdir`` and every ``atomic_json`` so a re-failed setup
+    never destroys a historical report or episode. An existing ``report`` is
+    accepted only if it is an empty directory.
+    """
+    if root.exists():
+        raise FileExistsError(f"refusing to replace probe episode {root}")
+    if report.exists() and not (report.is_dir() and not any(report.iterdir())):
+        raise FileExistsError(f"refusing to overwrite probe report {report}")
+    required = {
+        "source cln.npz": source / "cln.npz",
+        "source meta.json": source / "meta.json",
+        "source oracle object models": source / "intermediates/segmentation/hocap-oracle-v1/object_models.npz",
+    }
+    missing = [f"{label} {path}" for label, path in required.items() if not path.exists()]
+    if missing:
+        raise FileNotFoundError(f"probe source is incomplete: {', '.join(missing)}")
+
+
 def run_named_plan_probe(
     *, source: Path = SOURCE, root: Path = ROOT, report: Path = REPORT,
     runner_path: Path | None = None,
 ) -> None:
+    source, root, report = Path(source).expanduser(), Path(root).expanduser(), Path(report).expanduser()
+    preflight_named_probe_destinations(source, root, report)
     report.mkdir(parents=True, exist_ok=True)
     result = {"source": str(source), "episode": str(root), "state": "preparing",
               "runner_sha256": file_hash(runner_path if runner_path is not None else Path(__file__)),
