@@ -317,3 +317,36 @@ unchanged. No OS upgrade, no other package pin, no dependency re-resolution.
 built, installed or tested as part of this change; a full build and the
 resulting `dpkg-query` diff against the versions above still have to be run and
 recorded by root.
+
+### M3a — anatomical Shadow hand fitting extraction (2026-12-13)
+
+`experiments/shadow_hand_fit.py` is now a compatibility adapter with the same
+`fit_shadow(clean, model, collision)` signature and `HUMAN_FROM_SHADOW` import.
+It builds the public `HandGeometryTrack` via
+`viki.perception.hand_geometry_from_clean` and calls the new public
+`viki.retarget.fit_hand_geometry(track, model, *, profile, report=None)`;
+`collision` is discarded exactly as before (it never entered the objective).
+
+The frozen objective moved unchanged into the immutable named profile
+`shadow-segment-directions-v1` (`viki/retarget/hand_profiles.py`): original
+human landmark correspondence `LM 1..20` with `HUMAN_FROM_SHADOW`, finger/frame
+order `th,ff,mf,rf,lf` × `proximal,middle,distal,tip`, robot segment lengths
+from the rest configuration, palm-frame positions weighted `100`, temporal
+prior `0.08`, sampled cross-finger distance minus `0.018 m` penalised below
+`0.002 m` with weight `2000`, `max_nfev=40`, bounds inset `1e-7`, initialization
+inset `1e-6`. No axes or objective changes were made. The passed model is
+explicit; the archived baseline still uses the old hand-only fitting model,
+separate from the full vendor rendering/validation assembly. The clearance term
+remains a sampled proxy and is **not** a collision-success claim.
+
+Invalid or non-finite hand rows raise `unsupported hand geometry` instead of
+being padded or interpolated; there is no fixed frame count or G10 object ID.
+`HandGeometryTrack` now also enforces strictly increasing timestamps (adjacent
+comparison, span overflow rejected), boolean or integer `0/1`-only `valid`, and
+proper SO(3) `palm_rotations_world` on valid rows within `1e-5`.
+
+Focused tests were added but **not run** by Goose: profile constants/registry,
+validation rejection, and adapter delegation. The protected snapshot and
+baselines are untouched. Root still has to compare the first four real frames
+against the frozen old function and the full 831-frame geometry; no acceptance
+or numerical-equality claim is made here.

@@ -136,3 +136,35 @@ def test_loader_rejects_model_nq_mismatch(tmp_path):
     )
     with pytest.raises(ValueError, match="stored fitted-hand nq"):
         load_hand_geometry(ep)
+
+
+def test_dto_accepts_integer_valid_flags_only_zero_or_one():
+    track = _track(valid=np.array([1, 0], dtype=np.int8))
+    assert track.valid.dtype == bool
+    assert track.valid.tolist() == [True, False]
+    with pytest.raises(ValueError, match="valid integers must be 0 or 1"):
+        _track(valid=np.array([1, 2], dtype=np.int64))
+
+
+def test_dto_requires_strictly_increasing_timestamps_without_overflow():
+    with pytest.raises(ValueError, match="strictly increasing"):
+        _track(timestamps_us=np.array([0, 0], dtype=np.int64))
+    with pytest.raises(ValueError, match="strictly increasing"):
+        _track(timestamps_us=np.array([33333, 0], dtype=np.int64))
+    with pytest.raises(ValueError, match="overflows int64"):
+        _track(timestamps_us=np.array([np.iinfo(np.int64).min, np.iinfo(np.int64).max]))
+
+
+def test_dto_requires_proper_rotations_on_valid_rows():
+    bad = np.tile(np.eye(3), (2, 1, 1))
+    bad[0, 0, 0] = 1.01
+    with pytest.raises(ValueError, match="proper rotations"):
+        _track(palm_rotations_world=bad)
+    reflected = np.tile(np.eye(3), (2, 1, 1))
+    reflected[0, 0, 0] = -1.0
+    with pytest.raises(ValueError, match="proper rotations"):
+        _track(palm_rotations_world=reflected)
+    # Invalid rows may hold non-rotation padding, as before.
+    padded = np.tile(np.eye(3), (2, 1, 1))
+    padded[1] = np.nan
+    _track(palm_rotations_world=padded)

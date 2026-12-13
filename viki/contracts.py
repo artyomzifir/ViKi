@@ -177,6 +177,13 @@ class HandGeometryTrack:
         times = strict_int64_vector(self.timestamps_us, name="timestamps_us")
         times.setflags(write=False)
         count = int(times.shape[0])
+        if count > 1:
+            # Adjacent comparison, never np.diff: subtraction can overflow int64
+            # for a strictly increasing pair such as (int64.min, int64.max).
+            if np.any(times[1:] <= times[:-1]):
+                raise ValueError("timestamps_us must be strictly increasing integers")
+            if int(times[-1]) - int(times[0]) > _INT64_MAX:
+                raise ValueError("timestamps_us span overflows int64 microseconds")
 
         names = tuple(self.joint_names)
         expected = tuple(lm.name for lm in LM)
@@ -190,6 +197,8 @@ class HandGeometryTrack:
             raise ValueError("valid must be one-dimensional and aligned with timestamps_us")
         if valid.dtype.kind not in "biu":
             raise ValueError("valid must be boolean")
+        if valid.dtype.kind in "iu" and not np.isin(valid, (0, 1)).all():
+            raise ValueError("valid integers must be 0 or 1")
         valid = np.array(valid, dtype=bool, copy=True)
         valid.setflags(write=False)
 
@@ -207,6 +216,18 @@ class HandGeometryTrack:
         rotations = numeric(
             self.palm_rotations_world, (count, 3, 3), "palm_rotations_world",
         )
+        if valid.any():
+            matrices = rotations[valid]
+            gram = matrices @ np.transpose(matrices, (0, 2, 1))
+            if not np.allclose(gram, np.eye(3), atol=1e-5, rtol=0):
+                raise ValueError(
+                    "palm_rotations_world must be proper rotations on valid rows"
+                )
+            determinants = np.linalg.det(matrices)
+            if not np.all(np.abs(determinants - 1.0) <= 1e-5):
+                raise ValueError(
+                    "palm_rotations_world must be proper rotations on valid rows"
+                )
 
         frame = self.coordinate_frame
         if not isinstance(frame, str) or not frame.strip():
