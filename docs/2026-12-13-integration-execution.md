@@ -429,6 +429,51 @@ The overall plan is **not complete**; this ledger records one task only.
 
 ---
 
+# Integration execution ledger — M2c
+
+Date: 2026-12-13. One operation only; no solver, no default-model change.
+
+## Completed (focused tests written, not run)
+
+- **Public import operation.** `viki/retarget/import_control.py` exposes
+  `import_control_episode(ep, *, control_path, report_path, urdf_path, plan_id,
+  expected_control_sha256, human_pose_source='unknown')`. It validates the plan
+  ID, every file, the control SHA-256, the report's
+  `accepted_kinematic_control`, named `coordinate_frame`, `source_sha256`
+  against the episode `cln.npz`, report frames == control rows == CLN rows,
+  the control `source_timestamps` against the CLN clock, available
+  `source_inputs` hashes, and the vendor URDF visual/collision meshes **before**
+  any run directory is created. All inputs (control, report, URDF, meshes,
+  CLN) are pinned in the run; the original control and protected baselines are
+  never written.
+- **Serialization and registration.** It calls the existing accepted
+  `control_plan_archive`, records source metadata with control/report/URDF/mesh/
+  CLN hashes and the inherited report evidence, writes an immutable
+  `viki_plan_hdf5_v10` archive, completes the run, and registers the named plan
+  only after success. The report is inherited external validation, not a fresh
+  certification or physical success.
+- **Review fixes in the serializer.** Joint derivatives now use integer
+  *relative* action timestamps before the float conversion; a span beyond int64
+  microseconds and non-increasing action clocks are rejected explicitly. The
+  serializer gains validated `source_pose`, and the importer maps an explicit
+  `hand_fit`/`landmarks` declaration to `source_pose`; `unknown` stays
+  `imported_control` and is never relabelled `hand_fit`. `source_metadata` still
+  cannot override any `PLAN_V10_KEYS` field.
+- **CLI and exports.** `viki import-control <episode> --control <npz> --report
+  <json> --urdf <urdf> --plan <name> --sha256 <expected>
+  [--human-pose-source ...]` is a thin call into the public API.
+
+## Unverified / remaining limitations
+
+- Focused cases in `tests/unit_tests/retarget/test_import_control.py` and the
+  added `test_control_archive.py` cases were written but **not run** in this
+  task; no pytest, build or Docker run was performed.
+- Root must import the real 831-frame control into a new isolated acceptance
+  episode and inspect the registered named plan, its freshness and read-only
+  source files.
+
+---
+
 # Integration execution ledger — hand-fit correctness fix
 
 Date: 2026-12-13. Follow-up to `706cbc6`; two defects only, default profile

@@ -316,6 +316,20 @@ def _cmd_retarget(a) -> None:
     print(retarget_episode(_episode(a.episode), robot=a.robot, options=options, plan_id=a.plan))
 
 
+def _cmd_import_control(a) -> None:
+    from viki.retarget import import_control_episode
+
+    print(import_control_episode(
+        _episode(a.episode),
+        control_path=a.control,
+        report_path=a.report,
+        urdf_path=a.urdf,
+        plan_id=a.plan,
+        expected_control_sha256=a.sha256,
+        human_pose_source=a.human_pose_source,
+    ))
+
+
 def _cmd_object_relative(a) -> None:
     from viki.object_centric import build_object_relative_episode
 
@@ -934,6 +948,26 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     pt.add_argument("--collision-workers",type=int,default=1,help="offline exact collision sweep processes")
     pt.set_defaults(func=_cmd_retarget)
+
+    pic = sub.add_parser(
+        "import-control",
+        help="import an externally verified control as a named plan (no new solve)",
+    )
+    pic.add_argument("episode")
+    pic.add_argument("--control", required=True, help="saved control .npz")
+    pic.add_argument("--report", required=True, help="external acceptance .json report")
+    pic.add_argument("--urdf", required=True, help="complete vendor .urdf used by the control")
+    pic.add_argument("--plan", required=True, help="named plan to register on success")
+    pic.add_argument(
+        "--sha256", required=True,
+        help="caller's expected SHA-256 of the control file",
+    )
+    pic.add_argument(
+        "--human-pose-source", choices=["unknown", "hand_fit", "landmarks"],
+        default="unknown",
+        help="declared source of the human track; unknown is not relabelled hand_fit",
+    )
+    pic.set_defaults(func=_cmd_import_control)
 
     por = sub.add_parser(
         "object-relative",

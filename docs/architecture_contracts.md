@@ -286,6 +286,15 @@ URDF; считает FK через `PinocchioKinematics` (ленивые имп�
 "source_timestamps_us", "source_frame_indices")` аддитивен: писатели v9 не
 меняются.
 
+`retarget/import_control.py` (`import_control_episode`) — публичная операция
+импорта: до создания run проверяются plan_id, SHA-256 control, отчёт
+(`accepted_kinematic_control`, названный мир, `source_sha256` = hash `cln.npz`,
+frames/строки/`source_timestamps`), хэши доступных `source_inputs` и mesh-файлы
+vendor URDF; затем `control_plan_archive` пишет immutable schema-v10 `plan.h5`
+(`viki_plan_hdf5_v10`), run завершается, и только после этого регистрируется
+named plan. Отчёт остаётся унаследованным внешним свидетельством, не новой
+сертификацией; `human_pose_source=unknown` не переименовывается в `hand_fit`.
+
 `plan.h5` — плоский HDF5, `schema="viki_trajectory_hdf5_v1"`, ключи — `PLAN_KEYS`
 (`contracts.py:551`); для v10 — `PLAN_V10_KEYS`. Главные группы:
 

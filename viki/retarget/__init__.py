@@ -19,7 +19,9 @@ from viki.retarget.archive import load_archive, write_hdf5_archive
 from viki.retarget.control_archive import (  # noqa: F401
     SHADOW_HAND_WRIST_JOINTS,
     control_plan_archive,
+    validate_imported_control,
 )
+from viki.retarget.import_control import import_control_episode  # noqa: F401
 from viki.retarget.run import (  # noqa: F401
     RetargetConfig, config_from_options, retarget_episode, retarget_prerequisite_errors,
 )
@@ -44,6 +46,8 @@ __all__ = [
     "list_plans", "plan_episode", "select_plan", "validate_plan_id",
     "load_archive", "write_hdf5_archive",
     "control_plan_archive",
+    "validate_imported_control",
+    "import_control_episode",
     "SHADOW_HAND_WRIST_JOINTS",
     "CylinderGripperAdapter",
     "GripperAdapter",

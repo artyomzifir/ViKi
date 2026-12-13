@@ -233,17 +233,47 @@ def test_targets_are_converted_from_robot_base_exactly_once():
 
 def test_derivatives_use_actual_relative_action_times():
     frames = 5
-    times = np.array([0, 10000, 50000, 60000, 200000], dtype=np.int64)
+    # Absolute epoch microseconds must not enter the float derivative clock.
+    epoch = 1_700_000_000_000_000
+    times = np.array([0, 10000, 50000, 60000, 200000], dtype=np.int64) + epoch
     control = _control(frames=frames, times=times)
     control["commands"][:, 0] = np.array([0.0, 0.01, 0.02, 0.03, 0.1])
     plan = _archive(control)
-    expected = np.gradient(control["commands"][:, 0], times / 1e6)
+    expected = np.gradient(control["commands"][:, 0], (times - times[0]) / 1e6)
     np.testing.assert_allclose(plan["joint_velocity"][:, 0], expected, atol=1e-5)
     metrics = json.loads(plan["metrics_json"])
     assert metrics["imported_control"]["derivative_clock"] == (
         "actual relative action timestamps"
     )
     assert plan["dt"] == pytest.approx(0.025)
+
+
+def test_action_clock_span_overflow_and_non_increasing_are_rejected():
+    control = _control(frames=3)
+    control["timestamps"] = np.array(
+        [np.iinfo(np.int64).min, 0, np.iinfo(np.int64).max], dtype=np.int64
+    )
+    with pytest.raises(ValueError, match="span exceeds int64"):
+        control_plan_archive(
+            control, urdf_path="unused.urdf", coordinate_frame="w", source_metadata={}
+        )
+    control = _control(frames=3)
+    control["timestamps"] = np.array([10, 20, 20], dtype=np.int64)
+    with pytest.raises(ValueError, match="strictly increasing"):
+        control_plan_archive(
+            control, urdf_path="unused.urdf", coordinate_frame="w", source_metadata={}
+        )
+
+
+def test_source_pose_is_explicit_and_validated():
+    control = _control(frames=3)
+    with pytest.raises(ValueError, match="source_pose"):
+        control_plan_archive(
+            control, urdf_path="unused.urdf", coordinate_frame="w",
+            source_metadata={}, source_pose="guess",
+        )
+    plan = _archive(control, source_pose="hand_fit")
+    assert plan["source_pose"] == "hand_fit"
 
 
 def test_achieved_pose_residuals_match_archived_fk():

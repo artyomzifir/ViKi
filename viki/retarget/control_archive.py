@@ -247,12 +247,50 @@ def _validate_control(control: Mapping[str, Any]) -> _ValidatedControl:
     validated.target_rotations = target_rotations
     validated.imported_position_error_m = imported_position_error_m
     validated.imported_orientation_error_rad = imported_orientation_error_rad
-    validated.action_seconds = timeline.action_timestamps_us.astype(np.float64) / 1e6
-    deltas = np.diff(timeline.action_timestamps_us.astype(np.float64)) / 1e6
-    validated.dt = float(np.median(deltas))
+
+    # The derivative clock is the *relative* action clock.  Absolute epoch
+    # microseconds lose sub-microsecond resolution when converted to float64,
+    # and subtracting two int64 epochs can overflow.  Both are decided in
+    # integer space, on Python ints, before any conversion to float.
+    first_us, last_us = int(action[0]), int(action[-1])
+    span_us = last_us - first_us  # Python int: no int64 overflow here.
+    if span_us <= 0:
+        raise ValueError("action timestamps must span a positive interval")
+    if span_us > int(np.iinfo(np.int64).max):
+        raise ValueError(
+            "action timestamp span exceeds int64 microseconds; rejecting the clock"
+        )
+    relative_us = action - action[0]
+    deltas_us = np.diff(relative_us)
+    if np.any(deltas_us <= 0):
+        raise ValueError("action timestamps must be strictly increasing")
+    validated.action_seconds = relative_us.astype(np.float64) / 1e6
+    validated.dt = float(np.median(deltas_us.astype(np.float64))) / 1e6
     validated.fps = float(1.0 / validated.dt)
     validated.frames = frames
     return validated
+
+
+def validate_imported_control(control: Mapping[str, Any]) -> dict:
+    """Validate a saved control mapping without importing any robotics code.
+
+    Returns the frame count, declared name order and both integer clocks so a
+    caller can check a report and the episode's ``cln.npz`` before creating a
+    run.  Raises ``ValueError`` on any structural mismatch.
+    """
+    values = _validate_control(control)
+    action = values.timeline.action_timestamps_us
+    source = values.timeline.source_timestamps_us
+    return {
+        "frames": int(values.frames),
+        "joint_names": list(values.names),
+        "hand_joint_names": list(values.hand_names),
+        "action_timestamps_us": action.copy(),
+        "source_timestamps_us": source.copy(),
+        "action_span_us": [int(action[0]), int(action[-1])],
+        "source_span_us": [int(source[0]), int(source[-1])],
+        "action_relative_timestamps_us": action - action[0],
+    }
 
 
 def _check_vendor_model(model: Any, robot: Any) -> None:
@@ -296,6 +334,7 @@ def control_plan_archive(
     urdf_path: object,
     coordinate_frame: str,
     source_metadata: Mapping[str, Any],
+    source_pose: str = "imported_control",
 ):
     """Return a ``PLAN_V10_KEYS`` plan dict for an already checked control.
 
@@ -323,6 +362,11 @@ def control_plan_archive(
 
     values = _validate_control(control)
     metadata = _validate_metadata(source_metadata)
+    if source_pose not in {"imported_control", "hand_fit", "landmarks"}:
+        raise ValueError(
+            "source_pose must be imported_control, hand_fit or landmarks; "
+            f"got {source_pose!r}"
+        )
     if not isinstance(coordinate_frame, str) or not coordinate_frame.strip():
         raise ValueError("coordinate_frame must be a non-empty declared frame name")
     frame_name = coordinate_frame.strip()
@@ -571,7 +615,7 @@ def control_plan_archive(
         "solver_status": "imported_control",
         "config_json": json.dumps(config, sort_keys=True),
         "metrics_json": json.dumps(metrics, sort_keys=True),
-        "source_pose": "imported_control",
+        "source_pose": source_pose,
     }
     if set(plan) != set(PLAN_V10_KEYS):
         raise RuntimeError(

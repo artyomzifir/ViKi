@@ -265,6 +265,33 @@ invented. `PLAN_V10_KEYS = (*PLAN_KEYS, "source_timestamps_us",
 a v10 plan keeps `timestamps` as the action clock with the recording clock and
 frame indices alongside.
 
+### Importing a verified control as a named plan
+
+`import_control.import_control_episode(ep, *, control_path, report_path,
+urdf_path, plan_id, expected_control_sha256, human_pose_source='unknown')`
+validates every input **before** creating a run: plan ID, file existence and
+suffixes, the caller's control SHA-256, `report.accepted_kinematic_control`,
+the report's named world frame, `report.source_sha256` against `ep.cln_npz`,
+report/control frame counts and the control's `source_timestamps` against the
+`cln.npz` clock, and every available `report.source_inputs` hash. The vendor
+URDF's visual/collision meshes must resolve, and their hashes are pinned with
+the control, report and URDF. Any mismatch or missing file refuses the import
+before a run directory exists.
+
+On success it serializes through `control_plan_archive` (no IK, no new solve,
+default model unchanged), writes an immutable schema-v10 `plan.h5`
+(`viki_plan_hdf5_v10`), completes the run, and only then registers the named
+plan. `source_metadata` keeps the report, control, URDF/mesh and CLN hashes and
+marks the report as inherited external evidence: `freshly_certified_in_this_
+repository: false`, `physical_success: false`. `human_pose_source` is
+`unknown` (default), `hand_fit` or `landmarks`; explicitly declared hand/landmark
+sources become `source_pose`, while `unknown` stays `imported_control` and is
+never silently relabelled `hand_fit`. No seed plan, Robotiq template or
+unrelated named plan is required, so an isolated episode holding the identical
+`cln.npz` can be the import target. CLI:
+`viki import-control <episode> --control <npz> --report <json> --urdf <urdf>
+--plan <name> --sha256 <expected> [--human-pose-source ...]`.
+
 ## Interchangeable grippers
 
 The physical gripper is a second URDF appended after a user-defined adapter at
