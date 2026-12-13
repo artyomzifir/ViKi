@@ -310,8 +310,15 @@ def _render(ep: Episode, recipe: dict, directory: Path, *, report=None,
                 camera_ids, report=report)
             outputs.append(
                 run.directory / "diagnostic_frames" / "diagnostic_profile.json")
+        # One encoder per camera then per diagnostic. The report is the durable
+        # job progress (persisted by the queue) and the cooperative cancel
+        # point: it raises before the next encoder instead of after the batch.
+        total_encoders = len(camera_ids) + len(diagnostic)
         videos = {}
-        for camera_id in camera_ids:
+        for position, camera_id in enumerate(camera_ids):
+            if report is not None:
+                report(stage="encode", camera=camera_id, index=position,
+                       total=total_encoders, encoded=position, run_id=run.run_id)
             report_path = encode_action_video(
                 folders[camera_id], run.directory / f"{camera_id}.mp4",
                 motion["timestamps"], last_duration_us=_TERMINAL_HOLD_US)
@@ -322,7 +329,11 @@ def _render(ep: Episode, recipe: dict, directory: Path, *, report=None,
             if not keep_frames:
                 shutil.rmtree(folders[camera_id])
         diagnostics = {}
-        for name, folder in diagnostic.items():
+        for offset, (name, folder) in enumerate(diagnostic.items()):
+            if report is not None:
+                report(stage="encode", diagnostic=name,
+                       index=len(camera_ids) + offset, total=total_encoders,
+                       encoded=len(videos) + offset, run_id=run.run_id)
             report_path = encode_action_video(
                 folder, run.directory / f"diagnostic_{name}.mp4",
                 motion["timestamps"], last_duration_us=_TERMINAL_HOLD_US)
