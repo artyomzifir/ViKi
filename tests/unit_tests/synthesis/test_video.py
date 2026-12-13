@@ -129,11 +129,46 @@ def test_last_packet_duration_is_reported_in_microseconds(tmp_path):
     folder = _frames(tmp_path / "frames", STAMPS.size)
     video = tmp_path / "clip.mp4"
     report = encode_action_video(folder, video, STAMPS)
-    # 1 tick at timebase 1/1000000 is 1 us, not 1e-6 s.
-    assert report["last_packet_duration_us"] == 1
-    assert report["last_packet_hold_matches_requested"] is False
+    # Ticks at timebase 1/1000000 are microseconds, and the remux now makes the
+    # terminal hold real instead of the concat demuxer's 1 us.
+    assert report["last_packet_duration_us"] == 33333
+    assert report["last_packet_hold_matches_requested"] is True
     assert report["last_requested_hold_us"] == 33333
-    assert validate_action_video(video, STAMPS)["last_packet_duration_us"] == 1
+    assert validate_action_video(video, STAMPS)["last_packet_duration_us"] == 33333
+
+
+def test_terminal_hold_rewrites_only_the_last_packet_duration(tmp_path):
+    folder = _frames(tmp_path / "frames", STAMPS.size)
+    video = tmp_path / "clip.mp4"
+    report = encode_action_video(folder, video, STAMPS, last_duration_us=40_000)
+    assert report["last_packet_duration_us"] == 40_000
+    assert report["last_packet_duration_ticks"] == 40_000
+    # Every other packet keeps the inter-stamp span it was encoded with; only
+    # the final packet differs from the encoder's default 1 us.
+    assert report["packet_durations_us"] == [*np.diff(STAMPS).tolist(), 40_000]
+    assert validate_action_video(
+        video, STAMPS, expected_last_duration_us=40_000)["last_packet_duration_us"] == 40_000
+    with pytest.raises(ValueError):
+        validate_action_video(video, STAMPS, expected_last_duration_us=33_333)
+
+
+def test_legacy_one_microsecond_output_stays_inspectable_via_opt_in(tmp_path):
+    folder = _frames(tmp_path / "frames", STAMPS.size)
+    video = tmp_path / "clip.mp4"
+    encode_action_video(folder, video, STAMPS)
+    # Reproduce the known old shape: a stream copy whose last packet is 1 us.
+    legacy = tmp_path / "legacy.mp4"
+    last_index = STAMPS.size - 1
+    subprocess.run([
+        imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-hide_banner", "-loglevel", "error",
+        "-i", str(video), "-map", "0:v:0", "-c", "copy",
+        "-bsf:v", f"setts=duration=if(eq(N\\,{last_index})\\,1\\,DURATION)",
+        "-video_track_timescale", "1000000", str(legacy),
+    ], check=True)
+    # Default validation still decodes and reports it rather than rejecting it.
+    assert validate_action_video(legacy, STAMPS)["last_packet_duration_us"] == 1
+    assert validate_action_video(
+        legacy, STAMPS, expected_last_duration_us=1)["last_packet_duration_us"] == 1
 
 
 def test_expected_pts_digest_is_normalized_to_the_first_stamp(tmp_path):
@@ -152,6 +187,8 @@ def test_validate_checks_final_packet_duration_when_expected(tmp_path):
     video = tmp_path / "clip.mp4"
     encode_action_video(folder, video, STAMPS)
     assert validate_action_video(
-        video, STAMPS, expected_last_duration_us=1)["last_packet_duration_us"] == 1
+        video, STAMPS, expected_last_duration_us=33_333)["last_packet_duration_us"] == 33_333
+    with pytest.raises(ValueError):
+        validate_action_video(video, STAMPS, expected_last_duration_us=1)
     with pytest.raises(ValueError):
         validate_action_video(video, STAMPS, expected_last_duration_us=12_345)

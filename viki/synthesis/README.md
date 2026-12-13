@@ -24,16 +24,24 @@ Encoding keeps the archived recipe — ffconcat with per-file `framerate
 `video_track_timescale 1000000`, `+faststart` — writes the PTS origin at 0,
 and records the final hold (`last_duration_us`, default 33333 µs) in the
 manifest. ffmpeg's concat demuxer does not turn that trailing hold into a final
-packet duration: the archived videos and this encoder both leave the last
-packet at 1 µs. The report states both honestly — `last_requested_hold_us`
-(what the manifest asked for) and `last_packet_duration_us` (measured, in
-microseconds), with `last_packet_hold_matches_requested=false`; the mismatch is
-documented, not fixed here. Pass `expected_last_duration_us` only where the
-actual packet duration is known.
+packet duration: it leaves the last packet at 1 µs. The encoder therefore
+remuxes the encoded stream with `-c:v copy` and
+`setts=duration=if(eq(N,<last index>),<hold>,DURATION)`, which rewrites only
+the terminal packet duration and leaves every PTS and every other packet
+untouched. Validation then runs with `expected_last_duration_us=<hold>`, so a
+fresh encode fails rather than publishing unless the measured terminal hold is
+exactly the requested one; `last_packet_hold_matches_requested` is true for new
+output. Passing `expected_last_duration_us` to `validate_action_video` stays
+opt-in and is how the archived legacy 1 µs outputs (and any other known output)
+are inspected: without it the duration is reported, not asserted.
 
-The output is encoded to a temporary sibling and published atomically only
-after validation decodes every frame and compares exact integer PTS
-(`settb=1/1000000` with `-copyts`); packet timing comes from a stream copy
+The frames are encoded to an intermediate temporary sibling, remuxed to a
+second temporary sibling, and only that remuxed file is validated before
+publication. Publication is an atomic hard link (`os.link`) followed by
+unlinking the temporary, so a destination that appeared in the meantime makes
+the link fail instead of being overwritten. The source PNG frames are only
+symlinked and never modified. Validation decodes every frame and compares
+exact integer PTS (`settb=1/1000000` with `-copyts`); packet timing comes from a stream copy
 (`framecrc`), whose rational timebase is parsed exactly, and a requested
 microsecond duration is converted as `Fraction(us, 1_000_000) / timebase`.
 Both PTS digests are hashed over the origin-normalized action array, so a

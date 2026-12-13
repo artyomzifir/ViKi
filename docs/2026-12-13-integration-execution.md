@@ -1058,7 +1058,11 @@ No algorithm work was done; the default model is unchanged.
 `viki/synthesis/video.py` now owns the verified VFR encode recipe that
 `scripts/render_verified_rig_stack.py` used inline; the script's `encode()` is
 a thin compatibility wrapper. `encode_action_video` refuses an existing
-output, encodes into a temporary sibling and publishes atomically only after
+output, encodes into an intermediate temporary sibling, remuxes that stream
+with `-c:v copy` plus
+`setts=duration=if(eq(N,<last index>),<hold>,DURATION)` so only the terminal
+packet carries the requested hold, validates the remuxed file with
+`expected_last_duration_us=<hold>`, and publishes by atomic hard link.
 `validate_action_video` decodes every frame and matches exact integer PTS. The
 check uses an explicit `settb=1/1000000` filter timebase with `-copyts`, so a
 container offset cannot disappear, and reads packet timebase/PTS/duration from
@@ -1072,8 +1076,10 @@ converted as `Fraction(us, 1_000_000) / timebase` into exact ticks.
 
 Measured on this archive: the manifest asks for a 33333 µs final hold, but
 ffmpeg 6.1.1 and imageio-ffmpeg's 7.0.2 both leave the last packet duration at
-1 µs (a known requested-versus-actual mismatch, to be fixed separately with a
-measured FFmpeg recipe). `expected_last_duration_us` therefore stays opt-in. The eleven 831-frame videos
+1 µs through the concat demuxer. That is why a fresh encode is remuxed with the
+`setts` filter and validated against the requested hold; the legacy archived
+outputs still measure 1 µs and stay inspectable through the opt-in
+`expected_last_duration_us`. The eleven 831-frame videos
 in `data/rig_stack_full_20261203/` decode with exact action PTS and time origin
 0; a dropped frame, a bumped stamp and a `-output_ts_offset 0.5` copy are
 rejected. No pytest suite and no build were run for this task.
