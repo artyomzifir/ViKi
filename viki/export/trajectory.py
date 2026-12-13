@@ -455,6 +455,8 @@ def export_trajectories(
                     ep = plan_episode(ep, plan_id, require_current=True)
                     if not stage_done(ep, "retarget") or not ep.plan_h5.exists():
                         raise ValueError("retarget has not produced a plan")
+                    selected_run_id = (ep.plan_run_dir.name
+                                       if ep.plan_run_dir is not None else None)
                     dest = staging / "episodes" / ep.id
                     inputs = [ep.plan_h5,
                               {"path": str(ep.meta_path),
@@ -462,6 +464,12 @@ def export_trajectories(
                     if ep.status_path.is_file():
                         inputs.append({"path": str(ep.status_path),
                                        **_STATUS_SELECTOR})
+                    if selected_run_id is not None:
+                        plan_status = (manifest_path(ep, "retarget", selected_run_id)
+                                       .parent / "status.json")
+                        if plan_status.is_file():
+                            inputs.append({"path": str(plan_status),
+                                           **_STATUS_SELECTOR})
                     if ep.cln_npz.is_file():
                         inputs.append(ep.cln_npz)
                     for stage, path in (("object_model", ep.object_models_npz),
@@ -469,18 +477,24 @@ def export_trajectories(
                                         ("replay", ep.replay_h5)):
                         if stage_done(ep, stage) and path.is_file():
                             inputs.append(path)
-                    dependencies = ["retarget", "prepare"]
+                    dependencies = ["prepare"] if selected_run_id else [
+                        "retarget", "prepare"]
                     if synthesis_run_id is not None:
-                        from viki.export.rgb import render_export_inputs
-                        rgb_inputs = render_export_inputs(ep, synthesis_run_id)
+                        from viki.export import render_export_inputs
+                        rgb_inputs = render_export_inputs(
+                            ep, synthesis_run_id, selected_run_id)
                         inputs.extend(rgb_inputs["inputs"])
-                        dependencies.append("scene_render")
                     run = stack.enter_context(recording(
                         ep, "export",
                         config={"format": "trajectory", "name": name,
                                 "schema_version": SCHEMA_VERSION,
                                 "out": str(out.absolute())},
                         inputs=inputs, dependencies=dependencies))
+                    if selected_run_id is not None:
+                        # Pin the exact plan run chosen now, never the active alias.
+                        run.add_dependency("retarget", selected_run_id)
+                    if synthesis_run_id is not None:
+                        run.add_dependency("scene_render", synthesis_run_id)
                     arrays, record = _episode_bundle(ep)
                     record["export_run_id"] = run.run_id
                     dest.mkdir(parents=True, exist_ok=True)
@@ -496,7 +510,7 @@ def export_trajectories(
                     if synthesis_run_id is not None:
                         from viki.export.rgb import publish_rgb_assets
                         publish_rgb_assets(ep, synthesis_run_id,
-                                           dest / "rgb", record)
+                                           dest / "rgb", record, selected_run_id)
                     atomic_json(dest / "meta.json", record)
                     staged = [p for p in dest.rglob("*") if p.is_file()]
                 except Exception as exc:  # noqa: BLE001 - one bad episode must not lose the rest

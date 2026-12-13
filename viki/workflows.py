@@ -751,8 +751,8 @@ def _normalize_trajectory_export(ep, config, options) -> dict:
     if synthesis_run_id is not None:
         if not isinstance(synthesis_run_id, str) or not synthesis_run_id.strip():
             raise ValueError("synthesis_run_id must be a non-empty string")
-        from viki.export.rgb import render_export_inputs
-        rgb = render_export_inputs(selected, synthesis_run_id)
+        from viki.export import render_export_inputs
+        rgb = render_export_inputs(selected, synthesis_run_id, plan["run_id"])
         pins.extend(rgb["inputs"])
     normalized = {"out_dir": str(out_dir), "name": name,
                   "plan_id": plan["run_id"],

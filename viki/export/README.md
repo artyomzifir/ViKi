@@ -134,16 +134,20 @@ export rejects the request. Render inputs are pinned through the same workflow
 normalizer, so a stale or foreign render cannot be attached silently.
 
 Assets are copied byte-for-byte into `episodes/<id>/rgb/` (`<camera>.mp4`,
-`cameras.json`, optional `object_motion.npz`) and each video is re-decoded by the
+`cameras.json`, optional `object_motion.npz` copied as the whole archive with
+its `timestamps_us`/`source_timestamps_us`/`source_frame_indices` verified
+exactly against the render clock and never resampled) and each video is re-decoded by the
 public action-video validator: origin 0, exact integer action PTS, terminal hold
 from the render manifest, and the actual frame count. Videos are never re-encoded
 or re-timed. The numpy `.npz` stays loadable with `allow_pickle=False` and needs
 no torch; RGB reading is the caller's independent decoder choice.
 
 Episode metadata records the render run, plan SHA-256, renderer profile/hashes,
-camera calibration pointers (`cameras.json` K/T_world/dimensions), background
+camera calibration pointers (`cameras.json` K/T_world_camera/dimensions), background
 provenance (`reserved_camera_demo`, `source_rgb_used`,
-`independent_heldout_evaluation: false`), provided object-pose policy, and the
+per-camera `reserved_camera_demo` / `independent_heldout_evaluation` / source-RGB
+SHA / depth policy and valid fraction, an aggregate summary that names only
+cameras that really declare reserved demo use), provided object-pose policy, and the
 unverified physical/grasp state (`synthesis_ready: false`). The photographic
 background uses the rig's reserved demonstration RGB, so these assets are **not**
 an independent held-out evaluation, and the label outcome remains a human label,
