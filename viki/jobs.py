@@ -109,6 +109,18 @@ class OfflineJobStore:
         atomic_json(self._path(job_id), job)
         return job
 
+    def submit_request(self, request):
+        """Enqueue an already normalized request without changing its identity."""
+        from viki.workflows import request_from_json
+        request = request_from_json(json.dumps(request))
+        job_id = uuid4().hex
+        job = {"schema": "viki_offline_job_v1", "id": job_id, "kind": request["kind"],
+               "lane": request["lane"], "episode": request["episode"],
+               "request": request, "state": "queued", "created_at": time.time(),
+               "progress": {}, "cancel_requested": False}
+        atomic_json(self._path(job_id), job)
+        return job
+
     def submit_prepare(self, ep: Episode, cfg: ScenePreparationConfig, *, force=False):
         from viki.reconstruction import validate_preparation_config
         # Options are validated at enqueue time and again by the stage.
@@ -205,6 +217,120 @@ class OfflineJobStore:
         return {**value, "online": time.time() - value.get("updated_at", 0) < 10,
                 "budgets": ResourceAdmission(self.directory).snapshot(),
                 "waiting": waiting}
+
+    def health_by_lane(self):
+        """CPU and GPU worker health, reported separately.
+
+        Each lane has its own worker lock and health file; a two-lane setup
+        must not make an idle GPU look like a dead CPU worker.
+        """
+        from viki.job_resources import ResourceAdmission
+        waiting = [{"id": job["id"], "kind": job.get("kind"), "lane": _job_lane(job),
+                    "reason": job["waiting"]["reason"]}
+                   for job in self.list()
+                   if job.get("state") == "queued" and job.get("waiting")]
+        budgets = ResourceAdmission(self.directory).snapshot()
+
+        def lane_health(lane, name):
+            path = self.directory / name
+            value = json.loads(path.read_text()) if path.is_file() else {}
+            return {**value, "online": time.time() - value.get("updated_at", 0) < 10,
+                    "budgets": budgets,
+                    "waiting": [entry for entry in waiting if entry["lane"] == lane]}
+
+        return {"cpu": lane_health("cpu", "cpu-worker.json"),
+                "gpu": lane_health("gpu", "worker.json")}
+
+    # ── accepted result artifacts ────────────────────────────────────────
+
+    def _output_roots(self) -> list[Path]:
+        """Configured roots outside an episode that may hold accepted outputs."""
+        from viki.config import load
+        from viki.contracts import WORKSPACE_ROOT
+        roots = [WORKSPACE_ROOT, Path(load().SCENE_JOBS_DIR)]
+        try:
+            from viki.datasets import datasets_root, episodes_root
+            roots += [datasets_root(), episodes_root()]
+        except Exception:  # noqa: BLE001 - absent data roots simply add nothing
+            pass
+        return [root.expanduser().resolve() for root in roots]
+
+    def _artifact_allowed(self, ep, path: Path) -> bool:
+        root = ep.root.resolve()
+        resolved = path.resolve()
+        if resolved == root or root in resolved.parents:
+            return True
+        return any(resolved == allowed or allowed in resolved.parents
+                   for allowed in self._output_roots())
+
+    def results(self, job_id):
+        """Completed-run manifests and downloadable manifest outputs only.
+
+        Nothing is inferred from a job's free-form result: a file is offered
+        for download only when a completed, matching run manifest lists it and
+        it resolves inside the episode or a configured output root.
+        """
+        job = self.get(job_id)
+        if job.get("state") != "done":
+            raise ValueError(f"job {job_id} is {job.get('state')}, not done")
+        ep = Episode(Path(job["episode"]))
+        stage_of = _STAGE_OF_KIND.get(job.get("kind"))
+        refs = dict(job.get("runs") or {})
+        run_id = job.get("run_id") or (job.get("progress") or {}).get("run_id")
+        if stage_of and run_id:
+            refs.setdefault(stage_of, run_id)
+        runs = []
+        artifacts = []
+        seen: set[str] = set()
+        for stage, run_id in refs.items():
+            path = manifest_path(ep, stage, run_id)
+            if not path.is_file():
+                continue
+            try:
+                manifest = json.loads(path.read_text())
+            except (OSError, ValueError):
+                continue
+            if manifest.get("state") != "done" or manifest.get("run_id") != run_id:
+                continue
+            check = freshness(ep, stage, run_id)
+            runs.append({"stage": stage, "run_id": run_id,
+                         "freshness": check,
+                         "outputs": [entry.get("path") for entry in manifest.get("outputs", [])]})
+            for entry in manifest.get("outputs", []):
+                if entry.get("kind") != "file":
+                    continue
+                name = str(entry.get("path", ""))
+                candidate = Path(name)
+                if not candidate.is_absolute():
+                    candidate = ep.root / candidate
+                if not candidate.is_file() or not self._artifact_allowed(ep, candidate):
+                    continue
+                resolved = str(candidate.resolve())
+                if resolved in seen:
+                    continue
+                seen.add(resolved)
+                artifacts.append({
+                    "index": len(artifacts), "name": candidate.name,
+                    "path": str(candidate.resolve()),
+                    "sha256": entry.get("sha256"),
+                    "bytes": candidate.stat().st_size,
+                    "stage": stage, "run_id": run_id,
+                    "download": f"/api/offline/jobs/{job_id}/artifacts/{len(artifacts)}",
+                })
+        return {"job_id": job_id, "state": job["state"], "runs": runs,
+                "artifacts": artifacts}
+
+    def artifact_file(self, job_id, index: int) -> Path:
+        if type(index) is not int or index < 0:
+            raise ValueError("artifact index must be a non-negative integer")
+        artifacts = self.results(job_id)["artifacts"]
+        if index >= len(artifacts):
+            raise FileNotFoundError(f"job {job_id} has no artifact {index}")
+        path = Path(artifacts[index]["path"])
+        ep = Episode(Path(self.get(job_id)["episode"]))
+        if not path.is_file() or not self._artifact_allowed(ep, path):
+            raise FileNotFoundError(f"artifact {index} is no longer available")
+        return path
 
     def _waiting(self, job_id, reason, admission):
         with self._lock():

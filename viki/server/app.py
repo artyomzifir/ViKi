@@ -26,6 +26,7 @@ from viki.server.routes import (
     datasets,
     export,
     label,
+    offline,
     pipeline,
     recording,
     skeleton,
@@ -61,6 +62,11 @@ async def lifespan(app: FastAPI):
     from viki.config import load
     from viki.synthesis import SceneJobStore
     app.state.scene_jobs = SceneJobStore(load().SCENE_JOBS_DIR)
+    # One queue instance, two names: legacy scene routes and the shared
+    # workflow transport must observe the same jobs. Submission only writes a
+    # durable JSON request; separate CLI/Compose workers execute it, so a
+    # server shutdown never stops or owns those workers.
+    app.state.offline_jobs = app.state.scene_jobs
     from viki.calibration import presets as _presets
 
     applied = _presets.apply_active_on_startup()
@@ -131,7 +137,7 @@ async def _observe(request: Request, call_next):
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 router = APIRouter(prefix="/api", tags=["api"])
-for mod in (cameras, calibration, skeleton, system, recording, pipeline, label, export, scene_studio):
+for mod in (cameras, calibration, skeleton, system, recording, pipeline, label, export, scene_studio, offline):
     router.include_router(mod.router)
 router.include_router(datasets.router)
 router.include_router(datasets.ep_router)

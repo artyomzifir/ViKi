@@ -28,3 +28,8 @@ def get_calibrator(request: Request) -> CalibrationManager:
 
 def get_scene_jobs(request: Request):
     return request.app.state.scene_jobs
+
+
+def get_offline_jobs(request: Request):
+    """The one durable offline queue shared by scene and workflow routes."""
+    return request.app.state.offline_jobs
