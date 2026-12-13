@@ -122,14 +122,27 @@ def test_restorer_never_replaces_measured_rgb_or_supplies_depth(recorded_episode
         assert not a['observed_rgb'][10,10]
 
 
-def test_gpu_lease_is_exclusive_and_released_after_failure():
+def test_gpu_lease_is_reentrant_per_thread_and_released_after_failure():
+    from concurrent.futures import ThreadPoolExecutor
     from viki.reconstruction.resources import scene_gpu_lease
+
+    def contend():
+        with scene_gpu_lease():
+            return 'acquired'
+
     with pytest.raises(RuntimeError,match='intentional'):
         with scene_gpu_lease():
-            with pytest.raises(RuntimeError,match='another scene GPU task'):
-                with scene_gpu_lease():
-                    pass
+            # Same thread: nested dispatch reuses the held OS lock.
+            with scene_gpu_lease():
+                pass
+            # A different thread is a real contender and must be refused by
+            # the OS lock, not by a mock.
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                future = pool.submit(contend)
+                with pytest.raises(RuntimeError,match='another scene GPU task'):
+                    future.result(timeout=5)
             raise RuntimeError('intentional')
+    # The outer failure released the OS lock: reacquiring proves it.
     with scene_gpu_lease():
         pass
 
