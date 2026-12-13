@@ -251,6 +251,37 @@ def _mesh_vertices(path: Path) -> np.ndarray:
 # ─────────────────────────── preflight helpers ────────────────────────────
 
 
+def projected_object_silhouette(vertices, poses_world, K, T_world_camera, shape, *,
+                                hull_dilation_px=25):
+    """Pure union of projected mesh convex hulls, dilated once.
+
+    This reproduces the archived rig projection: object vertices transformed by
+    each world pose, brought into camera coordinates, clipped at the near plane,
+    projected with ``K``, filled as a convex hull and the combined mask dilated
+    by ``hull_dilation_px``. It is used only to *remove* object pixels; no pose
+    is estimated and no depth is invented.
+    """
+    K = np.asarray(K, np.float64)
+    T = np.asarray(T_world_camera, np.float64)
+    height, width = int(shape[0]), int(shape[1])
+    mask = np.zeros((height, width), np.uint8)
+    for vertices_i, pose in zip(vertices, np.asarray(poses_world, np.float64)):
+        vertices_i = np.asarray(vertices_i, np.float64)
+        xyz = ((vertices_i @ pose[:3, :3].T + pose[:3, 3]) - T[:3, 3]) @ T[:3, :3]
+        xyz = xyz[xyz[:, 2] > .01]
+        if len(xyz) < 3:
+            continue
+        uv = xyz[:, :2] / xyz[:, 2:] @ K[:2, :2].T + K[:2, 2]
+        hull = cv2.convexHull(np.clip(np.rint(uv), -10000, 10000).astype(np.int32))
+        cv2.fillConvexPoly(mask, hull, 1)
+    if hull_dilation_px > 1:
+        mask = cv2.dilate(mask, np.ones((hull_dilation_px,) * 2, np.uint8))
+    return mask.astype(bool)
+
+
+# ─────────────────────────── preflight helpers ────────────────────────────
+
+
 def _mask_files(revision, selection, count, height, width):
     """Load the selected person columns of one revision, frame by frame.
 
