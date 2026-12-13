@@ -231,6 +231,93 @@ def test_targets_are_converted_from_robot_base_exactly_once():
     np.testing.assert_allclose(plan["T_calibration_rig"], np.eye(4))
 
 
+def test_adapter_mount_is_the_vendor_fixed_chain_not_zero():
+    import xml.etree.ElementTree as ElementTree
+
+    from viki.retarget.urdf_frames import fixed_link_transform
+
+    urdf = _vendor_urdf()
+    tree = ElementTree.parse(urdf).getroot()
+    expected = fixed_link_transform(tree, "tool0", "rh_forearm")
+    plan = _archive(_control(frames=3))
+    translation = np.asarray(plan["adapter_translation_m"])
+    rotations = np.asarray(plan["adapter_rpy_deg"])
+    assert translation.dtype == np.float64 and rotations.dtype == np.float64
+    np.testing.assert_allclose(translation, expected[:3, 3], atol=1e-12)
+    # The real vendor mount is not the previously archived zero transform.
+    assert not np.allclose(translation, np.zeros(3), atol=1e-9)
+    from scipy.spatial.transform import Rotation
+
+    np.testing.assert_allclose(
+        Rotation.from_euler("xyz", rotations, degrees=True).as_matrix(),
+        expected[:3, :3],
+        atol=1e-12,
+    )
+    metrics = json.loads(plan["metrics_json"])
+    config = json.loads(plan["config_json"])
+    for payload in (metrics["adapter_mount"], config["adapter_mount"]):
+        assert payload["parent_frame"] == "tool0"
+        assert payload["child_frame"] == "rh_forearm"
+        assert payload["joint_type"] == "fixed"
+        np.testing.assert_allclose(payload["translation_m"], expected[:3, 3], atol=1e-12)
+    assert plan["adapter_kind"] == "vendor_fixed"
+
+
+def test_adapter_mount_fails_clearly_without_a_fixed_chain(tmp_path):
+    urdf = tmp_path / "no_mount.urdf"
+    urdf.write_text(
+        '<robot name="r"><link name="tool0"/><link name="rh_forearm"/>'
+        '<joint name="m" type="revolute"><parent link="tool0"/>'
+        '<child link="rh_forearm"/><axis xyz="0 0 1"/></joint></robot>'
+    )
+    with pytest.raises(ValueError, match="fixed URDF chain"):
+        control_plan_archive(
+            _control(frames=3),
+            urdf_path=urdf,
+            coordinate_frame="w",
+            source_metadata={},
+        )
+
+
+def test_v10_preserves_float64_geometry_and_float32_commands():
+    plan = _archive(_control(frames=3))
+    for key in (
+        "robot_joint_placements_calibration",
+        "link_positions_calibration",
+        "target_position_calibration",
+        "target_rotation_calibration",
+        "target_position_robot",
+        "achieved_position_calibration",
+        "achieved_rotation_calibration",
+        "position_error_m",
+        "orientation_error_rad",
+    ):
+        assert plan[key].dtype == np.float64, key
+    assert plan["robot_joint_placements_calibration"].shape == (3, 31, 4, 4)
+    for key in ("q", "gripper_command", "joint_velocity", "joint_acceleration"):
+        assert plan[key].dtype == np.float32, key
+    assert plan["timestamps"].dtype == np.int64
+    assert plan["source_timestamps_us"].dtype == np.int64
+    # The archived errors stay the float64 FK values, not a float32 round-trip.
+    control = _control(frames=3)
+    np.testing.assert_allclose(
+        plan["target_position_robot"], control["target_positions"].astype(np.float64),
+        atol=0.0,
+    )
+
+
+def test_rig_alignment_is_declared_unavailable():
+    plan = _archive(_control(frames=3))
+    config = json.loads(plan["config_json"])
+    metrics = json.loads(plan["metrics_json"])
+    assert config["rig_alignment_available"] is False
+    assert metrics["rig_alignment_available"] is False
+    assert metrics["rig_alignment"]["available"] is False
+    assert "placeholder" in metrics["rig_alignment"]["reason"]
+    # The placeholder array itself is unchanged and still identity.
+    np.testing.assert_array_equal(plan["T_calibration_rig"], np.eye(4))
+
+
 def test_derivatives_use_actual_relative_action_times():
     frames = 5
     # Absolute epoch microseconds must not enter the float derivative clock.

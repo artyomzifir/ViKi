@@ -19,6 +19,7 @@ from viki.runs import recording,manifest_path,file_hash,artifact
 from .plans import register_plan, plan_episode
 from .archive import load_archive, write_hdf5_archive
 from .frames import calibration_to_robot, calibration_rotation_to_robot, robot_to_calibration, base_transform
+from .urdf_frames import fixed_link_transform as _fixed_link_transform
 from .robots import normalize_robot
 from .solver import PinocchioKinematics, BatchWeights, BatchOptions, solve_trajectory, trajectory_constraint_margins, FLOOR_TOLERANCE_M, COLLISION_TOLERANCE_M, NUMERIC_TOLERANCE
 
@@ -60,30 +61,6 @@ def velocity_feasible_initial(reference,lower,upper,velocity_limit,dt):
     for i in range(len(clipped)-2,-1,-1):
         backward[i]=np.clip(backward[i],np.maximum(lower,backward[i+1]-step),np.minimum(upper,backward[i+1]+step))
     return .5*(forward+backward)
-
-
-def _fixed_link_transform(tree, parent, child):
-    """Resolve a fixed URDF chain; frame names alone do not define its axes."""
-    if child == parent:
-        return np.eye(4)
-    joints = {j.find('child').get('link'): j for j in tree.findall('joint')}
-    visited = set()
-    result = np.eye(4)
-    while child != parent:
-        if child in visited or child not in joints:
-            raise ValueError(f'no fixed chain from {parent} to {child}')
-        visited.add(child)
-        joint = joints[child]
-        if joint.get('type') != 'fixed':
-            raise ValueError('mount reference crosses a moving joint')
-        origin = joint.find('origin')
-        transform = np.eye(4)
-        if origin is not None:
-            transform[:3, 3] = np.fromstring(origin.get('xyz', '0 0 0'), sep=' ')
-            transform[:3, :3] = Rotation.from_euler('xyz', np.fromstring(origin.get('rpy', '0 0 0'), sep=' ')).as_matrix()
-        result = transform @ result
-        child = joint.find('parent').get('link')
-    return result
 
 
 def _attach_vendor_shadow(arm, shadow, reference):

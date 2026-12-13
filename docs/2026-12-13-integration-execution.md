@@ -756,3 +756,68 @@ model or config change.
 
 - Sampled saved states and command segments only; no swept-volume, contact,
   task-success, hardware or physics claim. No full pytest suite or Docker build.
+
+
+---
+
+# Integration execution ledger — serializer fidelity review
+
+Date: 2026-12-13. Review fixes in the plan-v10 serializer, a shared URDF mount
+resolver, and the synthesis alignment gate; no solver, default model, data,
+baseline or v9 writer change.
+
+## Completed (focused tests written, not run)
+
+- **Mount provenance.** `retarget/urdf_frames.fixed_link_transform` is the
+  shared same-package resolver used by both `shadow._attach_vendor_shadow` and
+  `control_plan_archive`. The v10 serializer archives the actual fixed
+  `tool0 -> rh_forearm` chain in `adapter_translation_m`/`adapter_rpy_deg`
+  instead of a zero mount, records `adapter_mount` provenance in
+  `config_json`/`metrics_json`, and fails clearly when the URDF has no fixed
+  chain. Commands, clocks and targets stay bitwise unchanged.
+- **Archived precision.** New v10 serialization keeps float64 for
+  `robot_joint_placements_calibration`, `link_positions_calibration`,
+  `target_*`/`achieved_*_calibration`, `target_position_robot`,
+  `position_error_m` and `orientation_error_rad`; `q`, `gripper_command` and
+  derivatives remain float32 and clocks int64. No re-FK is needed later and v9
+  writers are untouched.
+- **Alignment honesty.** `T_calibration_rig = I` is now declared a placeholder:
+  `rig_alignment_available = false` in both config and metrics JSON.
+  `synthesis.load_plan_motion` rejects a v10 `calibration_base -> rig`
+  conversion unless the plan explicitly declares the alignment available;
+  same-world v10 loads and legacy v9 rules are unchanged.
+- Docs and the focused unit tests (`test_control_archive.py`,
+  `reconstruction/test_motion.py`) were updated accordingly.
+
+## Verification (executed)
+
+- Root re-serialized the real 831x30 `data/full_shadow_20261203/control/
+  candidate.npz` through the real vendor URDF into an isolated temporary HDF5:
+  mount `[0, 0, 0.012] m`, rpy `[0, 0, 180] deg`; placements/pose/error arrays
+  float64, `q`/`gripper_command` float32, clocks int64; `q`, hand commands,
+  both clocks and robot-base targets bitwise equal to the control.
+- Compared with the previous acceptance v10 archive: new float64 placements
+  cast to float32 are bitwise identical, max float64-vs-float32 difference
+  `2.98e-08` (placements) and `1.13e-10` (position error); the previous archive
+  stored `adapter_translation_m = [0, 0, 0]`.
+- Tests were written but not run; `python3 -c "ast.parse(...)"` on every changed
+  Python file and `git diff --check` passed.
+
+## Actual root results
+
+- Images: the CPU image and every GPU/experimental stage built successfully.
+- New GPU paths were computed for real, not mocked: ORT, Warp, gsplat, SAM2 and
+  LaMa all produced outputs with the user site-packages disabled
+  (`PYTHONNOUSERSITE`), so nothing leaked in from the host environment.
+- Root real comparisons: `framewise5` and `refinement667` were bitwise matched
+  against their references.
+- Still pending: re-running the real serialization from this code revision at
+  root (`control/candidate.npz` -> controller archive). The earlier real
+  serialization run summarised above predates the final code state.
+
+## Limitations
+
+- Focused pytest cases were not executed in this task. No full suite, Docker
+  test image, full pipeline run, synthesis, export or viewer integration was
+  performed. Root real serialization rerun under this final code is still
+  pending, so the archive result above is a prior-code measurement.

@@ -284,7 +284,19 @@ URDF; считает FK через `PinocchioKinematics` (ленивые имп�
 "imported_control"`, `hardware_ready`/`physical_success` — false, унаследованные
 проверки помечены `imported_control`. `PLAN_V10_KEYS = (*PLAN_KEYS,
 "source_timestamps_us", "source_frame_indices")` аддитивен: писатели v9 не
-меняются.
+меняются. В v10 `adapter_translation_m`/`adapter_rpy_deg` — фактическая
+фиксированная цепочка vendor URDF `tool0 -> rh_forearm` (общий резолвер
+`retarget.urdf_frames.fixed_link_transform`; без fixed-цепочки сериализация
+падает, нулевой адаптер не изобретается). Позы/ошибки мира и робота
+(`robot_joint_placements_calibration`, `link_positions_calibration`,
+`target_*`/`achieved_*_calibration`, `target_position_robot`,
+`position_error_m`, `orientation_error_rad`) в v10 хранятся в float64; команды
+`q`/`gripper_command`/производные — float32, такты — int64. `T_calibration_rig`
+в v10 — identity placeholder, не измеренное выравнивание:
+`config_json`/`metrics_json` объявляют `rig_alignment_available = false`, а
+`synthesis.load_plan_motion` отклоняет преобразование `calibration_base -> rig`
+для v10 без явного `rig_alignment_available = true`; same-world и legacy v9
+правила не меняются.
 
 `retarget/import_control.py` (`import_control_episode`) — публичная операция
 импорта: до создания run проверяются plan_id, SHA-256 control, отчёт

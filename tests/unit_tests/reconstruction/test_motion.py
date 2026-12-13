@@ -100,3 +100,57 @@ def test_rig_scene_inverts_archived_calibration_anchor_once(recorded_episode):
     assert result.source_coordinate_frame == 'calibration_base'
     np.testing.assert_allclose(result.robot_joint_placements,np.tile(np.eye(4),(3,2,1,1)),atol=1e-8)
     np.testing.assert_allclose(result.T_scene_plan,np.linalg.inv(anchor))
+
+
+def _v10_alignment_plan(recorded_episode, *, config=None, metrics=None, **overrides):
+    anchor = np.eye(4)
+    anchor[:3, :3] = [[0,-1,0],[1,0,0],[0,0,1]]
+    anchor[:3, 3] = [1,2,3]
+    payload = dict(schema_version=10, coordinate_frame='calibration_base',
+                   T_calibration_rig=anchor,
+                   robot_joint_placements_calibration=np.tile(anchor,(3,2,1,1)))
+    if config is not None:
+        payload['config_json'] = json.dumps(config)
+    if metrics is not None:
+        payload['metrics_json'] = json.dumps(metrics)
+    payload.update(overrides)
+    return composition_inputs(recorded_episode, **payload)
+
+
+def test_v10_same_world_load_does_not_require_alignment(recorded_episode):
+    scene,plan,_ = _v10_alignment_plan(recorded_episode, coordinate_frame='rig',
+                                       config_json=json.dumps({'rig_alignment_available': False}))
+    result = scene_plan_motion(recorded_episode,scene,plan)
+    assert result.coordinate_frame == 'rig'
+    assert result.source_coordinate_frame == 'rig'
+    np.testing.assert_allclose(result.T_scene_plan,np.eye(4))
+
+
+def test_v10_cross_world_requires_declared_alignment(recorded_episode):
+    scene,plan,_ = _v10_alignment_plan(recorded_episode,
+        config={'rig_alignment_available': False},
+        metrics={'rig_alignment_available': False})
+    with pytest.raises(ValueError,match='rig_alignment_available'):
+        scene_plan_motion(recorded_episode,scene,plan)
+    scene,plan,_ = _v10_alignment_plan(recorded_episode)
+    with pytest.raises(ValueError,match='rig_alignment_available'):
+        scene_plan_motion(recorded_episode,scene,plan)
+
+
+def test_v10_cross_world_accepts_explicit_available_alignment(recorded_episode):
+    scene,plan,_ = _v10_alignment_plan(recorded_episode,
+        config={'rig_alignment_available': True},
+        metrics={'rig_alignment_available': True})
+    result = scene_plan_motion(recorded_episode,scene,plan)
+    assert result.coordinate_frame == 'rig'
+    assert result.source_coordinate_frame == 'calibration_base'
+    np.testing.assert_allclose(result.T_scene_plan,
+        np.linalg.inv(np.array([[0,-1,0,1],[1,0,0,2],[0,0,1,3],[0,0,0,1]],float)))
+
+
+def test_v10_conflicting_alignment_declarations_are_refused(recorded_episode):
+    scene,plan,_ = _v10_alignment_plan(recorded_episode,
+        config={'rig_alignment_available': True},
+        metrics={'rig_alignment_available': False})
+    with pytest.raises(ValueError,match='rig_alignment_available'):
+        scene_plan_motion(recorded_episode,scene,plan)

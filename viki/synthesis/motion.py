@@ -19,6 +19,42 @@ def scene_plan_motion(ep: Episode, reconstruction_run_id: str, plan_id: str) -> 
     return load_plan_motion(ep, plan_id, scene["coordinate_frame"])
 
 
+def _schema_version(plan) -> int:
+    """Return the archived plan schema; an absent marker is legacy v9."""
+    if "schema_version" not in plan.files:
+        return 9
+    value = np.asarray(plan["schema_version"])
+    if value.ndim != 0 or value.dtype.kind not in "iu":
+        raise ValueError("plan schema_version must be an integer scalar")
+    return int(value)
+
+
+def _rig_alignment_declared(plan) -> bool:
+    """Read an explicit alignment declaration; silence is not availability.
+
+    A v10 plan whose ``T_calibration_rig`` is a placeholder must say so.  The
+    conversion is allowed only when ``config_json``/``metrics_json`` declare
+    ``rig_alignment_available = true`` and no declaration contradicts it.
+    """
+    declared = []
+    for key in ("config_json", "metrics_json"):
+        if key not in plan.files:
+            continue
+        try:
+            payload = json.loads(str(plan[key]))
+        except ValueError as exc:
+            raise ValueError(f"plan {key} is not readable JSON: {exc}") from exc
+        if not isinstance(payload, dict):
+            raise ValueError(f"plan {key} must be a JSON object")
+        if "rig_alignment_available" not in payload:
+            continue
+        value = payload["rig_alignment_available"]
+        if not isinstance(value, bool):
+            raise ValueError("plan rig_alignment_available must be a boolean")
+        declared.append(value)
+    return bool(declared) and all(declared)
+
+
 def load_plan_motion(ep: Episode, plan_id: str, coordinate_frame: str) -> ScenePlanMotion:
     """Read a calibrated archived plan for both photographic and GS scenes."""
     selected = plan_episode(ep,plan_id,require_current=True)
@@ -32,10 +68,21 @@ def load_plan_motion(ep: Episode, plan_id: str, coordinate_frame: str) -> SceneP
                     "gripper_command","robot_joint_placements_calibration","robot_visuals_json"}
         if not required.issubset(plan.files):
             raise ValueError("plan lacks archived robot visuals or timing; rerun retarget")
+        schema = _schema_version(plan)
         world = str(plan["coordinate_frame"])
         T_scene_plan = np.eye(4)
         if world != coordinate_frame:
             if world == "calibration_base" and coordinate_frame == "rig" and "T_calibration_rig" in plan:
+                # Legacy v9 plans keep their historical acceptance.  A v10 plan
+                # may only be re-anchored when it declares a measured alignment:
+                # the identity placeholder is not one.
+                if schema >= 10 and not _rig_alignment_declared(plan):
+                    raise ValueError(
+                        "plan declares rig_alignment_available=false; a v10 "
+                        "T_calibration_rig identity placeholder cannot convert "
+                        "calibration_base to rig; align the plan world with the "
+                        "scene world or supply a measured alignment"
+                    )
                 anchor = np.asarray(plan["T_calibration_rig"],float)
                 if (anchor.shape != (4,4) or not np.isfinite(anchor).all()
                         or not np.allclose(anchor[3],[0,0,0,1])

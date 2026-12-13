@@ -65,6 +65,11 @@ SHADOW_HAND_WRIST_JOINTS: tuple[str, ...] = (
 
 EE_FRAME = "rh_palm"
 
+# The vendor assembly mounts the Shadow forearm on the UR10 flange through a
+# fixed joint.  Its transform is resolved from the passed URDF, never assumed.
+MOUNT_PARENT_FRAME = "tool0"
+MOUNT_CHILD_FRAME = "rh_forearm"
+
 CONTROL_KEYS: tuple[str, ...] = (
     "commands",
     "joint_names",
@@ -79,6 +84,11 @@ CONTROL_KEYS: tuple[str, ...] = (
 )
 
 _ROTATION_TOLERANCE = 1e-5
+
+T_RIG_ALIGNMENT_UNAVAILABLE = (
+    "T_calibration_rig is an identity placeholder for this imported named "
+    "world, not a measured rig-to-calibration transform"
+)
 
 
 class _ValidatedControl:
@@ -307,6 +317,33 @@ def _check_vendor_model(model: Any, robot: Any) -> None:
         raise ValueError(f"vendor URDF does not declare end-effector frame {EE_FRAME!r}")
 
 
+def _vendor_mount_transform(urdf: object) -> np.ndarray:
+    """Resolve the fixed flange-to-forearm mount from the passed vendor URDF.
+
+    The serializer may not invent an adapter: a URDF without a fixed chain from
+    ``tool0`` to ``rh_forearm`` is refused before any FK is archived.
+    """
+    import xml.etree.ElementTree as ElementTree
+
+    from viki.retarget.urdf_frames import fixed_link_transform
+
+    try:
+        tree = ElementTree.parse(str(urdf)).getroot()
+    except (OSError, ElementTree.ParseError) as exc:
+        raise ValueError(f"URDF is not readable XML: {exc}") from exc
+    try:
+        transform = fixed_link_transform(tree, MOUNT_PARENT_FRAME, MOUNT_CHILD_FRAME)
+    except ValueError as exc:
+        raise ValueError(
+            "cannot archive the vendor fixed mount: no fixed URDF chain from "
+            f"{MOUNT_PARENT_FRAME!r} to {MOUNT_CHILD_FRAME!r} ({exc}); "
+            "an adapter transform is never invented as zero"
+        ) from exc
+    if transform.shape != (4, 4) or not np.isfinite(transform).all():
+        raise ValueError("resolved vendor mount is not a finite 4x4 transform")
+    return transform
+
+
 def _validate_metadata(source_metadata: object) -> dict:
     if not isinstance(source_metadata, Mapping):
         raise ValueError("source_metadata must be a mapping")
@@ -353,6 +390,8 @@ def control_plan_archive(
 
     from pathlib import Path
 
+    from scipy.spatial.transform import Rotation
+
     from viki.retarget.frames import (
         base_transform,
         robot_rotation_to_calibration,
@@ -376,6 +415,11 @@ def control_plan_archive(
     if urdf.suffix.lower() != ".urdf":
         raise ValueError(f"urdf_path must be a .urdf file, got {urdf}")
     urdf = urdf.resolve()
+    mount = _vendor_mount_transform(urdf)
+    mount_translation_m = mount[:3, 3].copy()
+    mount_rpy_deg = np.rad2deg(
+        Rotation.from_matrix(mount[:3, :3]).as_euler("xyz")
+    )
 
     try:
         import pinocchio as pin
@@ -527,8 +571,26 @@ def control_plan_archive(
             "available": False,
             "reason": not_available,
         },
-        "adapter_geometry": "Included in the passed vendor URDF; no separate "
-        "adapter transform and no default gripper template are applied.",
+        "adapter_geometry": "The vendor flange-to-forearm mount is resolved from "
+        "the passed URDF's fixed joint chain; no zero adapter and no default "
+        "gripper template are applied.",
+        "adapter_mount": {
+            "parent_frame": MOUNT_PARENT_FRAME,
+            "child_frame": MOUNT_CHILD_FRAME,
+            "joint_type": "fixed",
+            "source": "passed vendor URDF fixed joint chain",
+            "translation_m": mount_translation_m.tolist(),
+            "rpy_deg": mount_rpy_deg.tolist(),
+            "transform_matrix": mount.tolist(),
+        },
+        "rig_alignment_available": False,
+        "rig_alignment": {
+            "available": False,
+            "T_calibration_rig": "identity placeholder, not a measured transform",
+            "reason": T_RIG_ALIGNMENT_UNAVAILABLE,
+            "effect": "cross-world calibration_base -> rig composition is refused "
+            "for this v10 plan; same-world loads are unaffected",
+        },
     }
     config = {
         "archive": "imported_control",
@@ -548,6 +610,18 @@ def control_plan_archive(
             int(values.timeline.source_timestamps_us[-1]),
         ],
         "source_metadata_location": "metrics_json.imported_control.source_metadata",
+        "adapter_mount": {
+            "parent_frame": MOUNT_PARENT_FRAME,
+            "child_frame": MOUNT_CHILD_FRAME,
+            "joint_type": "fixed",
+            "source": "passed vendor URDF fixed joint chain",
+            "translation_m": mount_translation_m.tolist(),
+            "rpy_deg": mount_rpy_deg.tolist(),
+        },
+        "rig_alignment_available": False,
+        "rig_alignment_source": "unavailable placeholder for the imported named world",
+        "geometry_dtype": "float64 for archived world/robot poses and errors",
+        "command_dtype": "float32 imported command matrix (q, gripper_command)",
     }
 
     hand_values = values.hand.astype(np.float32)
@@ -580,8 +654,8 @@ def control_plan_archive(
         "gripper_tcp_frame": EE_FRAME,
         "gripper_drive_joint": "",
         "adapter_kind": "vendor_fixed",
-        "adapter_translation_m": np.zeros(3, dtype=np.float64),
-        "adapter_rpy_deg": np.zeros(3, dtype=np.float64),
+        "adapter_translation_m": mount_translation_m,
+        "adapter_rpy_deg": mount_rpy_deg,
         "adapter_radius_m": 0.0,
         "gripper_command_names_json": json.dumps(list(values.hand_names)),
         "gripper_command": hand_values,
@@ -590,13 +664,16 @@ def control_plan_archive(
         "gripper_joint_position": np.full(frames, np.nan, dtype=np.float32),
         "gripper_opening_m": np.full(frames, np.nan, dtype=np.float32),
         "omega": np.full(frames, np.nan, dtype=np.float32),
-        "target_position_calibration": target_position_calibration.astype(np.float32),
-        "target_rotation_calibration": target_rotation_calibration.astype(np.float32),
-        "target_position_robot": values.target_positions.astype(np.float32),
-        "achieved_position_calibration": achieved_position_calibration.astype(np.float32),
-        "achieved_rotation_calibration": achieved_rotation_calibration.astype(np.float32),
-        "position_error_m": position_error_m.astype(np.float32),
-        "orientation_error_rad": orientation_error_rad.astype(np.float32),
+        # v10 preserves float64 for world/robot poses and errors: FK is
+        # computed in float64 and the renderer converts transforms itself.
+        # Imported commands stay float32 and clocks stay int64.
+        "target_position_calibration": target_position_calibration,
+        "target_rotation_calibration": target_rotation_calibration,
+        "target_position_robot": values.target_positions,
+        "achieved_position_calibration": achieved_position_calibration,
+        "achieved_rotation_calibration": achieved_rotation_calibration,
+        "position_error_m": position_error_m,
+        "orientation_error_rad": orientation_error_rad,
         "sequential_baseline_q": np.empty((0, len(robot.joint_names)), dtype=np.float32),
         "sequential_baseline_achieved_position_calibration": np.empty(
             (0, 3), dtype=np.float32
@@ -609,8 +686,8 @@ def control_plan_archive(
         "sequential_baseline_metrics_json": json.dumps(
             {"available": False, "reason": not_available}, sort_keys=True
         ),
-        "link_positions_calibration": positions_calibration.astype(np.float32),
-        "robot_joint_placements_calibration": placements_calibration.astype(np.float32),
+        "link_positions_calibration": positions_calibration,
+        "robot_joint_placements_calibration": placements_calibration,
         "robot_visuals_json": json.dumps(kinematics.visual_geometries()),
         "solver_status": "imported_control",
         "config_json": json.dumps(config, sort_keys=True),

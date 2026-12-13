@@ -255,6 +255,21 @@ while the imported residuals are preserved per frame under
 `metrics_json.imported_control`. Joint derivatives use `np.gradient` against
 the actual relative action timestamps, not a median `dt`.
 
+**Mount provenance and archived precision.** `adapter_translation_m`/
+`adapter_rpy_deg` are the vendor fixed chain `tool0 -> rh_forearm`, resolved
+from the passed URDF by the shared `retarget.urdf_frames.fixed_link_transform`
+(the same resolver the Shadow assembly uses); a URDF without that fixed chain
+is refused instead of archiving a zero adapter. In v10, archived world/robot
+poses and errors (`robot_joint_placements_calibration`,
+`link_positions_calibration`, `target_*`/`achieved_*_calibration`,
+`target_position_robot`, `position_error_m`, `orientation_error_rad`) keep
+their float64 FK values; `q`/`gripper_command`/derivatives stay float32 and
+clocks int64. The v10 `T_calibration_rig` is an identity **placeholder**, not a
+measured alignment: `config_json`/`metrics_json` declare
+`rig_alignment_available = false`, and `synthesis.load_plan_motion` refuses a
+v10 `calibration_base -> rig` conversion unless a plan explicitly declares the
+alignment available (same-world loads and legacy v9 rules are unchanged).
+
 Scalar jaw opening (`gripper_opening`, `gripper_opening_m`,
 `gripper_joint_position`) and `omega` are NaN, `gripper_closed` is all false,
 and the `scalar_opening` metrics entry says the articulated command matrix is
