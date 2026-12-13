@@ -58,9 +58,13 @@ def compose_camera_video(ep,layers_dir,robot_run_id,backgrounds,*,object_run_id,
             raise ValueError('background calibration or source layers differ')
         images[name]=cv2.cvtColor(cv2.imread(str(directory/'background.png')),cv2.COLOR_BGR2RGB)
         inputs += [directory/'background.png',directory/'background.json']
-    if set(images)!={'lama','migan','flux_klein'}:
-        raise ValueError('comparison expects LaMa, MI-GAN and FLUX Klein backgrounds')
-    images={name:images[name] for name in ['lama','migan','flux_klein']}
+    if not images:
+        raise ValueError('composition needs at least one selected background')
+    # One view is valid with a single selected background; a 2x2 LaMa/MI-GAN/
+    # FLUX comparison is a benchmark report, not a prerequisite here.
+    order=[name for name in ('lama','migan','flux_klein') if name in images]
+    order+=[name for name in images if name not in order]
+    images={name:images[name] for name in order}
     width,height=robot['camera']['width'],robot['camera']['height']
     fps=robot['fps']
     emit=report or (lambda **_:None)
@@ -73,8 +77,11 @@ def compose_camera_video(ep,layers_dir,robot_run_id,backgrounds,*,object_run_id,
         videos.mkdir()
         encoders={name:_open_encoder(videos/f'{name}.mp4',width,height,fps) for name in images}
         encoders['mesh_objects']=_open_encoder(videos/'mesh_objects.mp4',width,height,fps)
-        for name in ['comparison','object_check']:
-            encoders[name]=_open_encoder(videos/f'{name}.mp4',width*2,height*2,fps)
+        comparison_rows=(len(images)+2)//2
+        encoders['comparison']=_open_encoder(videos/'comparison.mp4',width*2,
+                                             height*comparison_rows,fps)
+        encoders['object_check']=_open_encoder(videos/'object_check.mp4',width*2,height*2,fps)
+        first=next(iter(images))
         successful=False
         try:
             with RecordedSceneReader(ep,(layers['camera'],)) as reader:
@@ -93,14 +100,17 @@ def compose_camera_video(ep,layers_dir,robot_run_id,backgrounds,*,object_run_id,
                             (10,height-12),cv2.FONT_HERSHEY_SIMPLEX,.4,(255,210,80),1)
                         encoders[name][0].stdin.write(np.ascontiguousarray(image).tobytes())
                         panels.append(image)
-                    grid=np.concatenate((np.concatenate(panels[:2],1),np.concatenate(panels[2:],1)),0)
+                    blank=np.zeros((height,width,3),np.uint8)
+                    padded=list(panels)+[blank]*(comparison_rows*2-len(panels))
+                    grid=np.concatenate([np.concatenate(padded[r*2:r*2+2],1)
+                                         for r in range(comparison_rows)],0)
                     encoders['comparison'][0].stdin.write(np.ascontiguousarray(grid).tobytes())
                     empty_layer={k:np.zeros_like(v) for k,v in props.items()}
                     empty_layer['depth_m'][:]=np.inf
-                    object_image=composite_mesh_layers(images['lama'],empty_layer,props)
+                    object_image=composite_mesh_layers(images[first],empty_layer,props)
                     cv2.putText(object_image,'Textured 3D meshes | supplied HO-Cap poses',(10,23),cv2.FONT_HERSHEY_SIMPLEX,.45,(245,245,245),1)
                     encoders['mesh_objects'][0].stdin.write(np.ascontiguousarray(object_image).tobytes())
-                    empty=images['lama'].copy()
+                    empty=images[first].copy()
                     cv2.putText(empty,'Person + four tabletop props removed',(10,23),cv2.FONT_HERSHEY_SIMPLEX,.5,(245,245,245),1)
                     object_grid=np.concatenate((np.concatenate((panels[0],empty),1),np.concatenate((object_image,panels[1]),1)),0)
                     encoders['object_check'][0].stdin.write(np.ascontiguousarray(object_grid).tobytes())

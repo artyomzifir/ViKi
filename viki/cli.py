@@ -1467,7 +1467,7 @@ def _build_parser() -> argparse.ArgumentParser:
     compose.add_argument('episode')
     compose.add_argument('--layers', type=Path, required=True)
     compose.add_argument('--robot-run', required=True)
-    compose.add_argument('--backgrounds-json', required=True, help='mapping of lama, migan and flux_klein to scene_background run IDs')
+    compose.add_argument('--backgrounds-json', required=True, help='mapping of one or more background names to scene_background run IDs; one selected background is enough for a single view')
     compose.add_argument('--object-run', required=True, help='completed textured object mesh render')
     compose.set_defaults(func=_cmd_scene_compose)
 
