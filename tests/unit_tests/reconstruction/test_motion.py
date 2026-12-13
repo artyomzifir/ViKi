@@ -59,12 +59,6 @@ def test_motion_preserves_demo_timing_commands_and_world_poses(recorded_episode)
     assert recipe['robot_motion']['solver_status']=='stalled'
 
 
-@pytest.mark.parametrize('overrides,reason',[
-    ({'coordinate_frame':'hocap_tag_1'},'alignment'),
-    ({'timestamps':np.array([0,0,1])},'increasing'),
-    ({'timestamps':np.array([0.,.04,.1])},'microsecond'),
-    ({'robot_joint_placements_calibration':np.zeros((3,2,4,4))},'placements'),
-])
 def test_legacy_metrics_archived_fk_is_exposed_top_level(recorded_episode):
     legacy = {
         'command_source': 'computed_control',
@@ -84,6 +78,12 @@ def test_legacy_metrics_archived_fk_is_exposed_top_level(recorded_episode):
     assert result.tracking_metrics['archived_fk']==legacy['archived_fk']
 
 
+@pytest.mark.parametrize('overrides,reason',[
+    ({'coordinate_frame':'hocap_tag_1'},'alignment'),
+    ({'timestamps':np.array([0,0,1])},'increasing'),
+    ({'timestamps':np.array([0.,.04,.1])},'microsecond'),
+    ({'robot_joint_placements_calibration':np.zeros((3,2,4,4))},'placements'),
+])
 def test_motion_rejects_unaligned_or_inconsistent_plan(recorded_episode,overrides,reason):
     scene,plan,_ = composition_inputs(recorded_episode,**overrides)
     with pytest.raises(ValueError,match=reason):

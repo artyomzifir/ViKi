@@ -10,6 +10,7 @@ from viki.reconstruction.photographic import (temporal_medoid_plate, measured_ba
                                               default_plate_config, PlateResult, DepthResult)
 from viki.reconstruction.camera_plate import (CameraPlateConfig, CameraPlateResult,
                                              PersonMaskRevision, prepare_camera_plate,
+                                             projected_object_silhouette,
                                              validate_camera_plate_config)
 
 __all__ = ["evaluate_gaussian_scene", "list_scene_evaluations", "prepare_scene_inputs", "list_reconstructions", "reconstruction_artifact", "recorded_preview",
@@ -21,7 +22,8 @@ __all__ = ["evaluate_gaussian_scene", "list_scene_evaluations", "prepare_scene_i
            "PlateResult", "DepthResult",
            "CameraPlateConfig", "CameraPlateResult", "PersonMaskRevision",
            "prepare_camera_plate", "validate_camera_plate_config",
-           "recover_compile_lock", "render_gaussian_model"]
+           "recover_compile_lock", "render_gaussian_model",
+           "projected_object_silhouette"]
 
 from viki.reconstruction.evaluate import evaluate_gaussian_scene, list_scene_evaluations
 from viki.reconstruction.inpainting import create_restorer

@@ -7,7 +7,7 @@ import tarfile
 import cv2
 import numpy as np
 
-from scripts.run_hocap_object_oracle import build_oracle_cloud
+from viki.benchmark import build_oracle_cloud
 
 
 def test_builds_oracle_cloud_directly_from_source_archive(tmp_path):
