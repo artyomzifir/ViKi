@@ -574,3 +574,48 @@ Root still has to compare all target states of the suffix beyond frame 641 with
 the frozen full control after applying the original axis and base transforms.
 No numerical-equality, acceptance or physical-success claim is made here; the
 protected baselines and archived artifacts are untouched.
+
+---
+
+# Integration execution ledger — M7a trajectory export
+
+Date: 2026-12-13. Trajectory bundle schema 5 -> 6 only; no LeRobot, dry-run,
+images or retarget change.
+
+## Completed (review pending)
+
+- **Articulated commands preserved.** `gripper_command (T, C)` is copied
+  verbatim with its dtype and column order, alongside unicode
+  `gripper_command_names` (and `joint_names` for `q`). Both name lists are also
+  written to `meta.json`.
+- **Both clocks.** v10 plans copy `source_timestamps_us` and
+  `source_frame_indices`; `timestamps` remains the unchanged action clock. A
+  v10 plan is accepted only when q/command rows, both clock vectors, names and
+  columns align. Missing source vectors, missing command, missing/duplicate
+  names or a names/columns mismatch rejects that episode explicitly. Legacy
+  plans remain exportable without these blocks.
+- **Command semantics.** Metadata states that rows are sampled joint-position
+  setpoints, held until the next sample, with a terminal final row and
+  derivatives on actual relative timestamps. A next row is explicitly not a
+  fixed 1/30 s action.
+- **Per-block units.** `q`/articulated Shadow `gripper_command` are radians;
+  scalar `gripper_opening` is normalised only for a declared scalar gripper and
+  NaN/unavailable for Shadow. No Robotiq opening is synthesised.
+- **Honest human provenance.** Explicit `hand_fit`/`landmarks` tracks are
+  included and sampled at `source_frame_indices` for v10. `imported_control`
+  no longer falls back to landmark positions; metadata reports
+  `human_track.status = unavailable`, provenance unknown. Legacy plans without
+  `source_pose` keep the old landmark copy but declare provenance unknown.
+- Focused readback and malformed/legacy cases were added to
+  `tests/unit_tests/export/test_trajectory.py`.
+
+## Verification
+
+- `python3 -m py_compile` on the changed exporter and test file: exit 0.
+- No pytest, Docker build, full suite or real-plan export was run in this task.
+
+## Limitations
+
+- Root must export the imported real 831x30 named plan and read it back with
+  numpy only (`allow_pickle=False`). This task makes no numerical or physical
+  acceptance claim.

@@ -36,7 +36,7 @@ from pathlib import Path
 
 import numpy as np
 
-from viki.contracts import Episode, cln_pose_keys
+from viki.contracts import Episode, validate_command_timeline
 from viki.episode import read_status, stage_done
 from viki.labeling import load_labels
 from viki.retarget import load_archive, plan_episode
@@ -45,7 +45,7 @@ from viki.runs import recording, stage_provenance, load_run, manifest_path, atom
 logger = logging.getLogger(__name__)
 
 SCHEMA = "viki_trajectory_bundle"
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 #: Arrays copied verbatim from ``plan.h5``. Each is per-frame unless noted.
 _PLAN_ARRAYS = (
@@ -56,6 +56,7 @@ _PLAN_ARRAYS = (
     "gripper_opening",                  # (T,) normalised 0 closed .. 1 open
     "gripper_opening_m",                # (T,) URDF pad-centre separation in plan v9, m
     "gripper_joint_position",           # (T,) drive joint, rad
+    "gripper_command",                  # (T, C) named articulated hand/wrist columns
     "omega",                            # (T,) per-frame evidence weight
     "target_position_calibration",      # (T, 3) commanded tool point, m
     "target_rotation_calibration",      # (T, 3, 3)
@@ -71,6 +72,87 @@ def _plan_scalar(arc, key, default=None):
     return arc[key] if key in arc else default
 
 
+def _declared_names(arc, key: str, label: str) -> list[str]:
+    """Read an ordered JSON name list without guessing or truncating it."""
+    raw = str(_plan_scalar(arc, key, "")).strip()
+    if not raw:
+        return []
+    try:
+        value = json.loads(raw)
+    except ValueError as exc:
+        raise ValueError(f"{label} is not valid JSON: {exc}") from exc
+    if not isinstance(value, list) or not all(
+        isinstance(item, str) and item.strip() for item in value
+    ):
+        raise ValueError(f"{label} must be a list of non-empty strings")
+    if len(set(value)) != len(value):
+        raise ValueError(f"{label} contains duplicate names")
+    return value
+
+
+def _command_semantics(source_clock: bool | None) -> dict:
+    """Describe exactly how a command row may be interpreted."""
+    return {
+        "kind": "sampled_joint_position_setpoints",
+        "arm": "q columns follow joint_names; values are joint positions",
+        "hand": "gripper_command columns follow gripper_command_names; the scalar "
+                "opening is not a substitute for articulated commands",
+        "sample_clock": "row t is sampled at action timestamp timestamps[t] "
+                        "(microseconds); original values are copied unchanged",
+        "interval_semantics": "row t is held from timestamps[t] until "
+                              "timestamps[t+1]",
+        "terminal_semantics": "the final row is a terminal setpoint with no "
+                              "following sample",
+        "derivative_clock": "joint derivatives use the actual relative action "
+                            "timestamps, not a nominal frame rate",
+        "not_fixed_rate": "row t+1 is a later sample, not a fixed 1/30 s action",
+        "source_clock": (
+            "declared per episode; each episode's source_clock records whether "
+            "source_timestamps_us/source_frame_indices are available"
+            if source_clock is None else
+            "source_timestamps_us is the recording clock and "
+            "source_frame_indices maps each action row to its recording frame"
+            if source_clock else
+            "unavailable: this plan declares no recording clock or frame map"
+        ),
+    }
+
+
+def _unit_block(record: dict, arrays: dict) -> dict:
+    articulated = record["gripper_model"] == "shadow_hand_right"
+    scalar_known = (
+        not articulated and bool(record["gripper_model"])
+        and "gripper_opening" in arrays
+    )
+    return {
+        "q": "rad",
+        "joint_velocity": "rad/s",
+        "joint_acceleration": "rad/s^2",
+        "gripper_command": (
+            "rad, articulated Shadow hand/wrist joint positions"
+            if articulated else
+            "declared hand/wrist joint coordinates; units are unknown for this plan"
+        ),
+        "gripper_opening": (
+            "unavailable (NaN): an articulated hand has no single scalar opening"
+            if articulated else (
+                "normalised, 0 closed .. 1 open" if scalar_known else
+                "unknown: this plan declares no scalar gripper model"
+            )
+        ),
+        "gripper_opening_m": (
+            "unavailable (NaN)" if articulated else
+            "m, pad-centre separation, when present"
+        ),
+        "gripper_joint_position": "rad" if not articulated else "unavailable (NaN)",
+        "timestamps": "us (host monotonic action clock)",
+        "source_timestamps_us": "us (recording clock)" if record["source_clock"]["available"]
+                               else "unavailable",
+        "source_frame_indices": "recording frame index"
+                                if record["source_clock"]["available"] else "unavailable",
+    }
+
+
 def _episode_bundle(ep: Episode) -> tuple[dict, dict]:
     """One episode's arrays and its provenance record."""
     with load_archive(ep.plan_h5) as arc:
@@ -78,7 +160,13 @@ def _episode_bundle(ep: Episode) -> tuple[dict, dict]:
         for key in _PLAN_ARRAYS:
             if key in arc:
                 arrays[key] = np.asarray(arc[key])
-        joint_names = json.loads(str(_plan_scalar(arc, "joint_names_json", "[]")))
+        joint_names = _declared_names(arc, "joint_names_json", "joint_names_json")
+        hand_names = _declared_names(
+            arc, "gripper_command_names_json", "gripper_command_names_json"
+        )
+        schema_version = int(_plan_scalar(arc, "schema_version", 0))
+        has_source = "source_timestamps_us" in arc
+        has_frames = "source_frame_indices" in arc
         record = {
             "robot": str(_plan_scalar(arc, "robot", "")),
             "robot_key": str(_plan_scalar(arc, "robot_key", "")),
@@ -89,32 +177,178 @@ def _episode_bundle(ep: Episode) -> tuple[dict, dict]:
             "fps": float(_plan_scalar(arc, "fps", 0.0)),
             "dt": float(_plan_scalar(arc, "dt", 0.0)),
             "solver_status": str(_plan_scalar(arc, "solver_status", "")),
+            "plan_schema_version": schema_version,
             "joint_names": joint_names,
+            "gripper_command_names": hand_names,
             "source_pose": str(_plan_scalar(arc, "source_pose", "")),
             "retarget_config": json.loads(str(_plan_scalar(arc, "config_json", "{}"))),
             "retarget_metrics": json.loads(str(_plan_scalar(arc, "metrics_json", "{}"))),
         }
 
+        # v10 declares both clocks.  A half-declared timeline is malformed, not
+        # an invitation to drop the articulation or invent a clock.
+        if has_source != has_frames:
+            missing = "source_frame_indices" if has_source else "source_timestamps_us"
+            raise ValueError(f"plan declares one source clock vector but is missing {missing}")
+        if schema_version >= 10 and not (has_source and has_frames):
+            raise ValueError(
+                "schema v10 plan is missing source_timestamps_us/source_frame_indices"
+            )
+        if has_source:
+            source_raw = np.asarray(arc["source_timestamps_us"])
+            frames_raw = np.asarray(arc["source_frame_indices"])
+            # Validate the exact source->action correspondence before copying.
+            validate_command_timeline(source_raw, arrays.get("timestamps", ()), frames_raw)
+            arrays["source_timestamps_us"] = source_raw
+            arrays["source_frame_indices"] = frames_raw
+            record["source_clock"] = {
+                "available": True,
+                "source_timestamps_us": "recording clock, microseconds",
+                "action_timestamps": "timestamps, microseconds, original values unchanged",
+                "source_frame_indices": "recording frame for each action row",
+            }
+        else:
+            record["source_clock"] = {
+                "available": False,
+                "source_timestamps_us": "unavailable",
+                "source_frame_indices": "unavailable",
+                "reason": "this plan predates schema v10 and declares no recording clock",
+            }
+
+        frames = int(len(arrays.get("timestamps", [])))
+        q = arrays.get("q")
+        command = arrays.get("gripper_command")
+        if q is not None:
+            if q.ndim != 2:
+                raise ValueError("q must be a 2-D (T, nq) array")
+            if frames and q.shape[0] != frames:
+                raise ValueError("q row count does not match timestamps")
+        if command is not None:
+            if command.ndim != 2:
+                raise ValueError("gripper_command must be a 2-D (T, C) array")
+            if frames and command.shape[0] != frames:
+                raise ValueError("gripper_command row count does not match timestamps")
+        if joint_names and q is not None and len(joint_names) != q.shape[1]:
+            raise ValueError(
+                f"joint_names declares {len(joint_names)} columns but q has {q.shape[1]}"
+            )
+        if hand_names and command is not None and len(hand_names) != command.shape[1]:
+            raise ValueError(
+                "gripper_command_names declares "
+                f"{len(hand_names)} columns but gripper_command has {command.shape[1]}"
+            )
+        if schema_version >= 10:
+            if command is None:
+                raise ValueError("schema v10 plan is missing gripper_command")
+            if not hand_names:
+                raise ValueError("schema v10 plan declares no gripper_command_names")
+            if not joint_names:
+                raise ValueError("schema v10 plan declares no joint_names")
+        if joint_names:
+            arrays["joint_names"] = np.asarray(joint_names, dtype=str)
+        if hand_names:
+            arrays["gripper_command_names"] = np.asarray(hand_names, dtype=str)
+        record["units"] = _unit_block(record, arrays)
+        record["command_semantics"] = _command_semantics(has_source)
+
     # The human trajectory the plan was derived from. Carried so the bundle can
-    # be audited against its source without the episode directory.
-    if ep.cln_npz.exists():
-        with np.load(ep.cln_npz, allow_pickle=False) as cln:
-            p_key, r_key = cln_pose_keys(cln.files, record["source_pose"])
-            if record["source_pose"] == "hand_fit" and p_key != "hand_fit_positions":
-                raise ValueError("plan uses hand_fit but cln.npz has no hand_fit pose")
-            arrays["hand_position_rig"] = np.asarray(cln[p_key], np.float32)
-            arrays["hand_rotation_rig"] = np.asarray(cln[r_key], np.float32)
-            arrays["hand_valid"] = np.asarray(cln["valid"], bool)
-            if "observed_mask" in cln.files:
-                arrays["hand_observed_mask"] = np.asarray(cln["observed_mask"], bool)
-            if "geometry_support_mask" in cln.files:
-                arrays["hand_pose_supported"] = np.asarray(cln["geometry_support_mask"], bool)
-            record["perception_profile"] = (
-                str(cln["perception_profile"]) if "perception_profile" in cln.files else ""
-            )
-            record["hand_pose_source"] = (
-                "hand_fit" if p_key.startswith("hand_fit") else "landmarks"
-            )
+    # be audited against its source without the episode directory.  It is only
+    # copied when the plan names it; imported_control never falls back to the
+    # recording landmarks, which are not the source of the imported command.
+    record["human_track"] = {
+        "status": "unavailable",
+        "source_pose": record["source_pose"] or "unknown",
+        "reason": "cln.npz is absent",
+    }
+    explicit = record["source_pose"] in {"hand_fit", "landmarks"}
+    legacy = not record["source_pose"]
+    if record["source_pose"] == "imported_control":
+        record["human_track"] = {
+            "status": "unavailable",
+            "source_pose": "imported_control",
+            "reason": "the imported command has no declared human pose source; "
+                      "recording landmarks are not the source of this command and "
+                      "are not copied as if they were",
+            "provenance": "unknown",
+        }
+    elif record["source_pose"] not in {"hand_fit", "landmarks", ""}:
+        record["human_track"] = {
+            "status": "unavailable",
+            "source_pose": record["source_pose"],
+            "reason": "the plan names an unrecognized human pose source",
+            "provenance": "unknown",
+        }
+    if explicit or legacy:
+        if ep.cln_npz.exists():
+            with np.load(ep.cln_npz, allow_pickle=False) as cln:
+                if explicit:
+                    p_key, r_key = (
+                        ("hand_fit_positions", "hand_fit_rotations")
+                        if record["source_pose"] == "hand_fit"
+                        else ("positions", "rotations")
+                    )
+                    if record["source_pose"] == "hand_fit" and not {
+                        p_key, r_key
+                    }.issubset(cln.files):
+                        raise ValueError("plan uses hand_fit but cln.npz has no hand_fit pose")
+                    if record["source_pose"] == "landmarks" and not {
+                        p_key, r_key
+                    }.issubset(cln.files):
+                        raise ValueError("plan uses landmarks but cln.npz has no landmark pose")
+                else:
+                    # Legacy plans without source_pose kept this behaviour.
+                    p_key, r_key = "positions", "rotations"
+
+                positions = np.asarray(cln[p_key], np.float32)
+                rotations = np.asarray(cln[r_key], np.float32)
+                valid = np.asarray(cln["valid"], bool)
+                observed = (
+                    np.asarray(cln["observed_mask"], bool)
+                    if "observed_mask" in cln.files else None
+                )
+                supported = (
+                    np.asarray(cln["geometry_support_mask"], bool)
+                    if "geometry_support_mask" in cln.files else None
+                )
+                index = None
+                if "source_frame_indices" in arrays:
+                    index = np.asarray(arrays["source_frame_indices"], np.int64)
+                    if np.any(index < 0) or np.any(index >= len(positions)):
+                        raise ValueError(
+                            "source_frame_indices fall outside cln.npz's recording frames"
+                        )
+                    positions = positions[index]
+                    rotations = rotations[index]
+                    valid = valid[index]
+                    observed = observed[index] if observed is not None else None
+                    supported = supported[index] if supported is not None else None
+                arrays["hand_position_rig"] = positions
+                arrays["hand_rotation_rig"] = rotations
+                arrays["hand_valid"] = valid
+                if observed is not None:
+                    arrays["hand_observed_mask"] = observed
+                if supported is not None:
+                    arrays["hand_pose_supported"] = supported
+                record["perception_profile"] = (
+                    str(cln["perception_profile"]) if "perception_profile" in cln.files else ""
+                )
+                record["hand_pose_source"] = (
+                    "hand_fit" if p_key.startswith("hand_fit") else "landmarks"
+                )
+                record["human_track"] = {
+                    "status": "included",
+                    "source_pose": record["hand_pose_source"],
+                    "alignment": (
+                        "sampled at source_frame_indices"
+                        if index is not None else "legacy full-track copy"
+                    ),
+                    "provenance": (
+                        record["hand_pose_source"] if explicit
+                        else "unknown: legacy plan declares no source_pose; the "
+                             "landmark track is copied as before and is not certified "
+                             "as the command source"
+                    ),
+                }
 
     meta = json.loads(ep.meta_path.read_text()) if ep.meta_path.exists() else {}
     labels = load_labels(ep)
@@ -227,8 +461,15 @@ def export_trajectories(
         "units": {
             "position": "m", "rotation": "rotation matrix, row-major",
             "angle": "rad", "time": "s", "timestamps": "us (host monotonic)",
-            "gripper_opening": "normalised, 0 closed .. 1 open",
+            "joint_velocity": "rad/s", "joint_acceleration": "rad/s^2",
+            "gripper_command": "declared hand/wrist joint coordinates; radians "
+                               "for an articulated Shadow hand, unknown otherwise",
+            "gripper_opening": "normalised, 0 closed .. 1 open when available; "
+                               "NaN for an articulated hand with no scalar opening",
+            "source_timestamps_us": "us (recording clock) when declared by the plan",
+            "source_frame_indices": "recording frame index when declared by the plan",
         },
+        "command_semantics": _command_semantics(None),
         "frames": {
             "poses": "calibration frame (ChArUco board origin) unless a key says _rig",
             "hand_*": "rig frame (reference camera); T_calibration_rig is in plan.h5",

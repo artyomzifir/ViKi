@@ -31,9 +31,35 @@ Units are metres, radians, seconds and microseconds. Poses are in the
 **calibration** frame (ChArUco board origin) unless the key ends `_rig`, and the
 manifest says so rather than leaving it to be assumed.
 
+Bundle schema v6 copies the complete articulated command rather than dropping
+it. `gripper_command (T, C)`, `source_timestamps_us (T,)` and
+`source_frame_indices (T,)` are copied verbatim when the plan declares them;
+`joint_names` and `gripper_command_names` are written as unicode arrays
+(`allow_pickle=False`) and repeated in metadata. `timestamps` remains the
+original action clock. v10 is validated as a whole: missing source clock,
+missing command, missing names, duplicate names, or a names/columns mismatch
+rejects that episode instead of silently exporting a partial articulation.
+Legacy plans without these fields stay exportable; their metadata declares the
+optional blocks unavailable and does not invent commands or timestamps.
+
+Commands are **sampled joint-position setpoints at the action timestamps**:
+row `t` is held from `timestamps[t]` until `timestamps[t+1]`, and the final row
+is terminal. A later row is not a fixed `1/30 s` action; derivatives use the
+actual relative timestamps. Units are recorded per block: `q` and articulated
+Shadow `gripper_command` are radians, scalar `gripper_opening` is normalised
+only when the plan declares a scalar gripper, and is NaN/unavailable for an
+articulated hand. No Robotiq opening is fabricated for Shadow.
+
+The human track is copied only when the plan explicitly names `hand_fit` or
+`landmarks`; for v10 it is sampled at `source_frame_indices`. An
+`imported_control` plan never falls back to the recording landmarks, because
+they are not the source of the imported command; its metadata records
+`human_track.status = unavailable`. Legacy plans without `source_pose` keep the
+old landmark copy but declare provenance `unknown`.
+
 Bundle schema v5 retains v4's `segment`, `object_model`, and `object_relative`
 provenance in episode metadata and copies their optional sidecars only when
-their stages are complete. The trajectory arrays remain unchanged.
+their stages are complete.
 
 V5 adds the selected `plan_run_id`, `export_run_id`, per-stage provenance states,
 and `provenance/` with upstream run manifests and Python source snapshots.
@@ -58,6 +84,10 @@ target transforms and must not become policy examples.
 | array | what |
 |---|---|
 | `q`, `joint_velocity`, `joint_acceleration` | robot joint trajectory, rad |
+| `joint_names` | `(nq,)` unicode array, `q` column order |
+| `gripper_command` | `(T, C)` articulated hand/wrist command, copied verbatim |
+| `gripper_command_names` | `(C,)` unicode array, `gripper_command` column order |
+| `source_timestamps_us`, `source_frame_indices` | v10 only: recording clock and frame per action row |
 | `q_approach` | home → first frame, not per-frame |
 | `gripper_opening`, `gripper_opening_m`, `gripper_joint_position` | normalised command, URDF pad-centre gap in plan v9 (linear nominal width in older plans), drive joint |
 | `target_position_calibration`, `target_rotation_calibration` | commanded tool pose |

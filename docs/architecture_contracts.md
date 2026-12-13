@@ -356,11 +356,20 @@ export_dataset(episode_ids, out_dir, *, fps=15, plan_id=None) -> str   # нуж�
 <out>/episodes/<id>/object_relative.npz
 ```
 
-Массив `trajectory.npz`: `timestamps`, `q`, `joint_velocity`, `joint_acceleration`,
-`gripper_opening`, `gripper_opening_m`, `gripper_joint_position`, `omega`,
+Массив `trajectory.npz` (schema v6): `timestamps` (исходный такт действий),
+`q`, `joint_velocity`, `joint_acceleration`, `joint_names`,
+`gripper_command`, `gripper_command_names`, `gripper_opening`,
+`gripper_opening_m`, `gripper_joint_position`, `omega`,
 `target_position_calibration`, `target_rotation_calibration`,
 `achieved_position_calibration`, `achieved_rotation_calibration`,
 `position_error_m`, `orientation_error_rad`, `q_approach` (не покадровый).
+Для v10 также копируются `source_timestamps_us` и `source_frame_indices`.
+`joint_names`/`gripper_command_names` — unicode-массивы, читаемые с
+`allow_pickle=False`; те же имена и порядок колонок записаны в `meta.json`.
+Команды — выборочные setpoint-ы в такт `timestamps`; строка `t` удерживается
+до `timestamps[t+1]`, последняя терминальна, и это не фиксированный шаг 1/30 с.
+`imported_control` не подменяется landmark-треком; human track копируется только
+для явных `hand_fit`/`landmarks` и выравнивается по `source_frame_indices`.
 
 `export_dataset` требует `retarget` + `replay` без `reject`, непустой `task` в labels.
 
