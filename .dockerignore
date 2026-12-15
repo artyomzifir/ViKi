@@ -17,3 +17,34 @@ ENV/
 dist/
 build/
 *.log
+# Runtime data, weights and outputs: bind-mounted at run time, never baked in.
+# The tracked default configuration is the one data/ file a build may need.
+data/*
+!data/default_configuration.json
+models/
+intermediates/
+datasets/
+exports/
+logs/
+output/
+paper/
+docs/
+
+# Python/cache clutter
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.cache/
+*.npz
+*.h5
+*.hdf5
+*.ply
+*.onnx
+*.pt
+*.pth
+*.ckpt
+*.mp4
+*.mkv
+*.bag

@@ -19,6 +19,7 @@ from viki.dsp import smooth_landmark_sequence, interpolate_nans
 from viki.perception.hand_angles import compute_end_effector_pose
 from viki.contracts import HAND_LM_COUNT, LM
 import viki.config as config
+from viki.runs import artifact, tracked, configuration
 
 logger = logging.getLogger(__name__)
 
@@ -749,6 +750,15 @@ def _configure_episode_inputs(
         return
     joints = ep.raw_dir / "joints3d.npz"
     observations = ep.raw_dir / "observations.npz"
+    from viki.runs import current_run, load_run, artifact
+    active = current_run()
+    if active is not None and active.stage == "prepare" and observations.is_file():
+        for parent in active.value["dependencies"]:
+            if parent["stage"] == "extract":
+                extraction = load_run(ep, "extract", parent["run_id"])
+                if artifact(ep, observations) not in extraction["outputs"]:
+                    raise ValueError("observations.npz is not an output of the current extract run; "
+                                     "extract again with observations enabled")
     try:
         if observations.exists() and (
             force_triangulation
@@ -826,6 +836,40 @@ def generate_stage_checkpoints(
     return outputs
 
 
+def prepare_input_preflight(ep, cfg=None) -> dict:
+    """Pin every recording input ``prepare_episode`` actually reads.
+
+    Public helper shared by the workflow normalizer, the durable executor and
+    the tracked stage.  Missing optional sidecars keep a ``missing`` artifact
+    descriptor, so their later appearance changes the request; ``joints3d`` is
+    an input only when ``observations.npz`` cannot rebuild it.
+    """
+    from viki.perception import get_profile
+
+    values = dict(cfg or {})
+    profile = get_profile(values.get("profile"))
+    defaults = configuration(("PERCEPTION_", "SKELETON_", "GRIPPER"))
+    paths = [ep.rec_npz, ep.raw_dir / "timestamps.json",
+             ep.raw_dir / "observations.npz", ep.raw_dir / "observations_meta.json",
+             ep.raw_dir / "intrinsics.json", ep.raw_dir / "extrinsics.json"]
+    if not (ep.raw_dir / "observations.npz").is_file():
+        paths.append(ep.raw_dir / "joints3d.npz")
+    return {"config": values, "defaults": defaults, "profile_spec": profile,
+            "inputs": [artifact(ep, path) for path in paths]}
+
+
+def _prepare_spec(args):
+    ep = args["ep"]
+    preflight = prepare_input_preflight(
+        ep, {k: v for k, v in args.items() if k not in {"ep", "report"}})
+    values = dict(preflight["config"])
+    values["profile_spec"] = preflight["profile_spec"]
+    values["defaults"] = preflight["defaults"]
+    return {"config": values, "inputs": preflight["inputs"], "outputs": [ep.cln_npz],
+            "dependencies": ["extract"]}
+
+
+@tracked("prepare", _prepare_spec)
 def prepare_episode(
     ep, window_length: int = 7, polyorder: int = 2, interp_max_gap: int | None = None,
     report=None, profile: str | None = None,
@@ -839,7 +883,7 @@ def prepare_episode(
     import tempfile
 
     from viki.episode import clear_stage, mark_stage, stage_done
-    from viki.perception.profiles import get_profile
+    from viki.perception import get_profile
 
     profile_spec = get_profile(profile)
     if profile_spec is not None:
@@ -892,6 +936,21 @@ def prepare_episode(
             require_triangulation=profile_spec is not None,
         )
 
+        from viki.runs import current_run
+        run = current_run()
+        if run is not None:
+            if pp.joints3d_path is not None:
+                run.add_inputs([pp.joints3d_path])
+            run.value["effective_config"] = {
+                "window_length": window_length, "polyorder": polyorder,
+                **{key: getattr(pp, key) for key in (
+                    "fusion_mode", "fused_interpolation", "fused_extrapolate_edges",
+                    "interp_max_gap", "interp_max_gap_ms", "sg_window_ms", "pose_source",
+                    "confidence_alpha", "confidence_calibration", "palm_evidence",
+                    "coordinate_frame", "gripper_name")},
+            }
+            run.save()
+
         _, _ = pp.smooth_recording("rec-ep.npz", window_length, polyorder)
         shutil.copy(stage_p / "cln-ep.npz", ep.cln_npz)
 
@@ -905,7 +964,7 @@ def prepare_episode(
     )
     if hand_fit:
         try:
-            from viki.perception.hand_fit import refine_cln
+            from viki.perception import refine_cln
 
             refine_cln(ep, report=report)
             from viki.prepare.checkpoints import atomic_savez, write_comparison

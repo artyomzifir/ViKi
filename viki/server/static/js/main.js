@@ -9,6 +9,8 @@ import * as perception from './perception.js';
 import * as retarget from './retarget.js';
 import * as viewer from './viewer.js';
 import * as exportTab from './export.js';
+import * as offline from './offline.js';
+import * as sceneStudio from './scene_studio.js';
 import * as configModal from './config.js';
 
 const TABS = {
@@ -16,6 +18,8 @@ const TABS = {
   record: { label: 'Record', mod: record },
   extract: { label: 'Extract', mod: perception },
   retarget: { label: 'Retarget', mod: retarget },
+  scene: { label: 'Scene Studio', mod: sceneStudio },
+  offline: { label: 'Offline', mod: offline },
   export: { label: 'Export', mod: exportTab },
   viewer: { label: 'Viewer', mod: viewer },
 };

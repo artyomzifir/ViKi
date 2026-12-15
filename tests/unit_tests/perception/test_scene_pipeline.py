@@ -83,6 +83,11 @@ def test_scene_pipeline_is_tracked_and_resumable(tmp_path, monkeypatch):
     assert scene_perception_episode(ep, ScenePerceptionOpts(object_count=2)) == result
     assert len(calls) == 4
 
+    # A changed automatic prompt recipe cannot reuse the old masks merely
+    # because the prompt path and completed-stage flags are unchanged.
+    scene_perception_episode(ep, ScenePerceptionOpts(object_count=3))
+    assert [item[0] for item in calls[4:]] == ["prompts", "masks", "lift", "models"]
+
     # Re-lifting changed masks/depth invalidates the downstream model instead
     # of exporting a stale object geometry under a completed-stage claim.
     lift_segmented_episode(ep)
@@ -125,7 +130,7 @@ def test_scene_pipeline_adopts_valid_pre_stage_artifacts(tmp_path, monkeypatch):
     monkeypatch.setattr("viki.perception.scene.lift_segmentation_to_3d", should_not_run)
     monkeypatch.setattr("viki.perception.scene.build_object_models", should_not_run)
 
-    assert scene_perception_episode(ep) == ep.object_models_npz
+    assert scene_perception_episode(ep, ScenePerceptionOpts(adopt_legacy=True)) == ep.object_models_npz
     stages = read_status(ep)["stages"]
     assert stages["segment"]["lifted_3d"] is True
     assert stages["object_model"]["objects"] == 1

@@ -17,6 +17,7 @@ import numpy as np
 
 from viki.contracts import Episode
 from viki.episode import clear_stage, mark_stage, read_status, stage_done
+from viki.runs import tracked, raw_inputs, configuration
 from viki.perception.auto_prompts import AutoPromptConfig, generate_auto_prompts
 from viki.perception.object_model import (
     OBJECT_MODEL_SCHEMA,
@@ -165,6 +166,7 @@ class ScenePerceptionOpts:
     prompt_frame_attempts: int = 6
     auto_prompts: AutoPromptConfig | None = None
     object_model: ObjectModelConfig = field(default_factory=ObjectModelConfig)
+    adopt_legacy: bool = False
 
     def prompt_config(self) -> AutoPromptConfig:
         if self.auto_prompts is not None:
@@ -184,6 +186,14 @@ class ScenePerceptionOpts:
         )
 
 
+def _segment_spec(args):
+    ep = args["ep"]
+    return {"config": {k: v for k, v in args.items() if k not in {"ep", "report", "prompts", "checkpoint"}},
+            "inputs": raw_inputs(ep) + [Path(args["prompts"]), Path(args["checkpoint"])],
+            "outputs": lambda result: [Path(result) / "meta.json"] + sorted(Path(result).rglob("masks_*.npz"))}
+
+
+@tracked("segment", _segment_spec)
 def segment_episode(
     ep: Episode,
     prompts: str | Path,
@@ -192,6 +202,7 @@ def segment_episode(
     chunk_frames: int = 100,
     max_frames: int | None = None,
     render_overlay: bool = True,
+    prompt_generation: AutoPromptConfig | None = None,
     report: Report | None = None,
 ) -> Path:
     """Run SAM masks as a tracked episode stage."""
@@ -210,6 +221,16 @@ def segment_episode(
     return output
 
 
+def _lift_spec(args):
+    ep = args["ep"]
+    root = Path(args["segmentation_dir"]) if args["segmentation_dir"] else ep.segmentation_dir
+    return {"config": {"stride": args["stride"], "voxel_m": args["voxel_m"],
+                       "defaults": configuration(("CLOUD_",))},
+            "inputs": raw_inputs(ep) + [root / "meta.json"] + sorted(root.rglob("masks_*.npz")),
+            "outputs": lambda result: [Path(result)], "dependencies": ["segment"]}
+
+
+@tracked("segment_lift", _lift_spec)
 def lift_segmented_episode(
     ep: Episode,
     segmentation_dir: str | Path | None = None,
@@ -232,6 +253,15 @@ def lift_segmented_episode(
     return output
 
 
+def _object_spec(args):
+    ep = args["ep"]
+    root = Path(args["segmentation_dir"]) if args["segmentation_dir"] else ep.segmentation_dir
+    return {"config": args["config"] or ObjectModelConfig(),
+            "inputs": [root / "semantic_cloud"], "outputs": lambda result: [Path(result)],
+            "dependencies": ["segment_lift"]}
+
+
+@tracked("object_model", _object_spec)
 def build_object_models_episode(
     ep: Episode,
     segmentation_dir: str | Path | None = None,
@@ -257,6 +287,7 @@ def _segment_has_3d(ep: Episode) -> bool:
     entry = read_status(ep).get("stages", {}).get("segment", {})
     return bool(
         entry.get("done")
+        and stage_done(ep, "segment")
         and entry.get("lifted_3d")
         and (ep.segmentation_dir / "meta.json").is_file()
         and (ep.segmentation_dir / "semantic_cloud" / "meta.json").is_file()
@@ -282,10 +313,26 @@ def scene_perception_episode(
     if options.object_count <= 0:
         raise ValueError("object_count must be positive")
 
+    # A known stale result must never be re-adopted as a legacy artifact.
+    stages = read_status(ep).get("stages", {})
+    prompts_path = Path(options.prompts) if options.prompts is not None else ep.scene_prompts_path
+    generation = options.prompt_config() if options.prompts is None else None
+    if stages.get("segment", {}).get("run_id") and not segment_episode.is_current(
+            ep, prompts_path, checkpoint=options.checkpoint, chunk_frames=options.chunk_frames,
+            render_overlay=options.render_overlay, prompt_generation=generation):
+        force = True
+    if stages.get("segment_lift", {}).get("run_id") and not lift_segmented_episode.is_current(
+            ep, stride=options.depth_stride, voxel_m=options.voxel_m):
+        clear_stage(ep, "segment_lift")
+        mark_stage(ep, "segment", lifted_3d=False)
+    if stages.get("object_model", {}).get("run_id") and not build_object_models_episode.is_current(
+            ep, config=options.object_model):
+        clear_stage(ep, "object_model")
+
     # v0.0.2 was developed against already-generated probe artifacts. Adopt a
     # valid legacy artifact into the formal stage graph instead of spending
     # minutes rerunning SAM solely because old status.json lacks the new keys.
-    if not force and not stage_done(ep, "segment"):
+    if options.adopt_legacy and not force and not stage_done(ep, "segment") and not stages.get("segment", {}).get("run_id"):
         semantic_meta = ep.segmentation_dir / "semantic_cloud" / "meta.json"
         if (ep.segmentation_dir / "meta.json").is_file() and semantic_meta.is_file():
             _mark_segment_masks(
@@ -294,8 +341,14 @@ def scene_perception_episode(
                 options.prompts or ep.scene_prompts_path,
             )
             _mark_segment_3d(ep, semantic_meta.parent)
-    if not force and not stage_done(ep, "object_model") and ep.object_models_npz.is_file():
+    if options.adopt_legacy and not force and not stage_done(ep, "object_model") and not stages.get("object_model", {}).get("run_id") and ep.object_models_npz.is_file():
         _mark_object_model(ep, ep.object_models_npz)
+
+    if not options.adopt_legacy:
+        if not stages.get("segment", {}).get("run_id"):
+            force = True
+        elif not stages.get("object_model", {}).get("run_id"):
+            clear_stage(ep, "object_model")
 
     if force or not _segment_has_3d(ep):
         masks_ready = (
@@ -319,6 +372,7 @@ def scene_perception_episode(
                 checkpoint=options.checkpoint,
                 chunk_frames=options.chunk_frames,
                 render_overlay=options.render_overlay,
+                prompt_generation=generation,
                 report=progress,
             )
         lift_segmented_episode(

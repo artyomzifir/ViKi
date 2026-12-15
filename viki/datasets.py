@@ -34,6 +34,14 @@ def episodes_root() -> Path:
     return Path(getattr(config, "EPISODES_DIR", "data/episodes"))
 
 
+def resolve_episode(path: str) -> Episode:
+    """Resolve an API episode selector within configured recording roots."""
+    root = _assert_inside(Path(path))
+    if not (root / "raw").is_dir():
+        raise FileNotFoundError(f"no recorded episode at {path}")
+    return Episode(root)
+
+
 def safe_name(name: str) -> str:
     cleaned = "".join(c for c in name if c.isalnum() or c in "-_. ").strip()
     if not cleaned or cleaned in {".", ".."}:
@@ -57,12 +65,28 @@ def _assert_inside(path: Path) -> Path:
 # ── datasets ──────────────────────────────────────────────────────────────
 
 
+def _episode_directories(root: Path) -> list[Path]:
+    """Capture layout and imported ``dataset/episodes/<id>``; no recursive scan.
+
+    Diagnostics and an episode's isolated evaluation recordings must not be
+    mistaken for additional demonstrations.
+    """
+    if not root.is_dir():
+        return []
+    candidates=list(root.iterdir())
+    nested=root / "episodes"
+    if nested.is_dir():
+        candidates.extend(nested.iterdir())
+    return sorted((p for p in candidates if p.is_dir() and
+                   ((p / "raw").is_dir() or (p / "meta.json").is_file())),reverse=True)
+
+
 def list_datasets() -> list[dict]:
     root = datasets_root()
     root.mkdir(parents=True, exist_ok=True)
     out = []
     for d in sorted(p for p in root.iterdir() if p.is_dir()):
-        eps = [e for e in d.iterdir() if e.is_dir()]
+        eps = _episode_directories(d)
         out.append({"name": d.name, "path": str(d), "episodes": len(eps)})
     return out
 
@@ -96,6 +120,9 @@ def delete_dataset(name: str) -> None:
 
 def _episode_summary(d: Path, dataset: str | None) -> dict:
     ep = Episode(root=d)
+    from viki.retarget import plan_episode
+    from viki.runs import stage_provenance
+    ep = plan_episode(ep)
     meta = json.loads(ep.meta_path.read_text()) if ep.meta_path.exists() else {}
     labels = meta.get("labels") or {}
     stages = read_status(ep).get("stages", {})
@@ -114,6 +141,7 @@ def _episode_summary(d: Path, dataset: str | None) -> dict:
         "frames": frames,
         "duration_s": duration_s,
         "stages": stages,
+        "plan_provenance": stage_provenance(ep, "retarget"),
         "has": {
             "raw": ep.raw_dir.is_dir(),
             "rec": ep.rec_npz.exists(),
@@ -132,14 +160,14 @@ def list_episodes(dataset: str | None = None) -> list[dict]:
     if dataset is not None:
         d = dataset_dir(dataset)
         if d.is_dir():
-            for e in sorted((p for p in d.iterdir() if p.is_dir()), reverse=True):
+            for e in _episode_directories(d):
                 out.append(_episode_summary(e, dataset))
         return out
 
     root = datasets_root()
     root.mkdir(parents=True, exist_ok=True)
     for ds in sorted(p for p in root.iterdir() if p.is_dir()):
-        for e in sorted((p for p in ds.iterdir() if p.is_dir()), reverse=True):
+        for e in _episode_directories(ds):
             out.append(_episode_summary(e, ds.name))
 
     legacy = episodes_root()

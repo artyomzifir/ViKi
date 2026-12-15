@@ -630,3 +630,105 @@ button.scene-legend-row:focus-visible { outline: 1px solid var(--accent); outlin
 .wiz-crit .crit.bad { color: #f87171; }
 .wiz-crit .crit.green { color: #4ade80; } .wiz-crit .crit.amber { color: #fbbf24; } .wiz-crit .crit.red { color: #f87171; }
 .wiz-crit .crit.warn, .wiz-crit .crit.unknown { color: #fbbf24; }  /* not scored — not the same as wrong */
+
+/* Recorded-data preparation in Scene Studio. */
+.scene-studio-tab { display: grid; grid-template-columns: 300px minmax(0, 1fr); height: 100%; overflow: auto; }
+.scene-controls { overflow: auto; border-right: 1px solid var(--border, #334155); }
+.scene-controls label, .scene-toolbar label { display: flex; flex-direction: column; gap: 5px; margin: 8px 0; }
+.scene-controls select, .scene-controls input { width: 100%; box-sizing: border-box; }
+.scene-content { min-width: 0; overflow: auto; padding: 16px; }
+.scene-toolbar { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
+.scene-previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.scene-previews figure { margin: 12px 0; }
+.scene-previews figcaption { padding-bottom: 8px; }
+.scene-previews img { display: block; width: 100%; min-height: 100px; background: #10151d; object-fit: contain; }
+.scene-content pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; }
+.scene-job { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #334155; }
+@media (max-width: 900px) { .scene-studio-tab { grid-template-columns: 1fr; } .scene-previews { grid-template-columns: 1fr; } }
+.scene-viewport { height: clamp(280px, 48vh, 680px); min-width: 0; position: relative; background: #111820; }
+.scene-viewport canvas { display: block; }
+
+/* Offline tab — episode + operation, typed request form, queue/results. */
+.offline-tab {
+  display: grid; grid-template-columns: 300px minmax(0, 1fr) 340px;
+  gap: 10px; padding: 10px; height: 100%; min-height: 0; overflow: hidden;
+}
+.offline-left, .offline-side { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.offline-form {
+  min-width: 0; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px; padding: 2px;
+}
+.offline-form .calib-sec { flex: 0 0 auto; }
+.offline-actions { display: flex; gap: 8px; margin-top: 8px; }
+.offline-actions button { flex: 1; }
+.offline-error { color: var(--red); }
+.offline-json {
+  max-height: 280px; overflow: auto; font-size: 10px; line-height: 1.35;
+  background: var(--bg, #0d1117); border: 1px solid var(--border);
+  border-radius: 4px; padding: 8px; margin: 4px 0; white-space: pre-wrap;
+}
+.offline-preview-img {
+  max-width: 100%; border-radius: 4px; border: 1px solid var(--border);
+  display: block; margin-top: 6px;
+}
+.offline-tab .ret-vector { display: grid; grid-template-columns: 1fr repeat(3, 70px); gap: 6px; align-items: end; }
+@media (max-width: 1100px) {
+  .offline-tab { grid-template-columns: 1fr; overflow-y: auto; }
+  .offline-left, .offline-side, .offline-form { overflow: visible; }
+}
+.offline-video {
+  width: 100%; margin: 4px 0 8px; border: 1px solid var(--border);
+  border-radius: 4px; background: #000; display: block;
+}
+.offline-canvas-wrap { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.offline-canvas-wrap canvas {
+  width: 100%; max-height: 58vh; object-fit: contain; background: #000;
+  border: 1px solid var(--border); border-radius: 4px; cursor: crosshair;
+}
+.offline-canvas-wrap [data-role="prompt-tools"] { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.offline-canvas-wrap [data-role="prompt-tools"] .cfg-row { flex: 0 0 auto; padding: 0; }
+.offline-tab textarea {
+  width: 100%; resize: vertical; font-family: inherit; font-size: 11px;
+  background: var(--surface, #11151a); color: var(--text); border: 1px solid var(--border);
+  border-radius: 4px; padding: 6px;
+}
+.offline-advanced summary { cursor: pointer; color: var(--muted); font-size: 11px; }
+/* Offline form controls: the global control rule only dresses typed inputs, so
+   typeless text fields fell back to the white browser default. Scope the fix to
+   the offline tab — no global restyle — and give fields a usable width inside
+   the two-column layout. Checkboxes keep their native box. */
+.offline-tab input:not([type]),
+.offline-tab input:not([type="checkbox"]),
+.offline-tab input[type="search"],
+.offline-tab select,
+.offline-tab textarea {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 5px 8px;
+  font-family: inherit;
+  font-size: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+.offline-tab input:not([type="checkbox"]):focus,
+.offline-tab select:focus,
+.offline-tab textarea:focus { border-color: var(--accent); outline: none; }
+.offline-tab textarea {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+.offline-form .calib-sec .cfg-row { flex-wrap: wrap; }
+.offline-form .calib-sec .cfg-row [data-cfg],
+.offline-form .calib-sec .cfg-row [data-role="plan-name"] {
+  flex: 1 1 170px;
+  width: auto;
+  min-width: 150px;
+}
+.offline-form .calib-sec .cfg-row :is(input, select, textarea):not([type="checkbox"]) {
+  width: auto;
+  min-width: 150px;
+  max-width: 100%;
+}

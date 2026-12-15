@@ -80,7 +80,7 @@ Full parameters, provenance and the reference hash are documented in
   auditable sidecar once object models and a robot plan exist.
 ## Stable fused + articulated profile
 
-`stable-fused-hand-v2` is the default complete perception route. It uses linear
+`stable-fused-hand-v4` is the default complete perception route. It uses linear
 fused-coordinate gap filling with edge hold and has a continuous gripper.
 `fused-hand-no-extrap-v1` is the controlled candidate with the same recipe except
 that leading/trailing gaps remain missing. `stable-fused-hand-v1` retains cubic
@@ -92,3 +92,11 @@ candidate under additive `hand_fit_*` keys.  The dense depth cloud is excluded.
 Viewer routing is explicit: `smoothed_points` → **fused** and
 `hand_fit_capsules` → **hand fit**.  See `docs/articulated_geometry_v1.md` for
 the contract, metrics, and manual reproduction commands.
+
+`prepare_episode` also writes a generic provenance manifest under
+`intermediates/runs/prepare/<run_id>/`, recording the full profile, configuration
+defaults, consumed observation/calibration inputs and the final CLN hash. This
+is separate from the existing material checkpoints and protected baselines;
+their schemas and SHA-256 guards remain in force. Replacing CLN makes dependent
+named plans stale. `viki run` reuses preparation only when inputs, requested
+settings, code and environment match the recorded run.

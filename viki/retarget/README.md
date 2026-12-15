@@ -21,9 +21,101 @@ The PoC consumes the hand landmarks and palm orientation in `cln.npz` and writes
   or by clearing the Retarget-tab checkbox. After retarget,
   `viki object-relative <episode>` writes a diagnostic relative trajectory.
 
+## Articulated method configuration
+
+`ArticulatedRetargetConfig` (`viki.contracts`) is the immutable pre-solve
+configuration for the two articulated methods. Required fields are `method`,
+`assembly_urdf`, `fitting_urdf` and `base_position` (XYZ world metres);
+`base_rpy_deg` defaults to zeros. Optional inputs are `object_tracks_path`
+(native episode tracks when `None`, and then `object_pose_provenance` is
+required), `object_ids`, `min_object_confidence` (default `0.5`), the three
+`prefix_*` fields and `initial_q` (exactly 8 entries).
+
+- `shadow-verified-continuation-v1` requires all of `prefix_control`,
+  `prefix_report` and a 64-hex `prefix_sha256`, and rejects `initial_q`.
+- `shadow-anatomical-object-v1` is prefix-free: the prefix fields are forbidden;
+  `initial_q` is meaningful only here.
+
+`config_from_articulated_options(mapping)` rejects unknown JSON keys, missing
+required fields, booleans in numeric fields, wrong shapes and non-finite values.
+Relative file paths are lexically normalised against the workspace root derived
+from the module location (`/app` inside Docker), never the process CWD, so CLI
+and HTTP resolve the same file. Construction performs no filesystem writes and
+loads no SDK/GPU code. Solver weights and clearance thresholds are not
+configurable here; they remain code-owned by each method.
+
+`list_retarget_methods()` / `retarget_method_info(name)` expose the registry:
+legacy `default` (unchanged existing behaviour) and both articulated methods as
+`experimental`, CPU lane. R2 was accepted only procedurally: the original
+prefix-free path passed all 831 frames (RMS 0.729 mm, max 4.051 mm), while the
+second 828-frame participant numerically failed tracking and clearance; both
+articulated methods therefore remain experimental. See
+[`../../docs/2026-12-13-integration-acceptance.md`](../../docs/2026-12-13-integration-acceptance.md).
+
+## Named plans and calculation history
+
+Every `retarget_episode(..., plan_id="name")` writes a new
+`intermediates/runs/retarget/<run_id>/plan.h5`, with a manifest and per-plan
+status. The default name is `<robot>-<gripper>`. Reusing a name appends a revision;
+it never overwrites an earlier plan. Only a successful calculation becomes the
+selected plan. `plans.json` holds name histories and the selected run ID.
+
+```bash
+docker compose run --rm cli retarget <episode> --robot ur10 --no-object-grasp --plan ur10-control
+docker compose run --rm cli retarget <episode> --robot ur5 --no-object-grasp --plan ur5-control
+docker compose run --rm cli plans <episode>
+docker compose run --rm cli plans <episode> --select ur10-control
+docker compose run --rm cli export <episode> --plan ur5-control --out data/exports/ur5
+```
+
+Public `list_plans(ep)`, `select_plan(ep, name_or_run_id)` and
+`plan_episode(ep, name_or_run_id, require_current=True)` provide the same selection
+to Python callers. The returned `Episode` shares raw/perception inputs and scopes
+`plan_h5`, `replay_h5`, and `object_relative_npz` to that calculation.
+The root paths are relative compatibility symlinks to the selected plan. On the
+first named calculation an existing root plan and its sidecars are preserved
+under the `legacy` name, with unknown provenance.
+
+The manifest hashes CLN, the applicable world anchor/object tracks, consumed
+URDFs and meshes; it retains effective retarget settings, metrics and upstream
+run references. Known stale plans remain inspectable but cannot be used for
+export, dry-run or new object-relative tracks. A code/environment change
+prevents automatic reuse in `viki run`; it does not invalidate a preserved
+historical result solely for being computed by an older implementation.
+
 ## Parallel offline constraint checking
 
 `trajectory_constraint_margins(..., workers=N)` keeps the exact joint, velocity, floor and mesh-collision checks. For `N>1` it partitions independent frames across forked CPU processes, each with private mutable Pinocchio data; `workers=1` retains the original serial path. This is for offline Unix/Linux callers, not a threaded web worker. The Tesollo 190-frame experiment defaults to up to 8 processes and accepts `--constraint-workers N`; use `1` for a serial reference. CUDA is not used for these exact hpp-fcl mesh distances.
+
+## Validated multi-joint command timing
+
+`viki.retarget.timing` is the canonical retiming path for saved arm and hand
+commands. `experiments/shadow_timing.py` is a compatibility re-export only, so
+existing experiment imports and the required retarget path share one
+implementation.
+
+```python
+from viki.retarget.timing import retime_commands, command_velocity_margin
+action_times_us, margin = retime_commands(source_times_us, commands, limits)
+```
+
+`retime_commands` validates before converting: timestamps must be strict
+integers in increasing order, `commands` a finite `(N, D)` array and `limits`
+positive, finite and one per command column. Each segment keeps its original
+source duration as the minimum, but is stretched to
+`ceil(1.02 * max_d(|Δq_d| / limit_d) * 1e6)` microseconds, retaining the 1.02
+velocity reserve. The margin is computed from each actual segment `Δt` over
+**all** channels, not a nominal frame rate. Int64 duration and span overflow are
+rejected rather than wrapped. `command_velocity_margin(action_times_us, commands,
+limits)` performs the same validation independently and returns the minimum
+speed reserve.
+
+`viki.contracts.CommandTimeline` carries the explicit source→action mapping:
+`source_timestamps_us`, `action_timestamps_us` and `source_frame_indices`.
+All are aligned, non-empty, strictly increasing int64 arrays (frame indices also
+non-negative), validated in `__post_init__` and stored as immutable copies.
+Retiming changes action times only; source timestamps and frame indices remain
+the recording clock.
 
 ## Experimental object-aware cube grasp
 
@@ -160,6 +252,112 @@ establish safe motion from hardware home. The HO-Cap batch also selects an
 explicit palm-to-TCP rotation from single-hand episode metadata (left/right).
 See `docs/2026-10-14-hocap-retarget-full-smoke.md` for measured A/B results.
 
+## Imported control archive (plan v10)
+
+`control_archive.control_plan_archive(control, *, urdf_path, coordinate_frame,
+source_metadata)` serializes an **already saved and externally checked**
+control into a standard plan dictionary. It is a serializer only: no IK, no
+optimisation, no sequential baseline, no default Robotiq seed/template, and no
+new success claim. `solver_status` is `imported_control`,
+`hardware_ready`/`physical_success` stay false, and the inherited check
+residuals are labelled `imported_control` rather than a solve result.
+
+The input mapping follows the saved control layout (`commands (T,D)`,
+`joint_names (D,)`, action `timestamps`, recording `source_timestamps`,
+`base_position`/`base_rpy_deg`, `target_positions`/`target_rotations` **in the
+robot base frame**, and the imported `position_error_m`/
+`orientation_error_rad`). Validation is explicit: aligned finite arrays, a
+unique declared name set that is exactly the six `normalize_robot("ur10")`
+joints plus all 24 declared Shadow hand/wrist coordinates, proper SO(3) target
+rotations, both clocks through `viki.contracts.CommandTimeline`, and an
+existing vendor `.urdf`. `source_metadata` carries caller provenance (URDF and
+mesh hashes) and may not override structural plan fields.
+
+`origin` selects the archived provenance and defaults to `imported_control`,
+which keeps the inherited external validation and `solver_status`
+`imported_control`. `origin='computed_control'` is the framewise-solver path:
+it requires the accepted `validation_report` from
+`validate_articulated_commands` for **these exact arrays**, compared through
+`validation.control_fingerprint`. The report must show velocity, all-joint
+position limits, floor, self-collision and pose checks passed. A missing,
+failed, foreign or stale-by-one-value report is refused; the serializer never
+falls back to the imported label. The computed plan records
+`solver_status='framewise_complete'`, the checked constraints and the nested
+report, while optimizer convergence, task success and physics stay unverified.
+The imported path refuses a `validation_report` rather than mislabel itself.
+
+**Command dtype.** This saved-control profile requires `commands` to already
+be `float32` (the format of the real candidate fixture and of the future
+solver writer). A `float64` matrix is rejected with a clear error instead of
+being silently downcast, so archived FK, targets and fingerprint describe
+exactly the checked values. Geometry stays `float64`, clocks `int64`, v9
+writers are untouched.
+
+`PinocchioKinematics` is used inside `viki.retarget` (with lazy robotics
+imports) to archive FK placements, link points, visual descriptors and the
+achieved `rh_palm` pose for the passed complete vendor URDF. Arm and hand
+columns are split **by name**; `q` uses the UR10 joint order, `gripper_command`
+keeps the control's declared hand order, and both orders are recorded as JSON
+name lists. Targets are converted from the robot base into the declared world
+frame exactly once through the saved base transform; `target_position_robot`
+keeps the input unchanged. The archived `position_error_m`/
+`orientation_error_rad` are recomputed from the archived FK (kinematics only),
+while the imported residuals are preserved per frame under
+`metrics_json.imported_control`. Joint derivatives use `np.gradient` against
+the actual relative action timestamps, not a median `dt`.
+
+**Mount provenance and archived precision.** `adapter_translation_m`/
+`adapter_rpy_deg` are the vendor fixed chain `tool0 -> rh_forearm`, resolved
+from the passed URDF by the shared `retarget.urdf_frames.fixed_link_transform`
+(the same resolver the Shadow assembly uses); a URDF without that fixed chain
+is refused instead of archiving a zero adapter. In v10, archived world/robot
+poses and errors (`robot_joint_placements_calibration`,
+`link_positions_calibration`, `target_*`/`achieved_*_calibration`,
+`target_position_robot`, `position_error_m`, `orientation_error_rad`) keep
+their float64 FK values; `q`/`gripper_command`/derivatives stay float32 and
+clocks int64. The v10 `T_calibration_rig` is an identity **placeholder**, not a
+measured alignment: `config_json`/`metrics_json` declare
+`rig_alignment_available = false`, and `synthesis.load_plan_motion` refuses a
+v10 `calibration_base -> rig` conversion unless a plan explicitly declares the
+alignment available (same-world loads and legacy v9 rules are unchanged).
+
+Scalar jaw opening (`gripper_opening`, `gripper_opening_m`,
+`gripper_joint_position`) and `omega` are NaN, `gripper_closed` is all false,
+and the `scalar_opening` metrics entry says the articulated command matrix is
+authoritative. The sequential baseline is archived as unavailable (empty
+arrays plus a `metrics_json.sequential_baseline` reason); no baseline is
+invented. `PLAN_V10_KEYS = (*PLAN_KEYS, "source_timestamps_us",
+"source_frame_indices")` is additive: existing v9 writers keep writing v9, and
+a v10 plan keeps `timestamps` as the action clock with the recording clock and
+frame indices alongside.
+
+### Importing a verified control as a named plan
+
+`import_control.import_control_episode(ep, *, control_path, report_path,
+urdf_path, plan_id, expected_control_sha256, human_pose_source='unknown')`
+validates every input **before** creating a run: plan ID, file existence and
+suffixes, the caller's control SHA-256, `report.accepted_kinematic_control`,
+the report's named world frame, `report.source_sha256` against `ep.cln_npz`,
+report/control frame counts and the control's `source_timestamps` against the
+`cln.npz` clock, and every available `report.source_inputs` hash. The vendor
+URDF's visual/collision meshes must resolve, and their hashes are pinned with
+the control, report and URDF. Any mismatch or missing file refuses the import
+before a run directory exists.
+
+On success it serializes through `control_plan_archive` (no IK, no new solve,
+default model unchanged), writes an immutable schema-v10 `plan.h5`
+(`viki_plan_hdf5_v10`), completes the run, and only then registers the named
+plan. `source_metadata` keeps the report, control, URDF/mesh and CLN hashes and
+marks the report as inherited external evidence: `freshly_certified_in_this_
+repository: false`, `physical_success: false`. `human_pose_source` is
+`unknown` (default), `hand_fit` or `landmarks`; explicitly declared hand/landmark
+sources become `source_pose`, while `unknown` stays `imported_control` and is
+never silently relabelled `hand_fit`. No seed plan, Robotiq template or
+unrelated named plan is required, so an isolated episode holding the identical
+`cln.npz` can be the import target. CLI:
+`viki import-control <episode> --control <npz> --report <json> --urdf <urdf>
+--plan <name> --sha256 <expected> [--human-pose-source ...]`.
+
 ## Interchangeable grippers
 
 The physical gripper is a second URDF appended after a user-defined adapter at
@@ -203,7 +401,7 @@ The current physical registry is:
 | Key | Model | State |
 | --- | --- | --- |
 | `robotiq_2f85` | Robotiq 2F-85 | working default; BSD-2 URDF, mimic linkage, 85 mm opening, 150 mm/s rate limit |
-| `robotiq_2f140` | Robotiq 2F-140 | registered; official Xacro packaging audit pending |
+| `robotiq_2f140` | Robotiq 2F-140 | supported; pinned official BSD-3 source/Xacro, mimic linkage and vendor contact frames |
 | `schunk_wsg50` | SCHUNK WSG-50 | registered; third-party URDF licence/source audit pending |
 | `smc_mhz2_16d` | SMC MHZ2-16D | registered; manufacturer CAD found, redistributable URDF pending |
 | `smc_mhz2_20d` | SMC MHZ2-20D | registered; manufacturer CAD found, redistributable URDF pending |
@@ -265,3 +463,193 @@ second time.
 `Gripper` owns the command-vector contract. `LinearGripper` produces one
 `opening` dimension; an anthropomorphic implementation can add actuator
 dimensions without changing retarget orchestration or the plan container.
+
+## Articulated Shadow Hand experiment
+
+`viki retarget-shadow EP --seed-plan UR10_SEED --plan ur10-shadow` consumes a
+full fitted right-hand trajectory and an independently archived UR10 arm seed.
+It assembles supplied Shadow vendor assets and UR10 under a content-addressed
+safe mesh root, records hashes/notices and jointly solves 6 arm + 20 finger +
+2 wrist coordinates. It archives all 24 Shadow hand/wrist commands (THJ3 and LFJ5 remain neutral) and
+every visual placement. Human joint angles are a per-frame soft prior; hard
+joint/velocity/floor/configured-self-collision constraints can adjust them.
+The seed must have exactly matching timestamps and current provenance.
+
+The current assembly retains the vendor forearm, both wrist joints and their
+limits. The local vendor UR10 reference supplies the attachment, transferred
+through the shared wrist-link frame so different `flange` axes are respected.
+In neutral this places the palm at tool-relative `[0, .010, .25901]` m with
+180-degree roll around tool Z. This is a nominal reference, not measured rig
+calibration or a complete CAD certificate for its adapter. The earlier
+palm-only 55 mm assembly is rejected by the new photographic renderer.
+
+The experimental production mapping still uses 20 fitted human angles with
+URDF limit clipping and holds THJ3/LFJ5 neutral; wrist angles have a soft neutral
+prior. A forward/backward velocity projection supplies only a feasible initial
+guess. This mapping does not reproduce the earlier anatomical/object-relative
+G10_2 experiment, whose frozen commands are tested separately in
+[the regression audit](../../docs/2026-12-02-fixed-camera-removal-composition.md#retarget-regression-audit-2026-12-03).
+The full-episode path is not an
+object-conditioned force/contact grasp. Its metrics retain clipping, arm
+self-collision/floor/joint/velocity margins and `hardware_ready=false`.
+Two-jaw width and single-joint diagnostic fields are NaN because they do not
+describe an articulated hand; the named joint command matrix is authoritative.
+
+The Shadow path uses opt-in parallel exact collision sweeps (8 CPU processes with
+private Pinocchio data). It keeps the same meshes and pair-selection policy.
+A 96-frame diagnostic on this machine measured 6.28 s serial versus 1.04 s
+parallel; maximum distance-result difference was 0.71 µm and Jacobian difference
+6.7e-16, reflecting FCL query cache precision. Final feasibility is rechecked
+serially with the repository's existing per-unit tolerances. Other retarget
+paths retain their default serial execution; `retarget --collision-workers N`
+opts an offline run into the same process-based sweeps.
+
+Each accepted Shadow iterate is saved in `solver_state.npz`. `--resume-run`
+uses a completed, failed or interrupted calculation as a warm start after
+checking input hashes, joint names and timestamps. It starts a new calculation;
+this is not a continuation of OSQP internal state. The current Shadow experiment
+requests 1 mm internal floor/collision optimization buffers, with the original
+physical tolerances retained in the final serial check. Default solver buffers
+remain zero for other retarget paths.
+
+`--coarse-stride N` optionally proposes a keyframe initialization. Its interpolated
+trajectory is checked at all original frames and accepted only if feasible and
+better under the full energy. The final solve still includes every frame.
+
+Convergence uses the proposed QP step before nonlinear backtracking. A rejected
+large step is `stalled`, not `converged`. A completed, feasible plan can still
+track poorly: consult palm/TCP RMS and the
+[full-episode validation](../../docs/2026-11-23-full-rig-shadow-validation.md).
+
+## Object-relative palm targets
+
+`viki.retarget.object_relative_palm_targets(hand, *, object_poses_world,
+object_ids, object_timestamps_us, object_valid, coordinate_frame,
+profile=OBJECT_LIFT_RELATIVE_V1)` returns `(positions_world, rotations_world,
+carry_mask, phases)` for the objects the caller explicitly selects. The
+`hand` argument is a public `HandGeometryTrack`; its palm pose initializes the
+targets and stays untouched.
+
+The arithmetic is the archived full control's, unchanged, and lives in the
+immutable registered profile `object-lift-relative-v1`:
+
+- lift threshold: object world `z` above the median of the **first 15 frames**
+  plus `0.01 m`;
+- exactly one contiguous lifted group of at least **20 frames**; static,
+  jittery or double-lift tracks raise instead of receiving a guessed window;
+- blend window: **19 approach frames** before `lift_start` and **25 release
+  frames** after `lift_end`, clipped to the recording;
+- palm anchor frozen at `lift_start` in the object frame, then blended with a
+  linear position weight and an exact `Rotation`/`Slerp` between the human and
+  the object-relative rotation.
+
+All profile constants are **frame counts, not seconds**, because sampling is
+not guaranteed uniform; timestamps are integer microseconds and the object
+clock must equal the hand clock exactly. Object and hand frames must share the
+named `coordinate_frame`. Selected objects must be valid in every frame, their
+transforms must be proper rigid `4x4` matrices, and IDs must be non-empty and
+unique.
+
+The function applies **no** `HUMAN_FROM_SHADOW` axis matrix and **no** robot
+base: conversion into an embodiment belongs to the solver. It also overrides no
+frozen prefix; the archived control's own `HUMAN_FROM_SHADOW` and
+`calibration_to_robot`/`calibration_rotation_to_robot` steps (and its frozen
+prefix overwrite) stay outside this extraction, so reproducing the archive
+requires the caller to apply them in the same order.
+
+## Framewise constrained palm solve
+
+`viki.retarget.framewise` is the numerical loop extracted from the archived
+full-Shadow control, exported as
+`solve_framewise_targets(kinematics, target_positions, target_rotations, *,
+initial_q, frozen_prefix_q=None, profile=..., report=None, checkpoint=None)`.
+The caller supplies the existing mutable `PinocchioKinematics` and already
+constructed world-frame targets; the module loads no URDF, reads no data and
+does not retime or certify the whole path.
+
+The immutable registered profile `shadow-framewise-v1` keeps the old objective
+exactly: pose position weight `100`, rotation `10`, floor reserve `0.003 m`
+weight `1000`, collision reserve `0.00001 m` weight `2000`, temporal prior
+`0.02`, `max_nfev=100` and bounds inset `1e-7`. Each frame first solves the
+smooth branch without the collision term, measures the exact mesh clearance,
+and reruns the constrained branch from the prior only if that clearance is
+below the reserve. The saved row is `float32`, and that rounded value is the
+next frame's temporal prior.
+
+A non-empty `frozen_prefix_q` is stored as saved `float32` rows and never
+solved; its last row becomes the next prior and `set_frame` always receives the
+original full frame index. Without a prefix, frame 0 starts from `initial_q`.
+Returned `diagnostics` has one entry per solved frame, separating optimizer
+`success/status/nfev` from exact floor/collision margins and palm tracking
+errors. `report(diagnostic)` and `checkpoint(frame, q_rows)` are optional and
+their exceptions propagate; whole-path acceptance and retiming remain outside
+this helper.
+
+## Bounded clearance refinement
+
+`viki.retarget.refinement` is the flagged-frame loop of
+`scripts/refine_full_shadow_clearance.py`, exported as
+`refine_clearance_frames(kinematics, q, target_positions, target_rotations, *,
+frames, frozen_prefix_frames=0, report=None, profile=...)`. The caller supplies
+the mutable `PinocchioKinematics` and the current best path; `set_frame` always
+receives the original full frame index, and only the requested frames are
+re-solved, in ascending order.
+
+The immutable registered profile `shadow-clearance-refinement-v1` keeps the
+archived solve: pose position `100`, rotation `10`, temporal prior `0.02` to the
+previous saved row, hard inequalities `floor - 0.003` and
+`collision - 0.00001` on the exact linearisations, SLSQP bounds inset `1e-7`,
+`maxiter=100`, `ftol=1e-12`. The candidate is stored as `float32` **before**
+the postcheck, and its exact margins and palm error must satisfy
+`floor/collision >= 0` and `<= 0.0015 m / 1 deg`, exactly the archived local
+refinement; otherwise the call raises instead of keeping the row.
+
+Rows before `frozen_prefix_frames` are never solved and are returned bitwise;
+duplicate, non-integer, out-of-range, frame-0 and frozen-prefix frames are
+refused. The ledger reports optimizer `success`/message separately from the
+measured margins and errors. A refined row is not an accepted whole path: the
+caller must revalidate every state and retime the adjacent segments.
+
+`tests/unit_tests/retarget/test_refinement.py` fixes the objective, bounds,
+guards, float32 cast and prior chain. It was authored with the extraction and
+is executed by root.
+
+## Saved articulated-command validation
+
+`viki.retarget.validation` exports
+`validate_articulated_commands(kinematics, commands, *, active_indices,
+timestamps, speed_limits, position_limits, target_positions, target_rotations,
+carry_mask, profile=...)`, returning `(report, traces)`. It checks an already
+saved full `(N, D)` command matrix without solving, retiming or writing files.
+
+The active `q` row is derived from the checked, unique `active_indices` (their
+length must equal `kinematics.nq`); the caller cannot pass a second, potentially
+divergent `q`. The public `command_velocity_margin` is used over **all** `D`
+channels and actual segment durations, and `position_limits` cover **all** `D`
+joints. Every saved state is measured with `set_frame(i)`: exact floor and
+self-collision margins from the caller's kinematics plus palm position and
+rotation residuals against the supplied rigid targets.
+
+The immutable registered profile `shadow-kinematic-validation-v1` freezes the
+acceptance policy: margin tolerance `1e-7`, all-state position max `0.02 m`,
+carry position `0.0015 m`, carry orientation `1 deg`, and a reported self
+clearance policy of `0.001 m`. The enforceable self clearance is the one
+configured on the caller's kinematics. Floor acceptance is a non-negative
+signed margin; the solver's `0.003 m` reserve is not reported as an achieved
+guarantee. Empty or non-finite floor/collision results fail rather than pass.
+
+A numerical failure returns `accepted_kinematic_control=False` with finite
+per-frame error/floor/collision traces and offending frame or segment indices;
+malformed shapes, clocks, limits, rotations or profiles raise. The check covers
+sampled saved states and command segments only and explicitly reports task,
+contact, swept-volume and physics as unverified.
+
+`report['control_fingerprint']` is `control_fingerprint(commands, timestamps,
+target_positions, target_rotations)`: a deterministic SHA-256 over canonical
+little-endian `float64`/`int64` arrays including dtype, shape and row-major
+bytes. `float32` commands and their `float64` upcast agree; any changed value,
+shape or clock changes the digest. A serializer that writes a computed
+control compares it and refuses a mismatch.
+
+`tests/unit_tests/retarget/test_validation.py` was authored with this
+extraction; it was not run by Goose.

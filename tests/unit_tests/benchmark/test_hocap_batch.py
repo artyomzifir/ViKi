@@ -13,7 +13,7 @@ from viki.perception.observations import calib_id
 from viki.perception.profiles import (CLEAN_LANDMARKS_V1, DEFAULT_PERCEPTION_PROFILE,
                                       HOCAP_MEDIAPIPE_TRI_V1, HOCAP_STABLE_FUSED_HAND_V4, get_profile)
 
-from scripts.run_hocap_batch import reuse_camera_tracks, stage_sequence
+from viki.benchmark import reuse_camera_tracks, stage_sequence
 
 
 def _archive(path, files):

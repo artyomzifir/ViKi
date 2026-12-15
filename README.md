@@ -60,15 +60,15 @@ See the [thesis introduction](paper/thesis/chapters/chapter1.tex),
 | Capture and calibration | RealSense/Azure Kinect recording, timestamps, saved camera geometry, ChArUco calibration and validation |
 | Hand perception | MediaPipe/RTMPose backends, multiview triangulation, preparation checkpoints and articulated hand fitting |
 | Scene perception | Explicit CUDA SAM 2.1 stage, semantic RGB-D lift, compact rigid core/shell models and pose/confidence tracks |
-| Robot trajectories | PINK/Pinocchio whole-trajectory IK, joint/velocity limits, floor and self-collision checks; additional scene constraints in explicit tracked-object mode |
+| Robot trajectories | PINK/Pinocchio whole-trajectory IK, joint/velocity limits, floor and self-collision checks; named plans retain multiple robots and repeated calculations per episode |
 | Object-aware retargeting | Local UR10/Robotiq cube mode and a separate HO-Cap tracked-object pilot; prerequisites and unsupported cases fail explicitly |
 | External evaluation | HO-Cap import, hand/object metrics, pinned PnP cohort, numerical reports and source provenance |
 | Export | NPZ trajectory bundle and JSON manifest; optional object-model and object-relative sidecars |
 | Interfaces | CLI plus FastAPI and a plain-JS web UI with a shared Three.js Viewer |
 | Simulation experiments | Separate MuJoCo/Shadow/Tesollo and command-search scripts; outcomes and failures documented per experiment |
 
-**Remaining work:** 3DGS reconstruction, robot compositing, named plans for
-multiple embodiments, synthetic observation–action export and reliable web
+**Remaining work:** 3DGS reconstruction, robot compositing,
+synthetic observation–action export and reliable web
 management of long reconstruction runs. LeRobot export is partial; its
 object-relative annotation is still a placeholder.
 
@@ -102,6 +102,15 @@ values. It is not part of `viki run` or the web UI.
 Package contracts and frame conventions are described in
 [`viki/README.md`](viki/README.md) and [`docs/math.md`](docs/math.md).
 
+Retarget calculations are retained under `intermediates/runs/retarget/<run_id>/`.
+`plans.json` names and selects them; root `plan.h5` is a compatibility symlink.
+Use `viki plans <episode>` to inspect/select plans and `viki runs <episode>` for
+run history. CLI `--plan` selects a named plan or historical run for export,
+dry-run and object-relative tracks. Stage manifests retain input/output hashes,
+configuration, code snapshots and upstream references; known stale plans are
+rejected by export. Legacy artifacts remain explicitly unverified. See the
+[plan/provenance contract](docs/2026-11-22-named-plans-and-run-provenance.md).
+
 ## Running ViKi
 
 Everything runs through Docker. Camera SDKs live in the image. The supplied
@@ -113,6 +122,11 @@ processed without cameras attached.
 sudo ./scripts/host_setup.sh   # once on a capture host
 docker compose up --build     # UI + API at http://localhost:8000
 ```
+
+One `docker compose up` starts the web/API process plus both offline queue
+workers — the CPU lane and the GPU scene lane. The Offline tab and the common
+CLI therefore share one durable job queue; no external runner script or
+separate worker command is needed for the normal web workflow.
 
 For camera capture, read [SETUP_GUIDE.md](SETUP_GUIDE.md) first. Two Azure
 Kinects on the current rig require **independent PCI xHCI controllers** and a
@@ -211,7 +225,15 @@ docker compose run --rm terminal
 ```
 
 The source is bind-mounted; Python changes apply on container restart.
-Dependencies and Dockerfile changes require rebuilding the image. Check changed
+Dependencies and Dockerfile changes require rebuilding the image.
+
+Every image is a stage of `docker/Dockerfile` chosen by the Compose service, not
+a separate Dockerfile: `runtime` (web, cpu-worker, cli, terminal), `test`
+(pytest), `gpu-runtime` (scene-worker, scene-gpu, sam2; CUDA 12.8 / Torch 2.8),
+`gpu-test`, and `experimental` / `experimental-test` for the MuJoCo scripts.
+The experimental services stay behind `--profile experimental` and carry the
+`org.viki.status=experimental` label; they are not part of the supported
+pipeline. Build stages, not imports, are what this consolidation establishes. Check changed
 frontend modules with `node --check`; there is no frontend build step.
 
 [`scripts/profile_viki_stage.py`](scripts/profile_viki_stage.py) records wall/CPU
@@ -226,6 +248,8 @@ protocol. GS training/rendering is intended to use a separate CUDA image.
 | Document | Purpose |
 |---|---|
 | [Architecture and 3DGS audit](docs/2026-11-20-architecture-and-3dgs-audit.md) | Package state, artifact boundaries, proposed reconstruction/synthesis APIs and CLI/web integration |
+| [Integration acceptance](docs/2026-12-13-integration-acceptance.md) | What was actually verified for the integrated offline pipeline, gate by gate, including open failures |
+| [Integration migration plan](docs/2026-12-13-experimental-pipeline-integration-plan.md) | Dated design for moving the experimental pipeline into the public modules; kept as a design record, superseded in status by the acceptance report |
 | [Compute and parallelism audit](docs/2026-11-20-compute-and-parallelism-audit.md) | CPU/GPU execution, existing pools and measurement protocol |
 | [Roadmap](docs/roadmap.md) | Current next steps and dated historical plans |
 | [Thesis](paper/README.md) | Research text, build instructions and retained/retracted evidence |
@@ -240,3 +264,57 @@ protocol. GS training/rendering is intended to use a separate CUDA image.
 ViKi source code is [Apache-2.0](LICENSE). Third-party SDKs, datasets, model
 weights and robot assets retain their own terms. Open asset/licence items are
 tracked in [docs/licensing_todo.md](docs/licensing_todo.md).
+
+### Scene preparation
+
+The **Scene Studio** tab (after Retarget) inspects recorded RGB-D, removes masked
+foreground, restores hidden RGB with LaMa and trains Gaussians using measured
+depth. It previews the scene with Spark and saved robot/gripper motion, and
+saves versioned camera/exposure/plan drafts. It accepts the normal episode
+layout from both recordings and imported datasets. The separate `scene-worker`
+service starts with `docker compose up`; queued requests survive web restarts.
+
+```bash
+docker compose run --rm cli scene-inspect <episode>
+docker compose run --rm cli scene-prepare <episode> --enqueue
+docker compose run --rm cli scene-runs <episode>
+docker compose run --rm cli scene-clean <episode> --source-run <prepared_run> --enqueue
+docker compose run --rm cli scene-train <episode> --source-run <cleaned_run> --enqueue
+```
+
+Separate measured object surfaces and recorded object motion are supported.
+A fixed-camera photographic batch is now available through the **Offline** tab
+and the common CLI: camera masks, camera plates, background restoration and a
+photographic recipe/render over the recorded views. It has been exercised on an
+8-view fixture and is documented operationally in the Offline-tab section below,
+so this page does not repeat the step-by-step manual. Novel-view synthesis,
+relighting, validated contact/lighting/occlusion and quality claims beyond that
+fixture remain experimental rather than settled results. See the
+[implementation and real HO-Cap results](docs/2026-11-23-neural-scene-reconstruction.md),
+[reconstruction API](viki/reconstruction/README.md), and
+[scene job/recipe contracts](viki/synthesis/README.md).
+
+## Offline tab (web)
+
+The **Offline** tab drives the durable `viki.workflows` API without a terminal:
+episode + dataset selection, operation from `/api/offline/methods`, typed
+(config preset) forms for articulated retarget, camera-mask tracking, camera
+plates, background restoration, photographic recipe/render and trajectory
+export, a read-only normalized-request preview, the
+CPU/GPU worker health, and the shared job queue with progress, cancel, retry,
+validation/tracking metrics and job-bound artifact links. The form submits the
+same canonical request the CLI normalizes; no stage algorithm runs in the
+browser or in FastAPI. Presets are applied into typed controls (including
+object-pose provenance, all four prefix pins, every recipe camera and the
+renderer profile) and the effective normalized request is shown read-only.
+Recipes can map captured and reserved cameras to camera-labelled background
+revisions. Mask tracking accepts either an existing `camera_masks` revision or
+frame-0 box/positive/negative annotations drawn on the actual decoded preview;
+the canvas only stores typed pixel coordinates, the server saves an immutable
+prompt run bound to `first_rgb_sha256`, and SAM runs on the worker. Camera
+plates expose mask revisions, optional supplied object meshes/tracks and
+provenance; restoration selects a plate run and a registered backend with its
+worker availability, never a browser-side fallback. Completed jobs show the
+bound run's manifest metrics (FK tracking vs designed target, kinematic FCL
+acceptance) separately from physical/task success, plus verified MP4 artifacts
+with native timing. Any interactive WebGL view remains an approximation.

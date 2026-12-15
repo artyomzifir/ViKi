@@ -268,6 +268,13 @@ class CapsuleHand:
         return self.model.nv
 
 
+def scalar_joint_layout(hand: CapsuleHand) -> tuple[list[str],list[int]]:
+    """The parser owns coordinate order; serialize names and actual q indices."""
+    model=hand.model
+    ids=[i for i in range(1,model.njoints) if int(model.nqs[i])==1 and int(model.nvs[i])==1]
+    return [str(model.names[i]) for i in ids],[int(model.idx_qs[i]) for i in ids]
+
+
 def build(params: HandParams) -> CapsuleHand:
     import pinocchio as pin
 

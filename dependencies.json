@@ -1,0 +1,923 @@
+{
+  "viki/perception/geometry.py": [
+    "viki/config.py",
+    "viki/contracts.py"
+  ],
+  "experiments/hocap_shadow_preload_placement.py": [
+    "experiments/hocap_shadow_feedback_placement.py"
+  ],
+  "viki/render/skeleton3d.py": [
+    "viki/config.py",
+    "viki/contracts.py"
+  ],
+  "viki/benchmark/hocap_provenance.py": [
+    "viki/perception/profiles.py"
+  ],
+  "scripts/run_hocap_batch.py": [
+    "viki/episode.py",
+    "viki/perception/extract.py",
+    "viki/perception/observations.py",
+    "viki/perception/profiles.py",
+    "viki/benchmark/evaluate.py",
+    "viki/benchmark/hocap.py",
+    "viki/prepare/run.py",
+    "viki/contracts.py"
+  ],
+  "experiments/hocap_shadow_multifinger_followup.py": [
+    "experiments/hocap_shadow_polisher.py",
+    "experiments/shadow_multifinger_controls.py",
+    "experiments/hocap_shadow_palm_polisher.py",
+    "experiments/shadow_polisher_controls.py",
+    "experiments/hocap_shadow_multifinger_polisher.py"
+  ],
+  "viki/calibration/samples.py": [
+    "viki/calibration/geometry.py"
+  ],
+  "scripts/run_hocap_object_oracle.py": [
+    "viki/benchmark/hocap_objects.py",
+    "viki/perception/object_model.py",
+    "viki/contracts.py",
+    "viki/perception/cloud.py",
+    "viki/perception/segmentation.py"
+  ],
+  "viki/perception/observations.py": [
+    "viki/contracts.py"
+  ],
+  "experiments/hocap_shadow_pressure_collision_probe.py": [
+    "experiments/hocap_shadow_multifinger_polisher.py",
+    "experiments/shadow_multifinger_controls.py",
+    "experiments/hocap_shadow_pressure_hint_ablation.py",
+    "experiments/hocap_shadow_palm_polisher.py",
+    "experiments/hocap_shadow_polisher.py"
+  ],
+  "viki/calibration/bundle.py": [
+    "viki/calibration/samples.py",
+    "viki/calibration/geometry.py"
+  ],
+  "viki/calibration/aruco_worker.py": [
+    "viki/cameras/manager.py",
+    "viki/calibration/worker.py",
+    "viki/cameras/base.py",
+    "viki/calibration/geometry.py",
+    "viki/contracts.py"
+  ],
+  "paper/results/shadow_multifinger_polisher_2026_10_25/parent_finger_gap_probe.py": [
+    "experiments/hocap_shadow_polisher.py"
+  ],
+  "experiments/train_hocap_grasp_sac.py": [
+    "experiments/hocap_grasp_env.py"
+  ],
+  "experiments/perturbation_eval.py": [
+    "experiments/replay.py"
+  ],
+  "experiments/viewer.py": [
+    "experiments/scene.py"
+  ],
+  "viki/cameras/record.py": [
+    "viki/calibration/presets.py",
+    "viki/contracts.py",
+    "viki/cameras/kinect.py",
+    "viki/config.py",
+    "viki/calibration/artifacts.py",
+    "viki/episode.py",
+    "viki/cameras/manager.py",
+    "viki/cameras/sync.py",
+    "viki/datasets.py",
+    "viki/calibration/file.py"
+  ],
+  "viki/prepare/run.py": [
+    "viki/prepare/checkpoints.py",
+    "viki/prepare/baseline.py",
+    "viki/contracts.py",
+    "viki/perception/profiles.py",
+    "viki/runs.py",
+    "viki/dsp.py",
+    "viki/episode.py",
+    "viki/perception/hand_angles.py",
+    "viki/prepare/interpolate.py",
+    "viki/prepare/represent.py",
+    "viki/perception/triangulate.py",
+    "viki/config.py",
+    "viki/perception/articulated.py",
+    "viki/gripper.py",
+    "viki/prepare/fuse.py",
+    "viki/perception/hand_fit.py"
+  ],
+  "viki/server/routes/pipeline.py": [
+    "viki/episode.py",
+    "viki/server/jobs.py",
+    "viki/retarget/adapters.py",
+    "viki/config.py",
+    "viki/datasets.py",
+    "viki/retarget/robots.py",
+    "viki/perception/profiles.py",
+    "viki/perception/cloud.py",
+    "viki/contracts.py",
+    "viki/retarget/frames.py",
+    "viki/perception/__init__.py",
+    "viki/retarget/archive.py",
+    "viki/retarget/run.py",
+    "viki/render/robot_viz_shared.py",
+    "viki/retarget/grippers.py",
+    "viki/retarget/__init__.py",
+    "viki/retarget/solver.py",
+    "viki/perception/run.py",
+    "viki/perception/backends/registry.py",
+    "viki/prepare/run.py",
+    "viki/calibration/presets.py",
+    "viki/perception/extract.py"
+  ],
+  "viki/perception/backends/__init__.py": [
+    "viki/runs.py",
+    "viki/perception/backends/base.py",
+    "viki/perception/backends/registry.py"
+  ],
+  "viki/object_centric.py": [
+    "viki/perception/__init__.py",
+    "viki/episode.py",
+    "viki/contracts.py",
+    "viki/prepare/__init__.py"
+  ],
+  "experiments/hocap_mesh_track.py": [
+    "experiments/hocap_mesh.py"
+  ],
+  "viki/render/__init__.py": [
+    "viki/render/depth.py",
+    "viki/render/mjpeg.py"
+  ],
+  "viki/calibration/worker.py": [
+    "viki/cameras/base.py",
+    "viki/contracts.py",
+    "viki/cameras/manager.py"
+  ],
+  "viki/perception/__init__.py": [
+    "viki/perception/auto_prompts.py",
+    "viki/contracts.py",
+    "viki/perception/object_model.py",
+    "viki/perception/scene.py",
+    "viki/perception/backends/__init__.py"
+  ],
+  "experiments/template_baseline.py": [
+    "experiments/replay.py"
+  ],
+  "experiments/shadow_viewer_export.py": [
+    "viki/retarget/frames.py",
+    "viki/retarget/robots.py",
+    "viki/retarget/solver.py"
+  ],
+  "experiments/hocap_shadow_object_attempt.py": [
+    "viki/benchmark/hocap_provenance.py",
+    "viki/retarget/solver.py",
+    "viki/retarget/robots.py",
+    "experiments/shadow_timing.py",
+    "experiments/shadow_hand_fit.py",
+    "viki/retarget/frames.py"
+  ],
+  "viki/benchmark/evaluate.py": [
+    "viki/contracts.py",
+    "viki/benchmark/hocap_provenance.py",
+    "viki/perception/hand_model.py"
+  ],
+  "viki/server/routes/cameras.py": [
+    "viki/server/streams.py",
+    "viki/server/deps.py",
+    "viki/cameras/hw_sync.py",
+    "viki/config.py",
+    "viki/calibration/manager.py",
+    "viki/cameras/manager.py"
+  ],
+  "viki/cameras/__init__.py": [
+    "viki/cameras/manager.py",
+    "viki/cameras/base.py",
+    "viki/cameras/sync.py",
+    "viki/contracts.py"
+  ],
+  "viki/perception/run.py": [
+    "viki/perception/cloud.py",
+    "viki/config.py",
+    "viki/perception/extract.py",
+    "viki/perception/profiles.py",
+    "viki/prepare/run.py"
+  ],
+  "experiments/hocap_shadow_placement_polisher.py": [
+    "experiments/hocap_shadow_polisher.py",
+    "experiments/hocap_shadow_multifinger_polisher.py",
+    "experiments/hocap_shadow_palm_polisher.py",
+    "experiments/shadow_palm_controls.py",
+    "experiments/shadow_polisher_controls.py",
+    "viki/retarget/frames.py"
+  ],
+  "viki/retarget/obstacles.py": [
+    "viki/perception/__init__.py",
+    "viki/retarget/frames.py"
+  ],
+  "viki/perception/rs_offline.py": [
+    "viki/cameras/rs_math.py"
+  ],
+  "viki/server/app.py": [
+    "viki/calibration/manager.py",
+    "viki/server/routes/cameras.py",
+    "viki/server/routes/label.py",
+    "viki/server/routes/pipeline.py",
+    "viki/server/routes/recording.py",
+    "viki/cameras/manager.py",
+    "viki/server/routes/system.py",
+    "viki/server/routes/datasets.py",
+    "viki/calibration/presets.py",
+    "viki/perception/backends/registry.py",
+    "viki/server/routes/calibration.py",
+    "viki/server/routes/export.py",
+    "viki/server/jobs.py",
+    "viki/server/routes/skeleton.py"
+  ],
+  "experiments/observations.py": [
+    "experiments/scene.py"
+  ],
+  "viki/perception/backends/mediapipe.py": [
+    "viki/contracts.py",
+    "viki/perception/backends/base.py"
+  ],
+  "viki/datasets.py": [
+    "viki/config.py",
+    "viki/episode.py",
+    "viki/contracts.py"
+  ],
+  "experiments/hocap_collision_batch.py": [
+    "viki/contracts.py",
+    "viki/retarget/run.py"
+  ],
+  "viki/perception/cloud.py": [
+    "viki/contracts.py",
+    "viki/perception/k4a_offline.py",
+    "viki/perception/rs_offline.py",
+    "viki/calibration/presets.py",
+    "viki/config.py",
+    "viki/episode.py"
+  ],
+  "viki/calibration/manager.py": [
+    "viki/calibration/bundle.py",
+    "viki/calibration/validate.py",
+    "viki/cameras/kinect.py",
+    "viki/contracts.py",
+    "viki/calibration/coverage.py",
+    "viki/calibration/presets.py",
+    "viki/calibration/file.py",
+    "viki/calibration/chessboard_worker.py",
+    "viki/calibration/worker.py",
+    "viki/cameras/manager.py",
+    "viki/perception/cloud.py",
+    "viki/calibration/samples.py",
+    "viki/perception/k4a_offline.py",
+    "viki/calibration/artifacts.py",
+    "viki/calibration/captures.py",
+    "viki/perception/rs_offline.py",
+    "viki/calibration/aruco_worker.py",
+    "viki/config.py"
+  ],
+  "viki/retarget/run.py": [
+    "viki/retarget/object_grasp.py",
+    "viki/retarget/obstacles.py",
+    "viki/retarget/solver.py",
+    "viki/runs.py",
+    "viki/perception/__init__.py",
+    "viki/retarget/robots.py",
+    "viki/config.py",
+    "viki/retarget/frames.py",
+    "viki/retarget/tracked_grasp.py",
+    "viki/gripper.py",
+    "viki/retarget/plans.py",
+    "viki/episode.py",
+    "viki/contracts.py",
+    "viki/retarget/archive.py",
+    "viki/retarget/grippers.py",
+    "viki/retarget/adapters.py"
+  ],
+  "viki/retarget/object_grasp.py": [
+    "viki/perception/__init__.py"
+  ],
+  "viki/gripper.py": [
+    "viki/contracts.py"
+  ],
+  "scripts/diagnose_board_depth.py": [
+    "viki/contracts.py",
+    "viki/perception/cloud.py",
+    "viki/perception/k4a_offline.py"
+  ],
+  "viki/perception/auto_prompts.py": [
+    "viki/config.py",
+    "viki/perception/k4a_offline.py",
+    "viki/perception/segmentation.py",
+    "viki/perception/cloud.py",
+    "viki/perception/object_model.py",
+    "viki/perception/rs_offline.py",
+    "viki/calibration/__init__.py",
+    "viki/contracts.py"
+  ],
+  "viki/perception/hand_model.py": [
+    "viki/contracts.py",
+    "viki/perception/hand_angles.py"
+  ],
+  "paper/results/shadow_palm_polisher_2026_10_25/parent_hold_probe.py": [
+    "experiments/hocap_shadow_polisher.py"
+  ],
+  "viki/server/routes/calibration.py": [
+    "viki/cameras/kinect.py",
+    "viki/cameras/manager.py",
+    "viki/calibration/artifacts.py",
+    "viki/server/routes/models.py",
+    "viki/server/deps.py",
+    "viki/contracts.py",
+    "viki/config.py",
+    "viki/calibration/manager.py",
+    "viki/server/streams.py",
+    "viki/calibration/presets.py",
+    "viki/calibration/captures.py"
+  ],
+  "viki/perception/articulated.py": [
+    "viki/contracts.py",
+    "viki/perception/hand_model.py",
+    "viki/prepare/baseline.py",
+    "viki/prepare/run.py",
+    "viki/perception/hand_fit.py",
+    "viki/prepare/checkpoints.py"
+  ],
+  "experiments/tesollo_viewer_export.py": [
+    "viki/retarget/robots.py",
+    "viki/retarget/frames.py",
+    "viki/retarget/solver.py"
+  ],
+  "viki/server/routes/datasets.py": [
+    "viki/datasets.py"
+  ],
+  "viki/perception/scene.py": [
+    "viki/perception/object_model.py",
+    "viki/episode.py",
+    "viki/perception/auto_prompts.py",
+    "viki/contracts.py",
+    "viki/perception/segmentation.py"
+  ],
+  "scripts/audit_cross_view_hand.py": [
+    "viki/contracts.py"
+  ],
+  "viki/calibration/__init__.py": [
+    "viki/calibration/presets.py"
+  ],
+  "experiments/bc.py": [
+    "experiments/observations.py",
+    "experiments/replay.py"
+  ],
+  "viki/perception/backends/base.py": [
+    "viki/contracts.py"
+  ],
+  "experiments/batch_viewer.py": [
+    "experiments/viewer.py"
+  ],
+  "viki/benchmark/__init__.py": [
+    "viki/benchmark/evaluate.py",
+    "viki/benchmark/hocap.py"
+  ],
+  "experiments/hocap_shadow_multifinger_polisher.py": [
+    "experiments/shadow_polisher_controls.py",
+    "experiments/shadow_multifinger_controls.py",
+    "experiments/hocap_shadow_palm_polisher.py",
+    "experiments/hocap_shadow_polisher.py"
+  ],
+  "viki/perception/backends/yolo.py": [
+    "viki/perception/backends/base.py",
+    "viki/contracts.py"
+  ],
+  "scripts/run_hocap_retarget_batch.py": [
+    "viki/benchmark/hocap_provenance.py",
+    "viki/retarget/archive.py"
+  ],
+  "viki/calibration/presets.py": [
+    "viki/calibration/samples.py",
+    "viki/calibration/captures.py",
+    "viki/perception/k4a_offline.py",
+    "viki/config.py"
+  ],
+  "viki/retarget/__init__.py": [
+    "viki/retarget/grippers.py",
+    "viki/retarget/adapters.py",
+    "viki/retarget/robots.py",
+    "viki/retarget/run.py",
+    "viki/retarget/archive.py",
+    "viki/retarget/plans.py"
+  ],
+  "experiments/diagnose_tesollo_collision.py": [
+    "viki/retarget/robots.py",
+    "viki/retarget/solver.py"
+  ],
+  "experiments/hocap_four_mesh_raw_replay.py": [
+    "experiments/scene.py",
+    "experiments/verify_gripper.py",
+    "viki/benchmark/hocap_provenance.py",
+    "experiments/hocap_grasp_replay.py"
+  ],
+  "viki/prepare/interpolate.py": [
+    "viki/dsp.py"
+  ],
+  "viki/server/streams.py": [
+    "viki/calibration/aruco_worker.py",
+    "viki/render/depth.py",
+    "viki/config.py",
+    "viki/render/mjpeg.py",
+    "viki/cameras/manager.py",
+    "viki/calibration/manager.py"
+  ],
+  "viki/retarget/grippers.py": [
+    "viki/retarget/robots.py",
+    "viki/retarget/adapters.py",
+    "viki/config.py",
+    "viki/runs.py"
+  ],
+  "experiments/view_hocap_grasp_sac.py": [
+    "experiments/hocap_grasp_env.py"
+  ],
+  "experiments/hocap_tesollo_replay.py": [
+    "viki/retarget/robots.py"
+  ],
+  "paper/results/shadow_multifinger_polisher_2026_10_25/parent_multifinger_hold_probe.py": [
+    "experiments/hocap_shadow_polisher.py"
+  ],
+  "experiments/collect_bc.py": [
+    "experiments/replay.py",
+    "experiments/batch_viewer.py"
+  ],
+  "experiments/scene.py": [
+    "experiments/assemble_urdf.py"
+  ],
+  "viki/cli.py": [
+    "viki/retarget/__init__.py",
+    "viki/benchmark/__init__.py",
+    "viki/perception/cloud.py",
+    "viki/perception/hand_fit.py",
+    "viki/perception/profiles.py",
+    "viki/perception/scene.py",
+    "viki/perception/__init__.py",
+    "viki/render/skeleton3d.py",
+    "viki/benchmark/hocap.py",
+    "viki/export/__init__.py",
+    "viki/cameras/manager.py",
+    "viki/prepare/run.py",
+    "viki/perception/articulated.py",
+    "viki/labeling.py",
+    "viki/perception/run.py",
+    "viki/perception/extract.py",
+    "viki/cameras/record.py",
+    "viki/retarget/run.py",
+    "viki/object_centric.py",
+    "viki/contracts.py",
+    "viki/replay/__init__.py",
+    "viki/perception/object_model.py",
+    "viki/episode.py"
+  ],
+  "viki/benchmark/hocap_objects.py": [
+    "viki/contracts.py"
+  ],
+  "experiments/verify_hold.py": [
+    "experiments/scene.py"
+  ],
+  "scripts/retarget_recovered_cube_batch.py": [
+    "scripts/batch_cube_scene_retarget.py"
+  ],
+  "viki/server/routes/export.py": [
+    "viki/server/jobs.py",
+    "viki/export/__init__.py"
+  ],
+  "experiments/hocap_tesollo_object_attempt.py": [
+    "experiments/prepare_tesollo_urdf.py",
+    "viki/retarget/robots.py",
+    "viki/retarget/solver.py",
+    "viki/benchmark/hocap_provenance.py",
+    "viki/retarget/frames.py",
+    "experiments/shadow_timing.py",
+    "experiments/tesollo_hand_fit.py"
+  ],
+  "viki/cameras/kinect.py": [
+    "viki/cameras/hw_sync.py",
+    "viki/cameras/base.py",
+    "viki/config.py"
+  ],
+  "viki/cameras/base.py": [
+    "viki/contracts.py"
+  ],
+  "experiments/quality_batch.py": [
+    "experiments/scene.py",
+    "experiments/quality_search.py",
+    "experiments/replay.py",
+    "experiments/quality.py"
+  ],
+  "viki/perception/backends/hamer.py": [
+    "viki/contracts.py",
+    "viki/perception/backends/base.py"
+  ],
+  "viki/export/run.py": [
+    "viki/export/lerobot.py",
+    "viki/retarget/archive.py",
+    "viki/labeling.py",
+    "viki/contracts.py",
+    "viki/episode.py",
+    "viki/config.py"
+  ],
+  "viki/perception/backends/rtmpose.py": [
+    "viki/contracts.py",
+    "viki/perception/backends/registry.py",
+    "viki/perception/backends/base.py"
+  ],
+  "experiments/shadow_hand_fit.py": [
+    "viki/perception/hand_model.py"
+  ],
+  "experiments/hocap_shadow_object_pose_placement.py": [
+    "viki/retarget/frames.py",
+    "experiments/hocap_shadow_polisher.py",
+    "experiments/shadow_polisher_controls.py",
+    "experiments/shadow_object_pose_placement_controls.py",
+    "experiments/hocap_shadow_palm_polisher.py",
+    "experiments/hocap_shadow_multifinger_polisher.py",
+    "experiments/shadow_palm_controls.py"
+  ],
+  "viki/export/trajectory.py": [
+    "viki/episode.py",
+    "viki/contracts.py",
+    "viki/labeling.py",
+    "viki/prepare/baseline.py",
+    "viki/retarget/archive.py"
+  ],
+  "viki/calibration/coverage.py": [
+    "viki/calibration/geometry.py",
+    "viki/calibration/samples.py"
+  ],
+  "viki/perception/hand_fit.py": [
+    "viki/contracts.py",
+    "viki/perception/k4a_offline.py",
+    "viki/config.py",
+    "viki/perception/rs_offline.py",
+    "viki/calibration/presets.py",
+    "viki/perception/hand_model.py"
+  ],
+  "viki/server/routes/recording.py": [
+    "viki/config.py",
+    "viki/calibration/artifacts.py",
+    "viki/cameras/record.py",
+    "viki/perception/cloud.py",
+    "viki/calibration/presets.py",
+    "viki/cameras/manager.py",
+    "viki/cameras/hw_sync.py",
+    "viki/server/jobs.py",
+    "viki/server/deps.py"
+  ],
+  "viki/perception/backends/mmpose_heatmap.py": [
+    "viki/perception/backends/base.py",
+    "viki/perception/backends/registry.py",
+    "viki/contracts.py"
+  ],
+  "viki/calibration/chessboard_worker.py": [
+    "viki/contracts.py",
+    "viki/cameras/base.py",
+    "viki/calibration/worker.py",
+    "viki/calibration/geometry.py"
+  ],
+  "paper/results/shadow_multifinger_polisher_2026_10_25/parent_placement_parent_prepare.py": [
+    "experiments/shadow_polisher_controls.py",
+    "experiments/hocap_shadow_polisher.py"
+  ],
+  "experiments/augmented_viewer.py": [
+    "experiments/viewer.py"
+  ],
+  "experiments/replay.py": [
+    "experiments/gripper_control.py",
+    "experiments/success.py",
+    "experiments/observations.py",
+    "experiments/verify_gripper.py",
+    "experiments/quality.py",
+    "experiments/scene.py"
+  ],
+  "viki/export/__init__.py": [
+    "viki/export/run.py",
+    "viki/export/trajectory.py"
+  ],
+  "experiments/quality_viewer.py": [
+    "experiments/viewer.py"
+  ],
+  "viki/retarget/tracked_grasp.py": [
+    "viki/perception/__init__.py",
+    "viki/retarget/object_grasp.py"
+  ],
+  "experiments/hocap_shadow_polisher.py": [
+    "viki/retarget/robots.py",
+    "experiments/shadow_polisher_controls.py"
+  ],
+  "experiments/augment_cube.py": [
+    "experiments/quality.py",
+    "experiments/scene.py",
+    "experiments/replay.py"
+  ],
+  "viki/server/deps.py": [
+    "viki/calibration/manager.py",
+    "viki/cameras/manager.py"
+  ],
+  "experiments/hocap_shadow_feedback_placement.py": [
+    "experiments/hocap_shadow_polisher.py",
+    "experiments/shadow_palm_controls.py",
+    "viki/retarget/frames.py",
+    "experiments/shadow_polisher_controls.py",
+    "experiments/shadow_feedback_placement_controls.py",
+    "experiments/hocap_shadow_multifinger_polisher.py",
+    "experiments/shadow_object_pose_placement_controls.py",
+    "experiments/hocap_shadow_object_pose_placement.py"
+  ],
+  "experiments/quality_search.py": [
+    "experiments/replay.py",
+    "experiments/scene.py",
+    "experiments/augment_cube.py",
+    "experiments/quality.py"
+  ],
+  "viki/cameras/sync.py": [
+    "viki/cameras/base.py",
+    "viki/cameras/hw_sync.py",
+    "viki/cameras/manager.py"
+  ],
+  "viki/perception/backends/registry.py": [
+    "viki/config.py",
+    "viki/perception/backends/mediapipe.py"
+  ],
+  "scripts/audit_hocap_camera_pairs.py": [
+    "viki/contracts.py",
+    "viki/perception/backends/mediapipe.py",
+    "viki/benchmark/hocap.py"
+  ],
+  "viki/perception/camera_prep.py": [
+    "viki/cameras/base.py",
+    "viki/contracts.py"
+  ],
+  "paper/results/shadow_palm_polisher_2026_10_25/parent_frame_check.py": [
+    "experiments/hocap_shadow_polisher.py",
+    "viki/retarget/frames.py"
+  ],
+  "viki/perception/hand_angles.py": [
+    "viki/contracts.py"
+  ],
+  "experiments/hocap_shadow_pressure_hint_ablation.py": [
+    "experiments/hocap_shadow_polisher.py",
+    "experiments/shadow_multifinger_controls.py",
+    "experiments/hocap_shadow_multifinger_polisher.py",
+    "experiments/shadow_polisher_controls.py",
+    "experiments/hocap_shadow_palm_polisher.py",
+    "experiments/shadow_pressure_hint_controls.py"
+  ],
+  "experiments/hocap_object_guided_replay.py": [
+    "experiments/object_trajectory_reward.py",
+    "experiments/hocap_grasp_env.py"
+  ],
+  "paper/results/audit_2026_10_25/recompute.py": [
+    "viki/benchmark/hocap_objects.py",
+    "viki/benchmark/evaluate.py"
+  ],
+  "experiments/hocap_full_object_batch.py": [
+    "viki/benchmark/hocap_provenance.py",
+    "experiments/hocap_four_object_assisted_replay.py",
+    "viki/retarget/run.py",
+    "experiments/hocap_collision_batch.py",
+    "viki/contracts.py"
+  ],
+  "viki/cameras/realsense.py": [
+    "viki/cameras/base.py",
+    "viki/config.py",
+    "viki/cameras/rs_math.py"
+  ],
+  "viki/retarget/plans.py": [
+    "viki/episode.py",
+    "viki/runs.py",
+    "viki/contracts.py"
+  ],
+  "viki/server/routes/skeleton.py": [
+    "viki/config.py",
+    "viki/perception/camera_prep.py",
+    "viki/server/deps.py",
+    "viki/cameras/manager.py"
+  ],
+  "experiments/hocap_shadow_palm_polisher.py": [
+    "experiments/hocap_shadow_polisher.py",
+    "experiments/shadow_polisher_controls.py",
+    "viki/retarget/robots.py",
+    "viki/retarget/solver.py",
+    "experiments/shadow_palm_controls.py",
+    "viki/retarget/frames.py"
+  ],
+  "paper/results/shadow_palm_polisher_2026_10_25/parent_selected_hold_probe.py": [
+    "experiments/hocap_shadow_polisher.py"
+  ],
+  "viki/perception/object_model.py": [
+    "viki/dsp.py"
+  ],
+  "experiments/hocap_grasp_replay.py": [
+    "experiments/gripper_control.py",
+    "experiments/verify_gripper.py",
+    "experiments/hocap_mesh.py",
+    "experiments/grasp_gate.py",
+    "viki/retarget/robots.py",
+    "experiments/scene.py",
+    "experiments/assemble_urdf.py"
+  ],
+  "scripts/record_k4a_pair.py": [
+    "viki/cameras/kinect.py",
+    "viki/config.py"
+  ],
+  "viki/perception/profiles.py": [
+    "viki/contracts.py"
+  ],
+  "viki/retarget/solver.py": [
+    "viki/config.py",
+    "viki/retarget/cost.py"
+  ],
+  "experiments/layout_bc.py": [
+    "experiments/scene.py",
+    "experiments/replay.py",
+    "experiments/gripper_control.py"
+  ],
+  "experiments/hocap_shadow_pressure_constrained_ablation.py": [
+    "experiments/hocap_shadow_multifinger_polisher.py",
+    "experiments/shadow_polisher_controls.py",
+    "experiments/hocap_shadow_polisher.py",
+    "experiments/hocap_shadow_pressure_hint_ablation.py",
+    "experiments/shadow_pressure_hint_controls.py",
+    "experiments/shadow_multifinger_controls.py",
+    "experiments/hocap_shadow_palm_polisher.py"
+  ],
+  "viki/replay/screen.py": [
+    "viki/retarget/robots.py",
+    "viki/retarget/run.py"
+  ],
+  "experiments/hocap_shadow_object_pose_probe.py": [
+    "viki/retarget/frames.py",
+    "experiments/hocap_shadow_polisher.py",
+    "experiments/hocap_shadow_palm_polisher.py",
+    "experiments/shadow_object_pose_placement_controls.py"
+  ],
+  "viki/server/routes/label.py": [
+    "viki/contracts.py",
+    "viki/labeling.py"
+  ],
+  "viki/cameras/manager.py": [
+    "viki/cameras/hw_sync.py",
+    "viki/config.py",
+    "viki/cameras/realsense.py",
+    "viki/cameras/kinect.py",
+    "viki/cameras/base.py"
+  ],
+  "experiments/hocap_full_viewer.py": [
+    "experiments/grasp_gate.py",
+    "experiments/hocap_grasp_replay.py",
+    "experiments/verify_gripper.py",
+    "experiments/scene.py",
+    "experiments/gripper_control.py"
+  ],
+  "viki/perception/extract.py": [
+    "viki/perception/rs_offline.py",
+    "viki/perception/geometry.py",
+    "viki/perception/observations.py",
+    "viki/config.py",
+    "viki/contracts.py",
+    "viki/episode.py",
+    "viki/perception/backends/__init__.py",
+    "viki/perception/k4a_offline.py",
+    "viki/runs.py",
+    "viki/calibration/presets.py",
+    "viki/perception/recorder.py"
+  ],
+  "viki/prepare/baseline.py": [
+    "viki/prepare/checkpoints.py"
+  ],
+  "viki/labeling.py": [
+    "viki/contracts.py",
+    "viki/episode.py"
+  ],
+  "paper/results/shadow_multifinger_polisher_2026_10_25/parent_multifinger_parent_prepare.py": [
+    "experiments/hocap_shadow_polisher.py",
+    "experiments/shadow_polisher_controls.py",
+    "experiments/shadow_multifinger_controls.py"
+  ],
+  "experiments/batch_replay.py": [
+    "experiments/replay.py"
+  ],
+  "viki/runs.py": [
+    "viki/config.py",
+    "viki/contracts.py",
+    "viki/episode.py"
+  ],
+  "experiments/learned_viewer.py": [
+    "experiments/layout_bc.py",
+    "experiments/viewer.py"
+  ],
+  "experiments/hocap_shadow_pressure_carry_probe.py": [
+    "experiments/hocap_shadow_multifinger_polisher.py",
+    "experiments/hocap_shadow_palm_polisher.py",
+    "experiments/hocap_shadow_pressure_hint_ablation.py",
+    "experiments/hocap_shadow_polisher.py",
+    "experiments/shadow_multifinger_controls.py"
+  ],
+  "viki/render/mjpeg.py": [
+    "viki/config.py"
+  ],
+  "viki/perception/triangulate.py": [
+    "viki/config.py",
+    "viki/contracts.py",
+    "viki/perception/observations.py"
+  ],
+  "viki/perception/segmentation.py": [
+    "viki/calibration/__init__.py",
+    "viki/perception/k4a_offline.py",
+    "viki/contracts.py",
+    "viki/config.py",
+    "viki/perception/cloud.py",
+    "viki/perception/rs_offline.py"
+  ],
+  "experiments/hocap_four_object_assisted_replay.py": [
+    "experiments/hocap_grasp_replay.py",
+    "viki/benchmark/hocap_provenance.py",
+    "viki/retarget/robots.py",
+    "experiments/verify_gripper.py",
+    "experiments/contact_attachment.py",
+    "experiments/scene.py"
+  ],
+  "viki/prepare/__init__.py": [
+    "viki/prepare/represent.py",
+    "viki/prepare/run.py"
+  ],
+  "viki/episode.py": [
+    "viki/runs.py",
+    "viki/contracts.py"
+  ],
+  "viki/replay/__init__.py": [
+    "viki/replay/run.py",
+    "viki/replay/driver.py",
+    "viki/replay/screen.py"
+  ],
+  "paper/results/shadow_multifinger_polisher_2026_10_25/parent_palm_fade_probe.py": [
+    "experiments/hocap_shadow_palm_polisher.py",
+    "viki/retarget/frames.py",
+    "experiments/shadow_polisher_controls.py",
+    "experiments/hocap_shadow_polisher.py",
+    "experiments/shadow_palm_controls.py"
+  ],
+  "experiments/hocap_shadow_replay.py": [
+    "viki/retarget/robots.py"
+  ],
+  "viki/replay/run.py": [
+    "viki/contracts.py",
+    "viki/episode.py",
+    "viki/replay/screen.py",
+    "viki/replay/driver.py",
+    "viki/retarget/archive.py"
+  ],
+  "experiments/hocap_grasp_env.py": [
+    "experiments/hocap_grasp_replay.py",
+    "experiments/scene.py",
+    "experiments/verify_gripper.py",
+    "experiments/object_trajectory_reward.py",
+    "experiments/contact_attachment.py"
+  ],
+  "experiments/tesollo_hand_fit.py": [
+    "viki/perception/hand_model.py"
+  ],
+  "viki/benchmark/hocap.py": [
+    "viki/perception/triangulate.py",
+    "viki/contracts.py",
+    "viki/prepare/run.py",
+    "viki/perception/extract.py",
+    "viki/perception/backends/__init__.py",
+    "viki/config.py"
+  ],
+  "viki/perception/k4a_offline.py": [
+    "viki/cameras/kinect.py"
+  ],
+  "paper/results/shadow_palm_polisher_2026_10_25/parent_prepare.py": [
+    "experiments/shadow_palm_controls.py",
+    "experiments/shadow_polisher_controls.py",
+    "experiments/hocap_shadow_polisher.py"
+  ],
+  "viki/perception/recorder.py": [
+    "viki/contracts.py"
+  ],
+  "experiments/verify_gripper.py": [
+    "experiments/assemble_urdf.py"
+  ],
+  "viki/calibration/artifacts.py": [
+    "viki/calibration/presets.py",
+    "viki/contracts.py",
+    "viki/calibration/samples.py",
+    "viki/calibration/geometry.py",
+    "viki/calibration/bundle.py"
+  ],
+  "viki/calibration/file.py": [
+    "viki/config.py",
+    "viki/contracts.py"
+  ],
+  "viki/server/routes/system.py": [
+    "viki/config.py"
+  ],
+  "paper/results/shadow_multifinger_polisher_2026_10_25/parent_digit_probe.py": [
+    "experiments/hocap_shadow_polisher.py"
+  ]
+}

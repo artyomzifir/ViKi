@@ -38,6 +38,8 @@ export function mount(view) {
             <option value="lerobot"${S.format === 'lerobot' ? ' selected' : ''}>LeRobot dataset · needs viki[export]</option>
           </select></div>
         <div class="hint" data-role="format-meta"></div>
+        <div class="cfg-row"><label>Plan name or run</label>
+          <input data-role="plan" placeholder="selected plan in each episode"></div>
 
         <div class="calib-sec-title">3 · Output</div>
         <div class="cfg-row"><label>Directory</label>
@@ -60,6 +62,8 @@ export function mount(view) {
   root.querySelector('[data-role="format"]').addEventListener('change', () => { persist(); syncFormat(); });
   root.querySelector('[data-role="out"]').addEventListener('change', persist);
   root.querySelector('[data-role="name"]').addEventListener('change', persist);
+  root.querySelector('[data-role="plan"]').value = S.plan || '';
+  root.querySelector('[data-role="plan"]').addEventListener('change', () => { persist(); render(); });
   root.querySelector('[data-role="all"]').addEventListener('change', onSelectAll);
   root.querySelector('[data-role="eps"]').addEventListener('change', onPick);
   root.querySelector('[data-role="run"]').addEventListener('click', run);
@@ -79,6 +83,7 @@ function persist() {
     format: root.querySelector('[data-role="format"]').value,
     out: root.querySelector('[data-role="out"]').value.trim(),
     name: root.querySelector('[data-role="name"]').value.trim(),
+    plan: root.querySelector('[data-role="plan"]').value.trim(),
   });
 }
 
@@ -90,10 +95,13 @@ function syncFormat() {
       + 'object-relative annotations remain placeholders.'
     : 'joint trajectory, tool pose, gripper command and the hand pose it came from, '
       + 'as <code>.npz</code> plus a manifest. No optional dependencies. '
-      + '<b>Nothing is screened</b> — the manifest records what actually ran per episode.';
+      + 'Provenance is checked; stale plans are skipped. Simulation success is unverified.';
 }
 
-function exportable(ep) { return !!ep.has?.plan; }
+function exportable(ep) {
+  const override = root?.querySelector('[data-role="plan"]')?.value.trim();
+  return !!ep.has?.plan && (override || ep.plan_provenance?.state !== 'stale');
+}
 
 async function loadDatasets() {
   const sel = root.querySelector('[data-role="dataset"]');
@@ -159,6 +167,7 @@ async function run() {
       out_dir: out,
       format: root.querySelector('[data-role="format"]').value,
       name: root.querySelector('[data-role="name"]').value.trim() || null,
+      plan_id: root.querySelector('[data-role="plan"]').value.trim() || null,
     });
     watching = job_id;
     showResult('<span class="hint">queued…</span>');

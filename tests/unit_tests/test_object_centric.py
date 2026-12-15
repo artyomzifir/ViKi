@@ -86,3 +86,31 @@ def test_relative_tracks_reject_misaligned_frame_clocks(tmp_path):
         build_object_relative_episode(ep)
     assert not ep.object_relative_npz.exists()
     assert not stage_done(ep, "object_relative")
+
+
+def test_hocap_uses_shared_tag_frame_without_rig_anchor(tmp_path):
+    import h5py
+    ep = _episode_with_tracks(tmp_path)
+    with np.load(ep.cln_npz) as cln:
+        values = {k: cln[k] for k in cln.files}
+    values['coordinate_frame'] = np.asarray('hocap_tag_1')
+    np.savez_compressed(ep.cln_npz, **values)
+    (ep.raw_dir/'world_anchor.json').unlink()
+    with h5py.File(ep.plan_h5, 'a') as plan:
+        plan['coordinate_frame'] = 'hocap_tag_1'
+    output = build_object_relative_episode(ep)
+    with np.load(output) as tracks:
+        np.testing.assert_allclose(tracks['T_object_target_tcp'][0,0,:3,3], [9,3,0])
+
+
+def test_hocap_rejects_plan_in_another_coordinate_frame(tmp_path):
+    import h5py
+    ep = _episode_with_tracks(tmp_path)
+    with np.load(ep.cln_npz) as cln:
+        values = {k: cln[k] for k in cln.files}
+    values['coordinate_frame'] = np.asarray('hocap_tag_1')
+    np.savez_compressed(ep.cln_npz, **values)
+    with h5py.File(ep.plan_h5, 'a') as plan:
+        plan['coordinate_frame'] = 'calibration_base'
+    with pytest.raises(ValueError, match='coordinate frames must match'):
+        build_object_relative_episode(ep)

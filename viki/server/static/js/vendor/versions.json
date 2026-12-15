@@ -1,0 +1,50 @@
+{
+  "three": "0.180.0",
+  "files": {
+    "THREE-LICENSE.txt": {
+      "url": "https://cdn.jsdelivr.net/npm/three@0.180.0/LICENSE",
+      "sha256": "bfe119ea4fd413f5f7ca3fcd63adb0c4a073ed39daa2fe7d3e6b769e21272601"
+    },
+    "loaders/PLYLoader.js": {
+      "url": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/PLYLoader.js",
+      "sha256": "b824a6dda90cbfb37cabf8e5462ed1673e7693852bc1a6a7bab0465d7b634dfb"
+    },
+    "loaders/TGALoader.js": {
+      "url": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/TGALoader.js",
+      "sha256": "7560c445146ed4432a340e312672155d86cf54ad3fc7f5571da12cba9512b5c8"
+    },
+    "loaders/ColladaLoader.js": {
+      "url": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/ColladaLoader.js",
+      "sha256": "a778a6886874e5eff0a6cf1e4a15ec3c38d675d13ad3dcd04c3094eecfaf80d2"
+    },
+    "loaders/OBJLoader.js": {
+      "url": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/OBJLoader.js",
+      "sha256": "e3ceb6a8ed48ca146049a8f0879c7acbf884d430f2e728779af26c6ea3a57c65"
+    },
+    "loaders/STLLoader.js": {
+      "url": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/STLLoader.js",
+      "sha256": "023ed97f848b633d8bcd53d4db3b996d29d0c644088700691297c552257d480b"
+    },
+    "OrbitControls.js": {
+      "url": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/controls/OrbitControls.js",
+      "sha256": "b97879c748170baadeb3fb84cea1ffdf4674e283dc06042f34e2acb95a76042c"
+    },
+    "three.module.js": {
+      "url": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+      "sha256": "c8211c69345d2e9949dc7a8ac969380497aa0600a5a8ac6a459c8cd02dd9cb8a"
+    },
+    "three.core.js": {
+      "url": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.core.js",
+      "sha256": "eb077d2417f61d3e6d9264c317cabc4ea35769ed6b0ab533067292a550784c20"
+    },
+    "spark.module.js": {
+      "url": "https://sparkjs.dev/releases/spark/2.4.0/spark.module.js",
+      "sha256": "5ae86ab35d4ceb655db486dcc336299775bb314c280d7e5b39f64e4539f8e0e9"
+    },
+    "postprocessing/Pass.js": {
+      "url": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/postprocessing/Pass.js",
+      "sha256": "444b409c235ead986893c472e720da1b779a56985c7d10b279c7944b52bd61c5"
+    }
+  },
+  "spark": "2.4.0"
+}

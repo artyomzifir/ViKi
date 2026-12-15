@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from scripts.run_hocap_object_batch import run_batch
+from viki.benchmark import run_object_batch as run_batch
 
 
 def test_reuses_compact_object_artifacts(tmp_path):

@@ -56,6 +56,32 @@ def test_path_safety(roots, tmp_path):
             datasets.delete_episode(bad)
 
 
+def test_imported_nested_episodes_ignore_diagnostics_and_isolated_evaluation(roots):
+    ds,_=roots
+    root=datasets.create_dataset('imported')
+    ep=new_episode(root/'episodes',{'task':'full rig'})
+    new_episode(ep.root/'evaluation',{'task':'held out camera'})
+    (root/'diagnostics').mkdir()
+    (root/'unpacked_source').mkdir()
+    listed=datasets.list_episodes('imported')
+    assert len(listed)==1 and listed[0]['path']==str(ep.root)
+    assert listed[0]['task']=='full rig'
+    assert datasets.list_datasets()[0]['episodes']==1
+    assert [e['path'] for e in datasets.list_episodes()]==[str(ep.root)]
+
+
+def test_processed_episode_stays_listed_after_raw_media_are_archived(roots):
+    import shutil
+    ds,_=roots
+    root=datasets.create_dataset('processed')
+    ep=new_episode(root,{'task':'retained trajectory'})
+    ep.cln_npz.write_bytes(b'prepared artifact')
+    shutil.rmtree(ep.raw_dir)
+    summary=datasets.list_episodes('processed')[0]
+    assert summary['has']['cln'] and not summary['has']['raw']
+    assert datasets.list_datasets()[0]['episodes']==1
+
+
 def test_rename_episode(roots):
     ds, _ = roots
     datasets.create_dataset("d")

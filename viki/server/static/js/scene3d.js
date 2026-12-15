@@ -600,9 +600,22 @@ export function create(canvasEl, {
 
   function retargetFrame(i) {
     if (!retarget?.ready) return 0;
-    // The scene timeline follows the recording/cloud clock.  Lab and comparison
-    // plans may carry a lower sampling rate while retaining the same duration;
-    // map by elapsed time instead of treating one plan row as one camera frame.
+    // A plan with an explicit source timeline is sampled on the recording
+    // clock: each row names the source frame it came from.  Hold the preceding
+    // sample (binary search for the last source_frame_indices <= i) so a VFR or
+    // retimed plan is never resampled as i * plan_fps / scene_fps.  Identity R1
+    // indices therefore map 830 -> 830.
+    const source = retarget.source_frame_indices;
+    if (Array.isArray(source) && source.length) {
+      let lo = 0, hi = source.length - 1, best = 0;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (source[mid] <= i) { best = mid; lo = mid + 1; } else hi = mid - 1;
+      }
+      return best;
+    }
+    // Legacy archives carry no source timeline; retain the elapsed-time
+    // fallback for them only.
     const sceneFps = fps();
     const planFps = Number(retarget.fps) || sceneFps;
     const mapped = Math.round(i * planFps / sceneFps);
@@ -1091,7 +1104,7 @@ export function create(canvasEl, {
   // ── cloud frames ──────────────────────────────────────────────────────
   function fetchCloud(i) {
     if (cloudCache.has(i)) return cloudCache.get(i);
-    const p = fetch(`/api/pipeline/episode/${epId}/cloud/${i}`)
+    const p = fetch(`/api/pipeline/episode/${encodeURIComponent(epId)}/cloud/${i}`)
       .then(r => { if (!r.ok) throw new Error('cloud ' + i + ': ' + r.status); return r.arrayBuffer(); })
       .then(buf => {
         const n = new DataView(buf).getInt32(0, true);
@@ -1152,7 +1165,7 @@ export function create(canvasEl, {
   function fetchObjectFrame(i) {
     if (objectFrameCache.has(i)) return objectFrameCache.get(i);
     const profile = encodeURIComponent(ometa?.profile || 'sam2.1_hiera_small');
-    const p = fetch(`/api/pipeline/episode/${epId}/object-model/${i}?profile=${profile}`)
+    const p = fetch(`/api/pipeline/episode/${encodeURIComponent(epId)}/object-model/${i}?profile=${profile}`)
       .then(r => {
         if (!r.ok) throw new Error('object model ' + i + ': ' + r.status);
         return r.arrayBuffer();
@@ -1223,7 +1236,7 @@ export function create(canvasEl, {
   function fetchFrameGeo(i) {
     if (fgCache.has(i)) return fgCache.get(i);
     const variant = encodeURIComponent(variantId);
-    const p = api('GET', `/api/pipeline/episode/${epId}/geometry?frame=${i}&variant=${variant}`)
+    const p = api('GET', `/api/pipeline/episode/${encodeURIComponent(epId)}/geometry?frame=${i}&variant=${variant}`)
       .catch(e => { fgCache.delete(i); throw e; });
     fgCache.set(i, p);
     if (fgCache.size > CACHE_CAP) fgCache.delete(fgCache.keys().next().value);
@@ -1322,7 +1335,7 @@ export function create(canvasEl, {
     }
     epId = id;
     variantId = variant || 'active';
-    if (Array.isArray(list)) { episodes = list; epIndex = list.findIndex(e => (e.id || e) === id); }
+    if (Array.isArray(list)) { episodes = list; epIndex = list.findIndex(e => (e.selector || e.id || e) === id); }
     fgCache.clear();
     if (!id) {
       clearCloud(); clearObjectDecisions(); geo = null; ometa = null;
@@ -1330,7 +1343,7 @@ export function create(canvasEl, {
       return { hasCloud: false };
     }
     try {
-      geo = await api('GET', `/api/pipeline/episode/${id}/geometry?variant=${encodeURIComponent(variantId)}`);
+      geo = await api('GET', `/api/pipeline/episode/${encodeURIComponent(id)}/geometry?variant=${encodeURIComponent(variantId)}`);
       applyWorldDisplay(geo && geo.t_world_display);
     } catch (e) { geo = null; log && log('scene: ' + e, 'error'); }
     if (serial !== loadSerial) return { hasCloud: false };
@@ -1440,7 +1453,7 @@ export function create(canvasEl, {
     if (!episodes.length) return null;
     epIndex = (epIndex + d + episodes.length) % episodes.length;
     const e = episodes[epIndex];
-    const id = e.id || e;
+    const id = e.selector || e.id || e;
     loadEpisode(id, episodes, 'active');
     return id;
   }
@@ -1495,6 +1508,11 @@ export function create(canvasEl, {
     get frame() { return frame; },
     get nFrames() { return nFrames(); },
     get fps() { return fps(); },
+    get clockLabel() {
+      return retarget?.source_frame_indices?.length
+        ? 'recording clock · exact source frames'
+        : (retarget?.ready ? 'recording clock · fps estimate' : '');
+    },
     get playing() { return playing; },
     get hasCloud() { return !!cmeta; },
     get hasObjectModel() { return !!ometa; },

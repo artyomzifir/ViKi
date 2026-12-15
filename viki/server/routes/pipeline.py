@@ -15,13 +15,17 @@ from pathlib import Path
 
 import numpy as np
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
 
 from viki import config, datasets
 from viki.contracts import Episode, cln_pose_keys
 from viki.episode import read_status
+from viki.episode_selector import (
+    AmbiguousEpisode, EpisodeNotFound, resolve_selector, selector_for_path,
+)
 from viki.perception import OBJECT_MODEL_SCHEMA
+from viki.runs import json_value
 from viki.server import jobs
 
 logger = logging.getLogger(__name__)
@@ -295,21 +299,21 @@ def _resolve_viewer_variant(ep: Episode, variant: str) -> dict:
     raise HTTPException(404, f"no viewer variant {variant!r} for episode {ep.id}")
 
 
-def _episode(path_or_id: str) -> Episode:
-    p = Path(path_or_id)
-    if not p.is_dir():
-        # bare id: look in the legacy flat dir, then every dataset
-        cand = datasets.episodes_root() / path_or_id
-        if not cand.is_dir():
-            for ds in datasets.datasets_root().glob("*/"):
-                if (ds / path_or_id).is_dir():
-                    cand = ds / path_or_id
-                    break
-        p = cand
-    ep = Episode(root=p)
-    if not ep.root.is_dir():
-        raise HTTPException(404, f"no episode at {path_or_id}")
-    return ep
+def _episode(selector: str) -> Episode:
+    """Resolve one viewer/API selector to an episode directory.
+
+    ``dataset::episode`` is canonical; legacy flat ids stay readable.  Resolution
+    checks fixed layouts under the configured roots and never builds the
+    provenance-rich listing used by the sidebar.
+    """
+    try:
+        return resolve_selector(selector)
+    except AmbiguousEpisode as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except EpisodeNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 # ── listing ───────────────────────────────────────────────────────────
@@ -318,7 +322,10 @@ def _episode(path_or_id: str) -> Episode:
 @_ep.get("/episodes")
 async def list_episodes(dataset: str | None = None):
     """All episodes (grouped datasets + legacy flat dir), or one dataset's."""
-    return {"episodes": datasets.list_episodes(dataset)}
+    episodes = datasets.list_episodes(dataset)
+    for episode in episodes:
+        episode["selector"] = selector_for_path(episode["path"])
+    return {"episodes": episodes}
 
 
 # ── stage jobs ────────────────────────────────────────────────────────
@@ -341,6 +348,11 @@ class _PerceiveReq(BaseModel):
 class _RetargetReq(BaseModel):
     episodes: list[str]
     opts: dict = {}
+    plan_id: str | None = None
+
+
+class _PlanSelection(BaseModel):
+    plan_id: str
 
 
 class _ModelReq(BaseModel):
@@ -468,10 +480,12 @@ async def retarget(req: _RetargetReq):
     """Queue whole-trajectory IK only when every selected episode is ready."""
     if not req.episodes:
         raise HTTPException(400, "select at least one episode")
-    from viki.retarget import config_from_options, retarget_episode, retarget_prerequisite_errors
+    from viki.retarget import config_from_options, retarget_episode, retarget_prerequisite_errors, validate_plan_id
 
     try:
         cfg = config_from_options(options=req.opts)
+        if req.plan_id is not None:
+            validate_plan_id(req.plan_id)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     episodes = [_episode(ref) for ref in req.episodes]
@@ -488,7 +502,7 @@ async def retarget(req: _RetargetReq):
         opts = dict(req.opts)
 
         def _job(report, log, ep=ep, opts=opts):
-            return retarget_episode(ep, options=opts, report=report, log=log)
+            return retarget_episode(ep, options=opts, report=report, log=log, plan_id=req.plan_id)
 
         ids.append(jobs.submit("retarget", _job, episode=ep.id))
     return {"job_ids": ids}
@@ -720,13 +734,16 @@ async def tesollo_mesh(mesh_path: str):
 
 
 @_ep.get("/episode/{ep_id}/retarget")
-async def retarget_scene(ep_id: str, artifact: str = "default"):
+async def retarget_scene(ep_id: str, artifact: str = "default", plan_id: str | None = None):
     """Return browser-ready robot and comparison trajectories from plan.h5."""
     from viki.retarget.archive import load_archive
     from viki.retarget.frames import base_transform
 
     ep = _episode(ep_id)
     if artifact in {"shadow_object", "tesollo_object"}:
+        # Deprecated: archived object-artifact snapshots written before the
+        # native v10 plan API.  Kept read-only for old JSON/NPZ reports; the
+        # Viewer now selects ordinary named plans and never enters this branch.
         import hashlib
         scene_path = ep.root / f"{artifact}_viewer.json"
         plan_path = ep.root / f"{artifact}_plan.npz"
@@ -739,13 +756,23 @@ async def retarget_scene(ep_id: str, artifact: str = "default"):
             model_path = Path("data/_hocap_demo_source/ur10_tesollo.urdf")
             if not model_path.is_file() or scene.get("model_sha256") != hashlib.sha256(model_path.read_bytes()).hexdigest():
                 raise HTTPException(409, "Tesollo viewer model changed; regenerate it")
-        return scene
+        return JSONResponse(json_value(scene), headers={"Deprecation": "true"})
     if artifact != "default":
         raise HTTPException(400, "unknown retarget artifact")
+    from viki.retarget import plan_episode
+    from viki.runs import stage_provenance
+    try:
+        ep = plan_episode(ep, plan_id)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(404, str(exc)) from exc
     if not ep.plan_h5.exists():
         return {"ready": False, "id": ep.id}
     try:
         with load_archive(ep.plan_h5) as plan:
+            is_v10 = (
+                "schema_version" in plan
+                and int(np.asarray(plan["schema_version"]).item()) == 10
+            )
             required = {
                 "q", "link_edges", "link_positions_calibration",
                 "target_position_calibration", "achieved_position_calibration",
@@ -753,6 +780,12 @@ async def retarget_scene(ep_id: str, artifact: str = "default"):
                 "position_error_m", "orientation_error_rad",
                 "base_position_calibration", "metrics_json", "solver_status",
             }
+            if is_v10:
+                required |= {
+                    "timestamps", "source_timestamps_us", "source_frame_indices",
+                    "gripper_command", "joint_names_json",
+                    "gripper_command_names_json",
+                }
             missing = sorted(required.difference(plan.files))
             if missing:
                 raise ValueError(f"plan uses a retired schema; missing {', '.join(missing)}")
@@ -763,8 +796,29 @@ async def retarget_scene(ep_id: str, artifact: str = "default"):
                     "orientation_weight",
                     float((plan_config.get("weights") or {}).get("orientation", 0.0)),
                 )
-            return {
+            scalar_opening_available = (
+                (metrics.get("scalar_opening") or {}).get("status") == "available"
+            )
+            if not is_v10:
+                scalar_opening_available = True
+            commands = []
+            command_names: list[str] = []
+            if is_v10:
+                arm = np.asarray(plan["q"], dtype=np.float32)
+                hand = np.asarray(plan["gripper_command"], dtype=np.float32)
+                commands = np.concatenate([arm, hand], axis=1)
+                command_names = (
+                    json.loads(str(plan["joint_names_json"]))
+                    + json.loads(str(plan["gripper_command_names_json"]))
+                )
+                if commands.shape[1] != len(command_names):
+                    raise ValueError(
+                        "plan command columns do not match the declared names"
+                    )
+            payload = {
                 "ready": True,
+                "plan_run_id": ep.plan_run_dir.name if ep.plan_run_dir else None,
+                "provenance": stage_provenance(ep, "retarget"),
                 "id": ep.id,
                 "robot": str(plan["robot"]),
                 "robot_key": str(plan["robot_key"]),
@@ -784,20 +838,23 @@ async def retarget_scene(ep_id: str, artifact: str = "default"):
                         if "base_rpy_deg_calibration" in plan else [0.0, 0.0, 0.0]
                     ),
                 ).tolist(),
-                "reach_m": _assembly_reach_m(
-                    str(plan["robot_key"]),
-                    str(plan["gripper_model"]) if "gripper_model" in plan else "binary",
-                    str(plan["adapter_kind"]) if "adapter_kind" in plan else "none",
-                    tuple(
-                        np.asarray(plan["adapter_translation_m"], dtype=float).tolist()
-                        if "adapter_translation_m" in plan else (0.0, 0.0, 0.0)
-                    ),
-                    tuple(
-                        np.asarray(plan["adapter_rpy_deg"], dtype=float).tolist()
-                        if "adapter_rpy_deg" in plan else (0.0, 0.0, 0.0)
-                    ),
-                    float(plan["adapter_radius_m"]) if "adapter_radius_m" in plan else 0.0,
+                "reach_m": (
+                    0.0 if is_v10 else _assembly_reach_m(
+                        str(plan["robot_key"]),
+                        str(plan["gripper_model"]) if "gripper_model" in plan else "binary",
+                        str(plan["adapter_kind"]) if "adapter_kind" in plan else "none",
+                        tuple(
+                            np.asarray(plan["adapter_translation_m"], dtype=float).tolist()
+                            if "adapter_translation_m" in plan else (0.0, 0.0, 0.0)
+                        ),
+                        tuple(
+                            np.asarray(plan["adapter_rpy_deg"], dtype=float).tolist()
+                            if "adapter_rpy_deg" in plan else (0.0, 0.0, 0.0)
+                        ),
+                        float(plan["adapter_radius_m"]) if "adapter_radius_m" in plan else 0.0,
+                    )
                 ),
+                "reach_source": "unknown" if is_v10 else "assembly_model",
                 "link_edges": np.asarray(plan["link_edges"], dtype=np.int32).tolist(),
                 "link_groups": (
                     json.loads(str(plan["link_groups_json"]))
@@ -859,8 +916,30 @@ async def retarget_scene(ep_id: str, artifact: str = "default"):
                     np.asarray(plan["gripper_opening"], dtype=np.float32).tolist()
                     if "gripper_opening" in plan
                     else (
-                        1.0 - np.asarray(plan["gripper_closed"], dtype=np.float32)
-                    ).tolist()
+                        [] if is_v10 else (
+                            1.0 - np.asarray(plan["gripper_closed"], dtype=np.float32)
+                        ).tolist()
+                    )
+                ),
+                "scalar_opening_available": scalar_opening_available,
+                "plan_schema_version": 10 if is_v10 else 9,
+                "timestamps": (
+                    np.asarray(plan["timestamps"], dtype=np.int64).tolist()
+                    if is_v10 else []
+                ),
+                "source_timestamps_us": (
+                    np.asarray(plan["source_timestamps_us"], dtype=np.int64).tolist()
+                    if is_v10 else []
+                ),
+                "source_frame_indices": (
+                    np.asarray(plan["source_frame_indices"], dtype=np.int64).tolist()
+                    if is_v10 else []
+                ),
+                "commands": commands.tolist() if is_v10 else [],
+                "command_names": command_names,
+                "gripper_command": (
+                    np.asarray(plan["gripper_command"], dtype=np.float32).tolist()
+                    if is_v10 else []
                 ),
                 "gripper_model": (
                     str(plan["gripper_model"]) if "gripper_model" in plan else "binary"
@@ -911,6 +990,7 @@ async def retarget_scene(ep_id: str, artifact: str = "default"):
                 ),
                 "metrics": metrics,
             }
+        return JSONResponse(json_value(payload))
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
         raise HTTPException(409, str(exc)) from exc
 
@@ -1317,6 +1397,29 @@ async def object_model_frame(
         media_type="application/octet-stream",
         headers={"Cache-Control": "no-store"},
     )
+
+
+@_ep.get("/episode/{ep_id}/plans")
+async def episode_plans(ep_id: str):
+    from viki.retarget import list_plans
+    return {"plans": list_plans(_episode(ep_id))}
+
+
+@_ep.post("/episode/{ep_id}/plans/select")
+async def episode_select_plan(ep_id: str, req: _PlanSelection):
+    from viki.retarget import list_plans, select_plan
+    ep = _episode(ep_id)
+    try:
+        select_plan(ep, req.plan_id)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"plans": list_plans(ep)}
+
+
+@_ep.get("/episode/{ep_id}/runs")
+async def episode_runs(ep_id: str):
+    from viki.runs import list_runs
+    return {"runs": list_runs(_episode(ep_id))}
 
 
 router.include_router(_ep)

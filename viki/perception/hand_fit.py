@@ -24,8 +24,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import shutil
+import tempfile
 import time
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, fields as dataclass_fields, replace
 from pathlib import Path
 from typing import Mapping, Sequence
 
@@ -35,6 +38,21 @@ from viki.contracts import LM
 from viki.perception import hand_model as hm
 
 logger = logging.getLogger(__name__)
+
+# Only these meta fields are consumed by the fitter: ``_cameras`` reads the
+# calibration preset and per-camera backend blobs from ``meta['cameras']``.
+_FIT_META_FIELDS = ("cameras", "source", "coordinate_frame", "calibration_preset",
+                    "hocap_world_frame")
+
+
+class HandFitNoFitError(RuntimeError):
+    """The legacy fitter left ``cln.npz`` unchanged, so there is no new fit.
+
+    The low-level :func:`refine_cln` keeps its historical no-op contract for
+    callers such as ``prepare`` that treat the fit as optional.  The durable
+    :func:`fit_hand_episode` entry point refuses to publish an unchanged input
+    as if it were a completed fit and raises this instead.
+    """
 
 
 class _FitDeadline(Exception):
@@ -921,10 +939,49 @@ def wrist_pose(hand: "hm.CapsuleHand", q: np.ndarray) -> tuple[np.ndarray, np.nd
 # ── raw depth extraction ─────────────────────────────────────────────────
 
 
+_CAMERA_ID_KEYS = ("id", "device_id", "serial", "serial_number", "name")
+
+
+def _normalized_camera_meta(meta):
+    """Return a copy of ``meta`` whose ``cameras`` field is an id-keyed dict.
+
+    Recorded episodes may store ``cameras`` as a list of serial strings (or
+    list of dicts).  The SDK calibration readers expect ``meta['cameras'][id]``.
+    Normalize only this in-memory copy; the source ``meta.json`` is untouched.
+    """
+    if not isinstance(meta, Mapping):
+        return meta
+    cameras = meta.get("cameras")
+    if cameras is None or isinstance(cameras, Mapping):
+        return meta
+    if not isinstance(cameras, (list, tuple)):
+        raise ValueError("meta['cameras'] must be a mapping or a list")
+    normalized: dict = {}
+    for index, entry in enumerate(cameras):
+        if isinstance(entry, str) and entry.strip():
+            normalized[entry] = {}
+            continue
+        if isinstance(entry, Mapping):
+            ident = next((entry[key] for key in _CAMERA_ID_KEYS
+                          if isinstance(entry.get(key), str) and entry[key].strip()), None)
+            if ident is None:
+                raise ValueError(
+                    f"meta['cameras'][{index}] has no recognizable camera id")
+            normalized[ident] = dict(entry)
+            continue
+        raise ValueError(
+            f"meta['cameras'][{index}] must be a camera id string or mapping")
+    result = dict(meta)
+    result["cameras"] = normalized
+    return result
+
+
 def _cameras(raw: Path, meta: dict, preset: str | None, bg_subtract: bool):
     from viki.contracts import CalibrationExtrinsics
     from viki.perception.k4a_offline import K4ACalibration
     from viki.perception.rs_offline import RealSenseCalibration
+
+    meta = _normalized_camera_meta(meta)
 
     extr = json.loads((raw / "extrinsics.json").read_text()) if (raw / "extrinsics.json").exists() else {}
     bg_by_dev: dict = {}
@@ -1162,10 +1219,17 @@ def _sanitize_warm_start(
     return valid
 
 
-def refine_cln(ep, cfg=None, report=None) -> str:
-    """Fit a complete prepared episode and append new, non-destructive keys."""
+def _refine_cln_inplace(ep, cfg=None, report=None) -> str:
+    """Fit a prepared episode and append new, non-destructive keys to it.
+
+    This is the unchanged numerical entry point.  It writes ``ep.cln_npz`` in
+    place, so callers that need durability must go through
+    :func:`fit_hand_episode` instead.
+    """
     report = report or (lambda **_k: None)
-    fc = FitConfig.from_config(cfg)
+    # Durable callers pass a _FitScope carrying the exact stored FitConfig.
+    # Legacy module/dict callers keep the original from_config resolution.
+    fc = cfg._fit_config if hasattr(cfg, "_fit_config") else FitConfig.from_config(cfg)
     cln_path = Path(ep.cln_npz)
     with np.load(cln_path, allow_pickle=True) as archive:
         data = {key: archive[key] for key in archive.files}
@@ -1261,6 +1325,9 @@ def refine_cln(ep, cfg=None, report=None) -> str:
         "hand_fit_positions": fit_positions,
         "hand_fit_rotations": fit_rotations,
         "hand_fit_joint_angles": q_fit.astype(np.float32),
+        "hand_fit_joint_names_json": np.asarray(json.dumps(hm.scalar_joint_layout(hand)[0])),
+        "hand_fit_joint_q_indices": np.asarray(hm.scalar_joint_layout(hand)[1],np.int32),
+        "hand_fit_model_params_json": np.asarray(json.dumps(hand.params.as_dict(),sort_keys=True)),
         "hand_fit_model_nq": np.int64(hand.nq),
         "hand_fit_capsules": capsules,
         "hand_fit_capsule_radii": radii.astype(np.float32),
@@ -1280,3 +1347,317 @@ def refine_cln(ep, cfg=None, report=None) -> str:
                   for name in ENERGY_TERMS),
     )
     return str(cln_path)
+
+
+# ── durable public entry points ────────────────────────────────────────────
+
+
+def _fit_config(cfg=None) -> FitConfig:
+    """Effective fit tunables from a module, a request mapping, or defaults.
+
+    A normalized request stores ``{"fit": {...}, "cloud": {...}}``.  Execution
+    must use those exact values rather than silently re-reading defaults.
+    Unknown nested fields are rejected instead of being dropped.
+    """
+    if hasattr(cfg, "_fit_config"):
+        return cfg._fit_config
+    if hasattr(cfg, "get") and isinstance(cfg.get("fit"), Mapping):
+        unknown_top = set(cfg) - {"fit", "cloud"}
+        if unknown_top:
+            raise ValueError(f"unknown hand_fit config field(s): {', '.join(sorted(unknown_top))}")
+        fit = dict(cfg["fit"])
+        allowed = {spec.name for spec in dataclass_fields(FitConfig)}
+        unknown = sorted(set(fit) - allowed)
+        if unknown:
+            raise ValueError(f"unknown hand_fit fit field(s): {', '.join(unknown)}")
+        return FitConfig(**fit)
+    return FitConfig.from_config(cfg)
+
+
+def _scoped_cloud() -> dict:
+    """Every known ``CLOUD_*`` setting currently in the global config."""
+    from viki import config as global_cfg
+    return {key: getattr(global_cfg, key) for key in dir(global_cfg)
+            if key.isupper() and key.startswith("CLOUD_")}
+
+
+def _cloud_values(cfg=None) -> dict:
+    """The exact normalized cloud settings, validated against the known shape.
+
+    A requested cloud block must name every known ``CLOUD_*`` value: silently
+    replacing a missing key with the current global would let a queued request
+    run under different settings than the ones it pinned.
+    """
+    known = _scoped_cloud()
+    if hasattr(cfg, "get") and "cloud" in cfg:
+        cloud = cfg["cloud"]
+        if not isinstance(cloud, Mapping):
+            raise ValueError("hand_fit cloud config must be a mapping")
+        unknown = sorted(set(cloud) - set(known))
+        missing = sorted(set(known) - set(cloud))
+        if unknown or missing:
+            raise ValueError(
+                "hand_fit cloud config must hold exactly the known CLOUD_* keys "
+                f"(unknown: {unknown}, missing: {missing})")
+        return dict(cloud)
+    return known
+
+
+def _fit_config_json(cfg=None) -> dict:
+    from viki.runs import json_value
+    return {"fit": asdict(_fit_config(cfg)), "cloud": json_value(_cloud_values(cfg))}
+
+
+class _FitScope:
+    """View carrying exactly the FitConfig and cloud values a request pinned.
+
+    ``_refine_cln_inplace`` reads ``_fit_config`` directly when present, so the
+    stored dataclass values reach the optimizer without a lossy round-trip
+    through ``PERCEPTION_HAND_FIT_*`` names (which miss ``calib_frames``,
+    ``outer_step_tol`` and spell Huber as ``HUBER_M``).  The cloud attributes
+    preserve the legacy ``getattr(active_cfg, "CLOUD_*")`` reads.
+    """
+
+    def __init__(self, fit: FitConfig, cloud: Mapping | None = None):
+        self._fit_config = fit
+        for key, value in (cloud if cloud is not None else _scoped_cloud()).items():
+            setattr(self, key, value)
+
+
+def _stat_pin(path: Path, name: str) -> dict:
+    """Identity pin for a file the fitter only enumerates, never reads.
+
+    Raw RGB recordings are used solely to discover camera ids (and therefore
+    the depth/calibration sidecars).  Hashing whole videos on every normalize
+    would be pointless I/O, so pin size/mtime/inode instead of content.
+    """
+    from viki.runs import digest
+    stat = Path(path).stat()
+    return {"name": name, "path": str(Path(path).resolve()),
+            "sha256": digest({"size": stat.st_size, "mtime_ns": stat.st_mtime_ns,
+                              "inode": stat.st_ino}), "pin": "stat"}
+
+
+def fit_hand_input_preflight(ep, cfg=None) -> dict:
+    """Pin and normalize every input the legacy fitter actually consumes.
+
+    Public helper shared by the workflow normalizer and the durable executor,
+    so both build the identical scoped config and input list.  Memory: depth
+    frames are hashed as a directory artifact; the RGB videos themselves are
+    pinned by stat only because the fitter never reads their pixels.  When
+    background subtraction is on, the exact calibration preset and background
+    plate used by the existing :func:`_cameras` reader are pinned too.
+    """
+    from viki.runs import artifact
+
+    cln = Path(ep.cln_npz)
+    if not cln.is_file():
+        raise ValueError(f"episode {ep.id} has no cln.npz to fit")
+    inputs: list[dict] = [{"name": "cln_npz", **artifact(ep, cln)}]
+
+    meta: dict = {}
+    meta_path = Path(ep.meta_path)
+    if meta_path.is_file():
+        inputs.append({"name": "meta_scoped", **artifact(
+            ep, {"path": str(meta_path.absolute()),
+                 "json_fields": list(_FIT_META_FIELDS)})})
+        meta = _normalized_camera_meta(json.loads(meta_path.read_text()))
+
+    raw = Path(ep.raw_dir)
+    extrinsics: dict = {}
+    if (raw / "extrinsics.json").is_file():
+        inputs.append({"name": "extrinsics", **artifact(ep, raw / "extrinsics.json")})
+        try:
+            extrinsics = json.loads((raw / "extrinsics.json").read_text())
+        except (OSError, ValueError):
+            extrinsics = {}
+
+    cameras = meta.get("cameras") or {}
+    for mp4 in sorted(raw.glob("*.mp4")):
+        dev = mp4.stem
+        if dev not in extrinsics:
+            continue  # _cameras skips devices without an extrinsic
+        inputs.append(_stat_pin(mp4, f"rgb:{dev}"))
+        cam = cameras.get(dev) or {}
+        for key, default in (("k4a_calib", f"{dev}_k4a_calib.bin"),
+                             ("rs_calib", f"{dev}_rs_calib.json")):
+            path = raw / str(cam.get(key) or default)
+            if path.is_file():
+                inputs.append({"name": f"{key}:{dev}", **artifact(ep, path)})
+        depth_dir = raw / f"{dev}_depth"
+        if depth_dir.is_dir():
+            inputs.append({"name": f"depth:{dev}", **artifact(ep, depth_dir)})
+
+    cloud = _cloud_values(cfg)
+    preset = meta.get("calibration_preset")
+    if preset and bool(cloud.get("CLOUD_BG_SUBTRACT", True)):
+        from viki.calibration import presets
+        preset_file = Path(presets.preset_path(preset))
+        if preset_file.is_file():
+            inputs.append({"name": "calibration_preset",
+                           **artifact(ep, preset_file)})
+            try:
+                data = json.loads(preset_file.read_text())
+            except (OSError, ValueError):
+                data = {}
+            for dev, entry in sorted((data.get("background") or {}).items()):
+                plate = preset_file.parent / str(entry.get("file", ""))
+                if plate.is_file():
+                    inputs.append({"name": f"background:{dev}",
+                                   **artifact(ep, plate)})
+
+    # Stable order and one entry per path, while keeping the first (richest) pin.
+    unique: dict[str, dict] = {}
+    for entry in inputs:
+        unique.setdefault(str(entry["path"]), entry)
+    return {"config": _fit_config_json(cfg), "inputs": list(unique.values())}
+
+
+def _pin_for_run(entry: Mapping) -> dict:
+    """Selector for :meth:`viki.runs.Run.add_inputs` from a preflight entry."""
+    selector = {"path": entry["path"]}
+    if entry.get("json_fields"):
+        selector["json_fields"] = list(entry["json_fields"])
+    if entry.get("json_exclude"):
+        selector["json_exclude"] = entry["json_exclude"]
+    return selector
+
+
+def refine_cln(ep, cfg=None, report=None) -> str:
+    """Low-level compatibility entry point; writes ``ep.cln_npz`` in place.
+
+    Kept for ``prepare`` and existing callers that treat the capsule fit as an
+    optional enrichment.  It preserves the historical no-op contract: when no
+    usable depth or calibration is present it returns the unchanged path
+    instead of raising.  Durable workflows and the CLI must use
+    :func:`fit_hand_episode`, which refuses to publish an unchanged artifact.
+    """
+    return _refine_cln_inplace(ep, cfg=cfg, report=report)
+
+
+def _has_extrinsic(raw: Path, dev: str) -> bool:
+    """Whether the fitter's camera enumeration would include ``dev``."""
+    path = raw / "extrinsics.json"
+    if not path.is_file():
+        return False
+    try:
+        return dev in json.loads(path.read_text())
+    except (OSError, ValueError):
+        return False
+
+
+def fit_hand_episode(ep, cfg=None, report=None) -> str:
+    """Durably fit one episode into an immutable run, then publish atomically.
+
+    The original ``cln.npz`` is snapshotted under the run's ``inputs/`` and the
+    numerical fitter runs on a working episode inside the run directory.  Raw
+    data is exposed there through a read-only symlink, so the source recording
+    is never written through.  The active ``cln.npz`` is replaced with
+    ``os.replace`` only after :meth:`Run.complete` has passed the worker's
+    cancellation gate and verified the staged output bytes; a canceled or
+    failed run leaves the active file (and any link target) untouched.
+
+    Raises :class:`HandFitNoFitError` when the fitter produced no new
+    ``hand_fit_*`` arrays, so an unchanged input is never recorded as a fit.
+    """
+    from viki.contracts import Episode
+    from viki.runs import file_hash, recording
+
+    report = report or (lambda **_k: None)
+    fit_cfg = _fit_config(cfg)
+    scope = _FitScope(fit_cfg, _cloud_values(cfg))
+    preflight = fit_hand_input_preflight(ep, cfg)
+
+    original = Path(ep.cln_npz)
+    original_hash = file_hash(original)
+    run_inputs = [_pin_for_run(entry) for entry in preflight["inputs"]
+                  if entry.get("name") != "cln_npz" and entry.get("pin") != "stat"]
+
+    with recording(ep, "hand_fit", config=preflight["config"], inputs=run_inputs) as run:
+        # Preserve the enumerated (stat-pinned) source files for audit without
+        # making Run re-hash whole RGB videos.
+        run.value["scoped_inputs"] = preflight["inputs"]
+        run.save()
+
+        inputs_dir = run.directory / "inputs"
+        inputs_dir.mkdir(parents=True, exist_ok=True)
+        snapshot = inputs_dir / "cln.npz"
+        shutil.copy2(original, snapshot)
+        if file_hash(snapshot) != original_hash:
+            raise RuntimeError(
+                f"hand_fit {ep.id}: cln.npz changed while it was being snapshotted")
+        run.add_inputs([snapshot])
+
+        work = run.directory / "work"
+        work.mkdir(parents=True, exist_ok=True)
+        work_cln = work / "cln.npz"
+        shutil.copy2(snapshot, work_cln)
+        if Path(ep.meta_path).is_file():
+            shutil.copy2(ep.meta_path, work / "meta.json")
+        if Path(ep.raw_dir).is_dir():
+            (work / "raw").symlink_to(
+                os.path.relpath(Path(ep.raw_dir).resolve(), work),
+                target_is_directory=True)
+
+        before = file_hash(work_cln)
+        result = Path(_refine_cln_inplace(Episode(root=work), cfg=scope, report=report))
+        with np.load(result, allow_pickle=True) as archive:
+            produced = "hand_fit_joint_angles" in archive.files
+        if not produced or file_hash(result) == before:
+            raise HandFitNoFitError(
+                f"hand_fit {ep.id}: no fit produced; cln.npz is unchanged "
+                "(no usable depth/calibration, or the fit was a no-op)")
+
+        def publish(owner, paths):
+            # Runs after the worker cancellation gate and output verification.
+            if file_hash(original) != original_hash:
+                raise RuntimeError(
+                    f"hand_fit {ep.id}: active cln.npz changed during the fit; "
+                    "refusing to overwrite it")
+            # Run does not hash the stat-pinned RGB enumeration, so recheck it
+            # and the camera set here, before any public alias is replaced.
+            expected = {entry["name"]: entry["sha256"]
+                        for entry in owner.value["scoped_inputs"]
+                        if entry.get("pin") == "stat"}
+            current_mp4 = {f"rgb:{mp4.stem}" for mp4 in sorted(Path(ep.raw_dir).glob("*.mp4"))
+                           if _has_extrinsic(Path(ep.raw_dir), mp4.stem)}
+            if current_mp4 != set(expected):
+                raise RuntimeError(
+                    f"hand_fit {ep.id}: source camera enumeration changed during the fit")
+            for name, pin in expected.items():
+                path = next(Path(entry["path"]) for entry in owner.value["scoped_inputs"]
+                            if entry.get("name") == name)
+                if _stat_pin(path, name)["sha256"] != pin:
+                    raise RuntimeError(
+                        f"hand_fit {ep.id}: source file changed during the fit: {path}")
+
+            staged_hash = file_hash(paths[0])
+            destination = Path(ep.cln_npz)
+            fd, temporary = tempfile.mkstemp(
+                prefix=f".{destination.name}.", dir=destination.parent)
+            os.close(fd)
+            try:
+                shutil.copy2(paths[0], temporary)
+                if file_hash(temporary) != staged_hash:
+                    raise RuntimeError(
+                        f"hand_fit {ep.id}: publication copy differs from the fit")
+                # Replaces a symlink itself rather than writing through it.
+                os.replace(temporary, destination)
+                if file_hash(destination) != staged_hash:
+                    raise RuntimeError(
+                        f"hand_fit {ep.id}: active cln.npz does not hold the fit bytes")
+            finally:
+                Path(temporary).unlink(missing_ok=True)
+            # The active path is a publication alias; the immutable result under
+            # the run directory remains the Run's output so later fits cannot
+            # make this run stale.
+            owner.value["publication"] = {
+                "alias": str(destination), "sha256": staged_hash,
+                "target": str(paths[0]),
+            }
+            owner.save()
+            return [paths[0]]
+
+        run.complete([result], publish=publish)
+
+    return str(ep.cln_npz)

@@ -54,10 +54,13 @@ docker compose run --rm test              # full test suite
 docker compose run --rm cli <verb> ...    # one pipeline stage (viki <verb> ...)
 ```
 
-One `docker-compose.yml` defines the normal `viki` image plus a dedicated
-`sam2` CUDA image for scene perception. `web` starts on `up`; `test`, `cli`,
-`terminal`, and `sam2` are tools-profile services meant for `run`. `test` and
-`cli` append their args to `pytest` / `viki`.
+One `docker-compose.yml` and one `docker/Dockerfile` define every image as a
+stage: `runtime` (web, cli, terminal), `test` (pytest), `gpu-runtime`
+(scene-worker, scene-gpu, sam2), `gpu-test`, and the isolated `experimental` /
+`experimental-test` stages for `sim` and `test-experiments`. No image is built
+`FROM` another ViKi tag. `web`, `cpu-worker` and `scene-worker` start on `up`;
+every other service uses the `tools` or `experimental` profile. `test` and `cli` append
+their args to `pytest` / `viki`.
 
 The server serves UI + API at `http://localhost:8000` (`network_mode: host`).
 `viki/` is bind-mounted, so code edits apply on container restart — no rebuild
@@ -123,7 +126,7 @@ the authoritative list.
 
 ## Package map
 
-Ten packages under `viki/`, **each with its own README — read those**, they carry
+Twelve packages under `viki/`, **each with its own README — read those**, they carry
 hardware quirks and API tables not repeated here.
 
 | package | role |
@@ -136,6 +139,8 @@ hardware quirks and API tables not repeated here.
 | `replay/` | optional offline dry-run; legacy replay.h5 stores planned copies |
 | `benchmark/` | HO-Cap import and external-reference evaluation |
 | `export/` | episodes → dataset: trajectory bundle (works) and LeRobot (partial) |
+| `reconstruction/` | saved-scene camera masks and photographic plates, RGB-only restoration, optional Gaussian training |
+| `synthesis/` | recipe/edit model, renderer, VFR batch, and the compatible `SceneJobStore` |
 | `render/` | pure pixel work — depth colourise, MJPEG, matplotlib. No FastAPI, no hardware |
 | `server/` | transport only: FastAPI over the offline stages + camera preview |
 
@@ -143,6 +148,12 @@ Cross-cutting modules: `contracts.py` (every cross-stage DTO, the `LM` enum,
 Protocols, `Episode`, `*_KEYS` schema tuples), `config.py`, `episode.py`
 (episode-directory helpers, `mark_stage`), `dsp.py`, `gripper.py`, `labeling.py`,
 `datasets.py`, `object_centric.py`, `cli.py`.
+
+Process-level plumbing is also cross-cutting and should be reused rather than
+re-implemented: `jobs.py` (durable job records and state), `job_resources.py`
+(CPU/GPU lane resource declarations), `workflows.py` (canonical request
+normalization and operation dispatch shared by CLI, Python and web), and
+`runs.py` (run ledger and provenance).
 
 `cameras/` owns one daemon worker thread per active camera, each writing into a
 bounded ring buffer under a lock. All consumers **pull** via `latest_frame()` /
@@ -237,6 +248,7 @@ standing between a refactor and a silently broken stage. Check any touched JS wi
 
 | | |
 |---|---|
+| [`docs/architecture_contracts.md`](docs/architecture_contracts.md) | layers, dependency law, per-stage inputs/outputs, exact `.npz`/`.h5` schemas, in-memory DTOs, provenance |
 | [`docs/bugs.md`](docs/bugs.md) | historical traps; verify their current status before debugging the rig |
 | [`docs/math.md`](docs/math.md) | the full mathematical description of the pipeline |
 | [`docs/2026-11-20-architecture-and-3dgs-audit.md`](docs/2026-11-20-architecture-and-3dgs-audit.md) | current architecture and proposed reconstruction/synthesis stages |

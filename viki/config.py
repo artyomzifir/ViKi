@@ -33,6 +33,12 @@ DEFAULT_SYNCHRONIZED_IMAGES_ONLY: bool
 FRAME_BUFFER_SIZE: int
 RECORD_DEPTH: bool
 CLOUD_STRIDE: int  # keep every Nth depth pixel per axis when building the cloud
+SCENE_JOBS_DIR: str  # disk-backed scene-worker queue
+OFFLINE_BUDGET_HEADROOM_MB: int  # memory kept free from offline lane reservations
+OFFLINE_BUDGET_CPU_THREADS: int  # CPU-lane thread budget for admitted jobs
+OFFLINE_BUDGET_GPU_THREADS: int  # GPU-lane thread budget for admitted jobs
+OFFLINE_BUDGET_TOTAL_THREADS: int  # combined CPU+GPU thread budget
+OFFLINE_JOB_RAM_OVERRIDES_MB: dict  # per-kind positive RAM overrides for admission
 CLOUD_VOXEL_M: float  # voxel-downsample leaf size (metres); 0 disables
 CLOUD_WORKSPACE_BBOX: list[float]  # world AABB [xmin,xmax,ymin,ymax,zmin,zmax]; empty = no crop
 CLOUD_MAX_POINTS_PER_FRAME: int
@@ -255,6 +261,7 @@ _DEFAULTS: dict[str, Any] = {
     "EXPORT_FPS": 15,
     "EPISODES_DIR": "data/episodes",
     "DATASETS_DIR": "data/datasets",
+    "SCENE_JOBS_DIR": "data/scene_jobs",
     "SKELETON_SAVE_JSON_DEBUG": False,
     "ACTIVE_CALIBRATION": "",
     "CLOUD_STRIDE": 1,

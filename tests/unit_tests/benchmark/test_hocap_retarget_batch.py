@@ -8,7 +8,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from scripts.run_hocap_retarget_batch import (
+from viki.benchmark import run_retarget_batch
+from viki.benchmark.hocap_retarget_batch import (
     _hand_to_ee_rpy_deg,
     _plan_metrics,
     _process_episode,
@@ -105,7 +106,7 @@ def test_hocap_batch_passes_explicit_mapping_to_cli(tmp_path, monkeypatch, side,
         commands.append(command)
         return SimpleNamespace(returncode=1)
 
-    monkeypatch.setattr("scripts.run_hocap_retarget_batch.subprocess.run", run)
+    monkeypatch.setattr("viki.benchmark.hocap_retarget_batch.subprocess.run", run)
     result = _process_episode(tmp_path, episode)
     assert result["status"] == "failed"
     command = commands[0]
@@ -142,17 +143,14 @@ def test_hocap_smoke_gate_requires_convergence_and_finite_safe_margins():
 
 
 def test_hocap_preflight_never_starts_work_or_writes_status(tmp_path, monkeypatch):
-    from scripts.run_hocap_retarget_batch import main
-
     for index in range(28):
         episode = _episode(tmp_path / f"episode_{index:02d}", "right")
         _clean(episode)
-    monkeypatch.setattr(sys, "argv", ["batch", str(tmp_path), "--preflight-only"])
     monkeypatch.setattr(
-        "scripts.run_hocap_retarget_batch._process_episode",
+        "viki.benchmark.hocap_retarget_batch._process_episode",
         lambda *_args: pytest.fail("preflight started retarget"),
     )
-    main()
+    run_retarget_batch(tmp_path, preflight_only=True)
     assert not (tmp_path / "retarget_batch_status.json").exists()
 
 

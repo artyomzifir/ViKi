@@ -23,6 +23,7 @@ class ExportRequest(BaseModel):
     format: str = "trajectory"
     name: str | None = None
     fps: int = 15
+    plan_id: str | None = None
 
 
 @router.post("")
@@ -32,16 +33,22 @@ async def start_export(req: ExportRequest):
 
     if req.format not in {"trajectory", "lerobot"}:
         raise HTTPException(422, "format must be 'trajectory' or 'lerobot'")
+    if req.plan_id is not None:
+        from viki.retarget import validate_plan_id
+        try:
+            validate_plan_id(req.plan_id)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
     logger.info("export: %d episode(s) -> %s (%s)", len(req.episodes), req.out_dir, req.format)
 
     def _job():
         if req.format == "lerobot":
             from viki.export import export_dataset
 
-            return {"out_dir": export_dataset(req.episodes, req.out_dir, fps=req.fps)}
+            return {"out_dir": export_dataset(req.episodes, req.out_dir, fps=req.fps, plan_id=req.plan_id)}
         from viki.export import export_trajectories
 
-        out = export_trajectories(req.episodes, req.out_dir, name=req.name)
+        out = export_trajectories(req.episodes, req.out_dir, name=req.name, plan_id=req.plan_id)
         # Hand the UI what was actually written rather than only where: a
         # bundle that silently skipped half its episodes should say so.
         manifest = json.loads((Path(out) / "dataset.json").read_text())

@@ -10,7 +10,10 @@ object-pose track is available — the object-relative form
 (:mod:`viki.prepare.represent`).
 """
 
-from viki.prepare.run import PreparationPipeline, estimate_fps  # noqa: F401
+from viki.prepare.run import (  # noqa: F401
+    PreparationPipeline, estimate_fps, prepare_episode, prepare_input_preflight,
+)
 from viki.prepare.represent import object_relative  # noqa: F401
 
-__all__ = ["PreparationPipeline", "estimate_fps", "object_relative"]
+__all__ = ["prepare_episode", "prepare_input_preflight", "PreparationPipeline",
+           "estimate_fps", "object_relative"]

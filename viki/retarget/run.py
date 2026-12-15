@@ -15,9 +15,11 @@ from scipy.spatial.transform import Rotation, Slerp
 import viki.config as app_config
 from viki.contracts import Episode, GripperState, LM, PLAN_KEYS, cln_pose_keys
 from viki.episode import clear_stage, mark_stage, stage_done
+from viki.runs import recording, current_run, json_value, stage_provenance, load_run, code_identity, runtime_versions
+from viki.retarget.plans import plan_episode, register_plan, validate_plan_id
 from viki.gripper import load_gripper
 from viki.retarget.adapters import CylinderGripperAdapter, GripperAdapter
-from viki.retarget.archive import write_hdf5_archive
+from viki.retarget.archive import load_archive, write_hdf5_archive
 from viki.retarget.frames import (
     CALIBRATION_FRAME,
     base_rotation,
@@ -81,6 +83,7 @@ class RetargetConfig:
     sequential_baseline: bool
     weights: BatchWeights
     solver: BatchOptions
+    collision_workers: int = 1
 
 
 @dataclass(frozen=True)
@@ -258,7 +261,10 @@ def config_from_options(
         ),
         weights=weights,
         solver=solver,
+        collision_workers=int(values.get("collision_workers",1)),
     )
+    if not 1 <= out.collision_workers <= 32:
+        raise ValueError("collision_workers must be in [1,32]")
     out.weights.validate()
     out.solver.validate()
     if out.approach_sec < 0.0:
@@ -488,7 +494,15 @@ def _load_robot_description(description: str):
         from robot_descriptions.loaders.pinocchio import load_robot_description
     except ImportError as exc:
         raise RuntimeError("retarget requires robot_descriptions") from exc
-    return load_robot_description(description)
+    model = load_robot_description(description)
+    run = current_run()
+    if run is not None:
+        import importlib
+        from robot_descriptions._xacro import get_urdf_path
+        module = importlib.import_module(f"robot_descriptions.{description}")
+        run.add_inputs([Path(get_urdf_path(module))])
+        run.save()
+    return model
 
 
 def _gripper_commands(
@@ -618,8 +632,8 @@ def retarget_prerequisite_errors(ep: Episode, cfg: RetargetConfig) -> list[str]:
         errors.append("cln.npz is missing; run Extract first")
     if not cfg.object_grasp:
         return errors
-    if cfg.gripper != "robotiq_2f85":
-        errors.append("object-aware grasp requires Robotiq 2F-85")
+    if cfg.gripper != "robotiq_2f85" and not (cfg.gripper == "robotiq_2f140" and cfg.object_track_path):
+        errors.append("local cube grasp requires Robotiq 2F-85; explicit tracked-object mode also supports 2F-140")
     if cfg.object_track_path is not None:
         if not Path(cfg.object_track_path).is_file():
             errors.append("selected object track does not exist")
@@ -667,16 +681,17 @@ def retarget_prerequisite_errors(ep: Episode, cfg: RetargetConfig) -> list[str]:
     return errors
 
 
-def retarget_episode(
+def _retarget_episode(
     ep: Episode,
     robot: str | None = None,
     *,
     options: Mapping[str, Any] | None = None,
     report: Callable[..., None] | None = None,
     log: Callable[[str], None] | None = None,
+    _cfg: RetargetConfig | None = None,
 ) -> str:
     """Optimise ``ep.cln_npz`` into the canonical, self-contained ``plan.h5``."""
-    cfg = config_from_options(robot, options)
+    cfg = _cfg or config_from_options(robot, options)
     errors = retarget_prerequisite_errors(ep, cfg)
     if errors:
         raise ValueError(f"episode {ep.id} is not ready for retarget: {'; '.join(errors)}")
@@ -684,6 +699,13 @@ def retarget_episode(
     gripper_cfg = normalize_gripper(cfg.gripper)
     arm_model = _load_robot_description(robot_cfg.description)
     assembly = attach_gripper(arm_model, robot_cfg, gripper_cfg, cfg.adapter)
+    run = current_run()
+    if run is not None:
+        run.add_inputs(Path(geometry.meshPath)
+                       for model in (assembly.robot.collision_model, assembly.robot.visual_model)
+                       for geometry in model.geometryObjects
+                       if getattr(geometry, "meshPath", "") and Path(geometry.meshPath).is_file())
+        run.save()
     metadata = json.loads(ep.meta_path.read_text()) if ep.meta_path.is_file() else {}
     is_hocap = metadata.get("source") == "hocap"
     if is_hocap and metadata.get("hocap_world_frame") != "tag_1":
@@ -709,8 +731,8 @@ def retarget_episode(
     )
     object_grasp = None
     if cfg.object_grasp:
-        if cfg.gripper != "robotiq_2f85":
-            raise ValueError("experimental grasp supports only Robotiq 2F-85")
+        if cfg.gripper not in {"robotiq_2f85", "robotiq_2f140"}:
+            raise ValueError("experimental grasp requires a supported Robotiq two-finger tool")
         if cfg.object_track_path is not None:
             with np.load(ep.cln_npz, allow_pickle=False) as prepared:
                 landmark_ids = np.asarray(prepared["landmark_ids"], dtype=int)
@@ -804,6 +826,9 @@ def retarget_episode(
             np.isin(object_grasp.phases, (1, 2, 3)),
             target_robot_p, target_robot_r,
         )
+    if cfg.collision_workers > 1:
+        from .parallel import ParallelCollisionKinematics
+        kinematics=ParallelCollisionKinematics(kinematics,workers=cfg.collision_workers)
     urdf_velocity_limit = kinematics.velocity_limit.copy()
     kinematics.velocity_limit *= cfg.velocity_limit_scale
     result = solve_trajectory(
@@ -1125,7 +1150,7 @@ def retarget_episode(
         "link_positions_calibration": link_positions.astype(np.float32),
         "robot_joint_placements_calibration": joint_placements.astype(np.float32),
         "robot_visuals_json": json.dumps(robot_visuals),
-        "solver_status": "converged" if result.converged else "max_iterations",
+        "solver_status": result.termination_reason or ("converged" if result.converged else "max_iterations"),
         "config_json": _config_json(cfg),
         "metrics_json": json.dumps(metrics, sort_keys=True),
         "source_pose": targets.pose_source,
@@ -1155,3 +1180,57 @@ def retarget_episode(
         metrics["position_rmse_mm"],
     )
     return str(ep.plan_h5)
+
+
+def _run_settings(ep: Episode, robot, options):
+    cfg = config_from_options(robot, options)
+    meta = json.loads(ep.meta_path.read_text()) if ep.meta_path.exists() else {}
+    source = {key: meta.get(key) for key in ("source", "hocap_world_frame")}
+    inputs = [ep.cln_npz]
+    inputs.append({"path": str(ep.meta_path.absolute()), "json_fields": list(source)})
+    if source["source"] != "hocap":
+        inputs.append(ep.raw_dir / "world_anchor.json")
+    if cfg.object_grasp or cfg.object_track_path is not None:
+        inputs.append(Path(cfg.object_track_path) if cfg.object_track_path else ep.object_models_npz)
+    config = {"retarget": json.loads(_config_json(cfg)), "source": source}
+    return cfg, config, inputs
+
+
+def retarget_episode(ep: Episode, robot: str | None = None, *, options=None,
+                     report=None, log=None, plan_id: str | None = None) -> str:
+    """Write a new immutable plan run and select it; retain earlier robots/runs."""
+    cfg, config, inputs = _run_settings(ep, robot, options)
+    name = validate_plan_id(plan_id if plan_id is not None else f"{cfg.robot}-{cfg.gripper}")
+    parents = ["prepare"] + (["object_model"] if cfg.object_grasp and not cfg.object_track_path else [])
+    with recording(ep, "retarget", config=config, inputs=inputs, dependencies=parents) as run:
+        from dataclasses import replace
+        selected = replace(ep, plan_run_dir=run.directory)
+        run.ep = selected
+        run.value["plan_id"] = name
+        result = _retarget_episode(selected, robot, options=options, report=report, log=log, _cfg=cfg)
+        with load_archive(Path(result)) as archive:
+            metrics = json.loads(str(archive["metrics_json"]))
+        run.complete([Path(result)], metrics=metrics)
+    register_plan(Episode(ep.root), name, run.run_id)
+    return result
+
+
+def _retarget_is_current(ep: Episode, robot=None, *, options=None, plan_id=None, **_kwargs):
+    cfg, config, inputs = _run_settings(ep, robot, options)
+    name = plan_id or f"{cfg.robot}-{cfg.gripper}"
+    try:
+        selected = plan_episode(ep, name)
+        provenance = stage_provenance(selected, "retarget")
+        if provenance["state"] != "current":
+            return False
+        run = load_run(ep, "retarget", provenance["run_id"])
+        from viki.runs import artifact
+        return (run["config"] == json_value(config)
+                and run["code"]["sha256"] == code_identity()["sha256"]
+                and run["runtime"] == runtime_versions()
+                and all(artifact(ep, p) in run["inputs"] for p in inputs))
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+retarget_episode.is_current = _retarget_is_current

@@ -11,6 +11,7 @@ scripts and testable without hardware.
 |---|---|
 | `depth.py` | `DepthColorizer` (uint16 depth → BGR turbo, EMA range, last-good hold), `Undistorter` (cached remap), `DepthStabilizer` |
 | `mjpeg.py` | `mjpeg_chunk`, `placeholder` — multipart JPEG framing |
+| `composite.py` | pure calibrated-layer RGB composition with linear-light alpha and robot/object depth ordering |
 | `robot_viz.py` | `robot_trajectory_stream(h5, cfg)` — 3-D scene from a `plan.h5`: world/board, cameras, FK arm, human + robot EE trails, reach sphere, debug overlay |
 | `smooth_viz.py` | `smooth_trajectory_stream(npz)` — raw vs smoothed wrist trajectory |
 | `*_viz_shared.py` | pure helpers (coordinate transforms, FK, reach, config dataclasses) used by the two stream generators |

@@ -63,3 +63,105 @@ claiming a reproducible or held-out benchmark result. The pinned PnP archive pla
 sequences. The batch protocol and GPU command are in
 [`docs/2026-10-13-hocap-batch-protocol.md`](../../docs/2026-10-13-hocap-batch-protocol.md).
 Downloading alone does not imply that any sequence has been evaluated.
+
+## Pinned fixture integrity (`verify-fixture`)
+
+`viki/benchmark/fixtures/*.json` are versioned, **read-only** integrity
+descriptors for archived experiment results. Schema `viki_fixture_v1` lists
+repository-relative paths with explicit SHA-256 digests:
+
+```json
+{"schema": "viki_fixture_v1",
+ "metadata": {"integrity_only": true, "...": "lineage and explicit thresholds"},
+ "files": [{"path": "data/.../candidate.npz", "sha256": "..."}]}
+```
+
+```bash
+docker compose run --rm cli verify-fixture \
+  viki/benchmark/fixtures/shadow-control-20261203.json --root /app
+```
+
+The command prints a JSON report and exits nonzero on any problem: unknown
+schema, non-object `metadata`, absolute/traversing paths, symlinks resolving
+outside `--root` (or unresolvable, e.g. a symlink loop), duplicate entries after
+path canonicalisation (`a//b` / `a/./b` vs `a/b`), malformed digests, missing
+files, empty files, unreadable files, or hash mismatches. Files
+are hashed in streaming fashion; verification never writes to the manifest, the
+artifacts, or any baseline. It checks **archive integrity only** — it does not
+claim that an optimizer run is repeatable, and the pinned MP4 hashes are not a
+universal tolerance for a newly encoded video.
+
+`shadow-control-20261203.json` pins the 831-state full Shadow control, its
+190-state frozen prefix candidate/report, input CLN/object tracks, old and new
+URDF sources, the two orchestration scripts and two timing/fit experiments
+(the four working sources are preserved as exact local snapshots under
+`data/integration_baselines/shadow-control-20261203/sources/<origin path>`
+before their planned refactor; descriptor entries point at the snapshots and
+keep `origin_path`, `origin_commit`, digest and reason),
+rig manifest/render status/validation/renderer, 11 reviewed videos and the
+reviewed background/calibration/depth files for each of the eight cameras.
+
+### M0.2 extension (rendering inputs and working-source snapshots)
+
+The same descriptor now also pins what the full-rig renderer consumed and the
+pre-refactor sources, still integrity-only:
+
+- the 54 `mesh_inputs` of `data/rig_stack_full_20261203/renderer.json`, with
+  each `/app/<path>` mapped to the repository-relative `<path>` by stripping
+  only the literal `/app/` prefix (the original string is kept as
+  `renderer_path`);
+- the eight `data/rig_stack_full_20261203/<camera>/inputs/layers.json`
+  manifests, each added only after its declared `source_rgb_sha256` matched,
+  plus the eight source RGB videos it declares;
+- nine exact working-source snapshots from commit `da4f06f` under
+  `data/integration_baselines/shadow-control-20261203/sources/<origin path>`
+  (local and gitignored), with `origin_path`, `origin_commit` and digest.
+
+`metadata.m0_2_extension` records the counts and the verification protocol;
+`metadata.local_model_weights` records the *current* SAM 2.1 small and Big-LaMa
+weight hashes as an **integrity pin only**. It is not evidence that an archived
+run used those bytes (`historical_weight_usage: unverified`), no repeatability
+tolerance is declared, no mismatching hash was blessed, and per-frame mask
+trees are left to durable import manifests rather than expanded here.
+
+
+## Named-plan probe (benchmark driver)
+
+`run_hocap_named_plan_probe.py` (public `run_named_plan_probe`) is a
+**benchmark driver, not a core pipeline stage**. It probes one target on the
+benchmark-specific 190-frame protocol — two objects with an oracle reference
+supplied by the caller — and writes a report. The caller chooses fresh paths and
+must provide the required source layout; the driver never runs tests and never
+overwrites an existing destination.
+
+```bash
+docker compose run --rm --entrypoint python3 cli \
+  scripts/run_hocap_named_plan_probe.py \
+  --source ... --root data/probes/NEW_EP --report data/probes/NEW_REPORT
+```
+
+Final evidence for this driver, including its CLI guards, is in
+[`../../docs/2026-12-13-integration-acceptance.md`](../../docs/2026-12-13-integration-acceptance.md).
+
+## Public API
+
+`import viki.benchmark` re-exports the dataset connector only; batch, report,
+probe and scene-backend helpers are resolved lazily through module
+`__getattr__`, so the import never loads Torch or the reconstruction stack.
+
+| Callable | Module | Role |
+|---|---|---|
+| `import_sequence`, `render_report` | `hocap.py` | published HO-Cap sequence → capture-time episode |
+| `evaluate_episode` | `evaluate.py` | hand-joint error against published labels |
+| `stage_sequence`, `reuse_camera_tracks`, `run_batch` | `hocap_batch.py` | flat-archive staging, eight-view detection reuse, resumable hand batch |
+| `build_oracle_cloud`, `run_oracle_sequence` | `hocap_oracle.py` | **oracle-only** object tracks from published instance masks |
+| `run_object_batch` | `hocap_object_batch.py` | thin orchestrator over `run_oracle_sequence` |
+| `run_retarget_batch` | `hocap_retarget_batch.py` | resumable hand-only UR10/Robotiq retarget batch |
+| `prepare_named_probe`, `run_named_plan_probe` | `hocap_named_plan_probe.py` | one-target probe; never launches pytest |
+| `build_results_report`, `build_retarget_report`, `build_tables` | `reports.py` | lossless Markdown/LaTeX from archived JSON |
+| `workspace_mask`, `stats`, `score`, `metrics` | `scene_backends.py` | pure RGB/depth/PSNR metric definitions |
+| `run_scene_backend_comparison`, `run_scene_training_orchestrator` | `scene_backends.py` | GPU orchestrators; heavy imports are function-local |
+
+The oracle constructor takes the published labels as its segmentation input and
+makes no segmentation or ground-truth claim for ViKi. Historical negative
+quality reports remain unchanged.
