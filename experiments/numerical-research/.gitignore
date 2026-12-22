@@ -1,3 +1,0 @@
-# Keep the output directories, but not generated measurements or media.
-/RQ-*/*
-!/RQ-*/.gitkeep
