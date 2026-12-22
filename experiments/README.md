@@ -1,5 +1,9 @@
 # ViKi experiments
 
+The thesis research-question entry points are in
+[`numerical-research/`](numerical-research/README.md): `RQ-1.py` through
+`RQ-8.py`, each with its own result directory.
+
 The first experiment is physical replay of the UR10 / Robotiq 2F-85 cube-transfer trajectory in MuJoCo. Policy training starts only after replay can pick, carry, release and leave the blue cube supported by the green cube.
 
 See [PLAN.md](PLAN.md) for gates and comparison design, and [2026-10-09-status.md](2026-10-09-status.md) for measured progress and the current physics blocker.
