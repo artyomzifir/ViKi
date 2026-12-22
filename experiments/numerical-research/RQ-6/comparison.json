@@ -1,0 +1,281 @@
+{
+  "alternative_surfaces": {
+    "tsdf_filtered": {
+      "metrics": {
+        "filtered_samples": 14909166,
+        "integration_seconds": 23.63523943600012,
+        "method": "measured_tsdf",
+        "observations": 196,
+        "synthesis_ready": false,
+        "tested_samples": 39680704,
+        "triangles": 383246,
+        "vertices": 213671
+      },
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_surface/20261202T153311-80d7f7fce3e7",
+      "run_id": "20261202T153311-80d7f7fce3e7"
+    },
+    "tsdf_filtered_full": {
+      "metrics": {
+        "filtered_samples": 441800944,
+        "integration_seconds": 671.93123354,
+        "method": "measured_tsdf",
+        "observations": 5810,
+        "synthesis_ready": false,
+        "tested_samples": 1176249440,
+        "triangles": 452187,
+        "vertices": 247136
+      },
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_surface/20261202T153455-a68bf01bb538",
+      "run_id": "20261202T153455-a68bf01bb538"
+    },
+    "tsdf_stride30": {
+      "metrics": {
+        "filtered_samples": 0,
+        "integration_seconds": 8.375871730000654,
+        "method": "measured_tsdf",
+        "observations": 196,
+        "synthesis_ready": false,
+        "tested_samples": 0,
+        "triangles": 1451360,
+        "vertices": 814679
+      },
+      "path": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/intermediates/runs/scene_surface/20261202T153248-4e49fb71681e",
+      "run_id": "20261202T153248-4e49fb71681e"
+    }
+  },
+  "camera": "046122250168",
+  "evaluation_role": "development",
+  "frames": 831,
+  "inputs": [
+    {
+      "bytes": 1545051,
+      "kind": "file",
+      "path": "cln.npz",
+      "sha256": "0365055bd2ef115bb5e94f9275ab1f61a8e46603dde415e7f4f5f4349399d8f2"
+    },
+    {
+      "bytes": 325613,
+      "kind": "file",
+      "path": "intermediates/runs/scene_eval/20261202T154938-a1e069d08fd8/evaluation.json",
+      "sha256": "8e8b665a72b0e30d224adc80b61fccd277cca43674148d1704eeba7f7c47cbdf"
+    },
+    {
+      "files": 831,
+      "kind": "directory",
+      "path": "intermediates/runs/scene_eval/20261202T154938-a1e069d08fd8/masks",
+      "sha256": "bc9b50753ce213b0d0e68c73305aaaabc5a5919701112eaa2a0d5281fea2a9a5"
+    },
+    {
+      "bytes": 67808975,
+      "kind": "file",
+      "path": "intermediates/runs/scene_surface/20261202T152400-4f269e8e32ec/surface.ply",
+      "sha256": "b66799e7fb28d5bc92235ec4a8d31a36e74b803a500f36a224376e4ae4e313c2"
+    },
+    {
+      "files": 16,
+      "kind": "directory",
+      "path": "intermediates/runs/scene_surface/20261202T152400-4f269e8e32ec/renders",
+      "sha256": "078ddc4ce231f1de8a2619d1321e404ec2a685dc884adb7d4ccca8aac2fcb1a1"
+    },
+    {
+      "bytes": 213113467,
+      "kind": "file",
+      "path": "intermediates/runs/scene_train/20261123T162018-c8100138089a/model.npz",
+      "sha256": "5466209c9effd8806250b441056ffccffb69a376e081b63393653e866ea841c0"
+    },
+    {
+      "bytes": 207424981,
+      "kind": "file",
+      "path": "intermediates/runs/scene_train/20261202T151723-2c10b96d6506/model.npz",
+      "sha256": "ac0d2f9563fbc230bcb24c93127c721c0eba557fe9d09ef1e5c004c083cf198d"
+    },
+    {
+      "bytes": 60416636,
+      "kind": "file",
+      "path": "intermediates/runs/scene_surface/20261202T153248-4e49fb71681e/surface.ply",
+      "sha256": "ff6f959f6940a5c6f0d41089c81a08ae6b8aed3af32e3b86ec2b8159084bfbe7"
+    },
+    {
+      "files": 16,
+      "kind": "directory",
+      "path": "intermediates/runs/scene_surface/20261202T153248-4e49fb71681e/renders",
+      "sha256": "5b700d82aa20da0a194a6ab9c90bb1735168cd94cf354e671bc6ea5f90e9bef7"
+    },
+    {
+      "bytes": 15879745,
+      "kind": "file",
+      "path": "intermediates/runs/scene_surface/20261202T153311-80d7f7fce3e7/surface.ply",
+      "sha256": "eb2f050773e976b751d3eee4752314f477a0d752539b142db385bfc80500c3c5"
+    },
+    {
+      "files": 16,
+      "kind": "directory",
+      "path": "intermediates/runs/scene_surface/20261202T153311-80d7f7fce3e7/renders",
+      "sha256": "4517f657aa185af00c39cea80451ba9b612799b292702cdbb07fa50219076093"
+    },
+    {
+      "bytes": 18482693,
+      "kind": "file",
+      "path": "intermediates/runs/scene_surface/20261202T153455-a68bf01bb538/surface.ply",
+      "sha256": "bc803fccdb25dea0b53bce8ff38499b4db65e47f72b1aadddd9b65b1b2f5a028"
+    },
+    {
+      "files": 16,
+      "kind": "directory",
+      "path": "intermediates/runs/scene_surface/20261202T153455-a68bf01bb538/renders",
+      "sha256": "e1f0d8551548071086cead18311a631813371ee3946ad04425e26f12b21b7bf6"
+    }
+  ],
+  "mask_run": "20261202T154938-a1e069d08fd8",
+  "methods": {
+    "2dgs": {
+      "background": {
+        "alpha_coverage": 0.7801111629466589,
+        "depth_common_fraction": 0.01950258379713197,
+        "depth_common_rmse_m": 0.48085804896848333,
+        "depth_covered_fraction": 0.051936512077567186,
+        "depth_covered_rmse_m": 0.38484512142477384,
+        "depth_rmse_m": 0.5996814032444722,
+        "evaluated_depth_fraction": 0.07388995437224227,
+        "psnr_db": 12.77822850440679,
+        "rgb_evaluated_fraction": 0.7696312213259627
+      },
+      "workspace": {
+        "alpha_coverage": 0.9866432932026332,
+        "depth_common_fraction": 0.003652790312876053,
+        "depth_common_rmse_m": 0.2605400197748799,
+        "depth_covered_fraction": 0.003814453908443642,
+        "depth_covered_rmse_m": 0.27549693316153284,
+        "depth_rmse_m": 0.276216382563175,
+        "evaluated_depth_fraction": 0.003834130095517449,
+        "psnr_db": 17.640791928858647,
+        "rgb_evaluated_fraction": 0.1233324676281087
+      }
+    },
+    "3dgs": {
+      "background": {
+        "alpha_coverage": 0.8049708032243119,
+        "depth_common_fraction": 0.01950258379713197,
+        "depth_common_rmse_m": 0.5103885261492427,
+        "depth_covered_fraction": 0.05139268075611713,
+        "depth_covered_rmse_m": 0.4032316696880874,
+        "depth_rmse_m": 0.4619007653777529,
+        "evaluated_depth_fraction": 0.07388995437224227,
+        "psnr_db": 13.984116549159037,
+        "rgb_evaluated_fraction": 0.7696312213259627
+      },
+      "workspace": {
+        "alpha_coverage": 0.9926021226749863,
+        "depth_common_fraction": 0.003652790312876053,
+        "depth_common_rmse_m": 0.2644389382762941,
+        "depth_covered_fraction": 0.0038340517511532292,
+        "depth_covered_rmse_m": 0.2694229687655407,
+        "depth_rmse_m": 0.26942067523503743,
+        "evaluated_depth_fraction": 0.003834130095517449,
+        "psnr_db": 18.373545131402032,
+        "rgb_evaluated_fraction": 0.1233324676281087
+      }
+    },
+    "tsdf": {
+      "background": {
+        "alpha_coverage": 0.6110591491681993,
+        "depth_common_fraction": 0.01950258379713197,
+        "depth_common_rmse_m": 0.4562691931873699,
+        "depth_covered_fraction": 0.04311992328519856,
+        "depth_covered_rmse_m": 0.4025889741337057,
+        "depth_rmse_m": 0.9861189149492852,
+        "evaluated_depth_fraction": 0.07388995437224227,
+        "psnr_db": 10.622402519528764,
+        "rgb_evaluated_fraction": 0.7696312213259627
+      },
+      "workspace": {
+        "alpha_coverage": 0.9812853586345904,
+        "depth_common_fraction": 0.003652790312876053,
+        "depth_common_rmse_m": 0.2626813334817522,
+        "depth_covered_fraction": 0.003808135435469314,
+        "depth_covered_rmse_m": 0.2738353312571684,
+        "depth_rmse_m": 0.29718700353020844,
+        "evaluated_depth_fraction": 0.003834130095517449,
+        "psnr_db": 17.261423937852875,
+        "rgb_evaluated_fraction": 0.1233324676281087
+      }
+    },
+    "tsdf_filtered": {
+      "background": {
+        "alpha_coverage": 0.44302718425413823,
+        "depth_common_fraction": 0.01950258379713197,
+        "depth_common_rmse_m": 0.4484184110305591,
+        "depth_covered_fraction": 0.019704492892599276,
+        "depth_covered_rmse_m": 0.446442404272855,
+        "depth_rmse_m": 1.2306144914621358,
+        "evaluated_depth_fraction": 0.07388995437224227,
+        "psnr_db": 8.998466731377464,
+        "rgb_evaluated_fraction": 0.7696312213259627
+      },
+      "workspace": {
+        "alpha_coverage": 0.9716870161758215,
+        "depth_common_fraction": 0.003652790312876053,
+        "depth_common_rmse_m": 0.21161218770527152,
+        "depth_covered_fraction": 0.003653232958533895,
+        "depth_covered_rmse_m": 0.21160090355481512,
+        "depth_rmse_m": 0.3589996224497975,
+        "evaluated_depth_fraction": 0.003834130095517449,
+        "psnr_db": 16.740173122957174,
+        "rgb_evaluated_fraction": 0.1233324676281087
+      }
+    },
+    "tsdf_filtered_full": {
+      "background": {
+        "alpha_coverage": 0.4501075692381586,
+        "depth_common_fraction": 0.01950258379713197,
+        "depth_common_rmse_m": 0.4484412497025669,
+        "depth_covered_fraction": 0.020551450310870436,
+        "depth_covered_rmse_m": 0.43960917776597497,
+        "depth_rmse_m": 1.2211456407613013,
+        "evaluated_depth_fraction": 0.07388995437224227,
+        "psnr_db": 9.04975505784288,
+        "rgb_evaluated_fraction": 0.7696312213259627
+      },
+      "workspace": {
+        "alpha_coverage": 0.9732249056661064,
+        "depth_common_fraction": 0.003652790312876053,
+        "depth_common_rmse_m": 0.2115546076401955,
+        "depth_covered_fraction": 0.0036834699659045326,
+        "depth_covered_rmse_m": 0.2108609172202587,
+        "depth_rmse_m": 0.3427459598301555,
+        "evaluated_depth_fraction": 0.003834130095517449,
+        "psnr_db": 16.797229506229044,
+        "rgb_evaluated_fraction": 0.1233324676281087
+      }
+    },
+    "tsdf_stride30": {
+      "background": {
+        "alpha_coverage": 0.5996235195000765,
+        "depth_common_fraction": 0.01950258379713197,
+        "depth_common_rmse_m": 0.4554920445070988,
+        "depth_covered_fraction": 0.041149014114520654,
+        "depth_covered_rmse_m": 0.4066869208389861,
+        "depth_rmse_m": 1.0106739700446037,
+        "evaluated_depth_fraction": 0.07388995437224227,
+        "psnr_db": 10.52234810180601,
+        "rgb_evaluated_fraction": 0.7696312213259627
+      },
+      "workspace": {
+        "alpha_coverage": 0.9800993225060026,
+        "depth_common_fraction": 0.003652790312876053,
+        "depth_common_rmse_m": 0.25502470051377557,
+        "depth_covered_fraction": 0.003802639578319294,
+        "depth_covered_rmse_m": 0.26622147692855397,
+        "depth_rmse_m": 0.29493021835814953,
+        "evaluated_depth_fraction": 0.003834130095517449,
+        "psnr_db": 17.190325796592283,
+        "rgb_evaluated_fraction": 0.1233324676281087
+      }
+    }
+  },
+  "protocol": "Identical saved SAM2+temporal masks; captured depth; native renderers. Missing depth renders count as zero. Covered and common-support depths reported separately. Workspace is projected fit-wrist XY bounds +20cm on world z=0.",
+  "split_sha256": "2af2f4bb5b3f8749e8fe708ab3c0732797c55aa171c54305021f5f039fbb4c35",
+  "training_2dgs": "20261202T151723-2c10b96d6506",
+  "training_3dgs": "20261123T162018-c8100138089a",
+  "tsdf": "20261202T152400-4f269e8e32ec"
+}

@@ -1,0 +1,30 @@
+{
+  "schema": "viki_camera_holdout_v1",
+  "sequence": "subject_1-20231025_170105",
+  "fit_cameras": [
+    "105322251564",
+    "043422252387",
+    "037522251142",
+    "105322251225",
+    "108222250342",
+    "117222250549",
+    "115422250549"
+  ],
+  "heldout_camera": "046122250168",
+  "selection": "fixed serial before decoding",
+  "source_archive_sha256": {
+    "subject_1-20231025_170105.tar": "89bea132d3f04cc49dc0b2a7e503ce435679d65d8ca3e92546ebb8c6419f7bce",
+    "calibration.tar": "4f06f92b8d3e86586794bf33ed22bf97010716c212afcb76ef7199e640566fdb",
+    "sequence_labels.tar": "be3be5f9e5beacab45d75d996c96d3fc959a6d822e31e402214ca899342416e2"
+  },
+  "status": "ready",
+  "forbidden_fit_inputs": [
+    "heldout RGB-D",
+    "reference masks",
+    "GT joints",
+    "old eight-camera object models"
+  ],
+  "frames": 831,
+  "episode": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549",
+  "evaluation_episode": "data/datasets/hocap_full_rig_shadow_20261123/episodes/subject_1_20231025_170105_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/evaluation/heldout"
+}
