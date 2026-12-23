@@ -157,6 +157,18 @@ docker compose run --rm terminal python3 experiments/numerical-research/RQ-1.py 
   --condition <key> --protocol data/numerical-research/RQ-1/protocols/<key>.json
 ```
 
+Для запуска матрицы на нескольких локальных воркерах есть пул процессов
+(одно условие — один подпроцесс, вывод в лог по ключу и `data/numerical-research/RQ-1/run-summary.json`):
+
+```bash
+docker compose run --rm terminal python3 experiments/numerical-research/run_rq1.py \
+  --series 1.1 --workers 8
+```
+
+Поддерживаются фильтры `--series`, `--episode`, `--limit`; условия независимы,
+повторный запуск переиспользует готовые выходы через проверку хешей. Разные
+воркеры не должны писать в один `--out`: для каждого ключа каталог свой.
+
 [Общие команды](../README.md) поддерживают `--plan`, архивную диагностику
 `--smoke`, реальное вычисление 4–16 кадров через `--check-algorithms`,
 воспроизведение профиля через `--profile-check` и

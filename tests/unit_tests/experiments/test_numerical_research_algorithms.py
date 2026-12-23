@@ -118,6 +118,26 @@ def test_rq1_protocol_generator_uses_frozen_windows_and_sets():
         protocols.rq1_protocol('1.4',676,sets,None)
 
 
+def test_rq1_runner_filters_protocol_index():
+    import csv, tempfile
+    runners=importlib.import_module('research.numerical_runner') if False else None
+    # runner lives at top level; import by path
+    import importlib.util
+    path=Path(__file__).resolve().parents[3]/'experiments/numerical-research/run_rq1.py'
+    spec=importlib.util.spec_from_file_location('run_rq1',path)
+    module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    with tempfile.TemporaryDirectory() as tmp:
+        idx=Path(tmp)/'index.csv'
+        with idx.open('w',newline='') as f:
+            w=csv.DictWriter(f,fieldnames=['key','series','episode','factors','protocol'])
+            w.writeheader()
+            for key,series,ep in [('a','1.1','e1'),('b','1.2','e1'),('c','1.1','e2')]:
+                w.writerow(dict(key=key,series=series,episode=ep,factors='{}',protocol='p.json'))
+        assert [r['key'] for r in module.select_rows(idx,['1.1'],None,None)]==['a','c']
+        assert [r['key'] for r in module.select_rows(idx,['1.1'],['e2'],None)]==['c']
+        assert [r['key'] for r in module.select_rows(idx,None,None,2)]==['a','b']
+
+
 def test_default_tracking_frame_keeps_outward_flange_normal():
     assert arm.default_tracking_frame('ur10')=='tool0'
     assert arm.default_tracking_frame('iiwa14')=='iiwa_link_ee_kuka'
