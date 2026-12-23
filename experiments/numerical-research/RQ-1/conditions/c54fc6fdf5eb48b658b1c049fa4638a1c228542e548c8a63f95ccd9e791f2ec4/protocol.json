@@ -1,0 +1,9 @@
+{
+  "schema": "viki_numerical_research_v1",
+  "rq": 1,
+  "mode": "condition",
+  "episode": "subject_1-20231025_165502",
+  "start_frame": 0,
+  "frames": 676,
+  "condition_key": "c54fc6fdf5eb48b658b1c049fa4638a1c228542e548c8a63f95ccd9e791f2ec4"
+}
