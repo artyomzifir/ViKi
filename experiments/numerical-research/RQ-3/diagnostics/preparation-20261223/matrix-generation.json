@@ -1,0 +1,12 @@
+{
+  "phase": "matrix",
+  "subset": "H28",
+  "conditions": 1456,
+  "diagnostic_window": false,
+  "code_execution": "no IK executed",
+  "placement_status": "candidate",
+  "acceptance_status": "proposed",
+  "cln_equivalent_episodes": 28,
+  "episodes": 28,
+  "common_confidence_control": false
+}

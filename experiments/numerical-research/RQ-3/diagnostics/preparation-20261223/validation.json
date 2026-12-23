@@ -1,0 +1,16 @@
+{
+  "requested": 32,
+  "complete": 32,
+  "selection": "incomplete",
+  "scope": "bounded functionality, not research results",
+  "frames_per_condition": 8,
+  "episodes": [
+    "subject_1-20231025_165502",
+    "subject_2-20231022_201316"
+  ],
+  "full_episodes_executed": 0,
+  "B1_B2_raw_identical": true,
+  "native_P2_reused": true,
+  "resume_verified": true,
+  "rescore_identical": true
+}

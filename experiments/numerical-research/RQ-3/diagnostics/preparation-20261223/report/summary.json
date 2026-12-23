@@ -1,0 +1,3010 @@
+{
+  "requested": 32,
+  "complete": 32,
+  "diagnostic_windows": 32,
+  "selection_status": "incomplete",
+  "aggregation": [
+    {
+      "subset": "D9",
+      "series": "3.1-3.3",
+      "arm": "iiwa14",
+      "method": "B1",
+      "ablation": "C0",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 1,
+      "accepted_over_requested": 0.5,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 1.744843220955892,
+        "low": 1.5724404009133284,
+        "high": 1.9172460409984555,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.9172460409984555,
+          "subject_2": 1.5724404009133284
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 0.5993118582851199,
+        "low": 0.5032947637325729,
+        "high": 0.6953289528376669,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 0.6953289528376669,
+          "subject_2": 0.5032947637325729
+        }
+      },
+      "jerk_rms": {
+        "mean": 1061.5988472859767,
+        "low": 911.1868885199682,
+        "high": 1212.0108060519854,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1212.0108060519854,
+          "subject_2": 911.1868885199682
+        }
+      },
+      "solve_seconds": {
+        "mean": 1.6094111380007234,
+        "low": 1.5836216870011413,
+        "high": 1.6352005890003056,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.6352005890003056,
+          "subject_2": 1.5836216870011413
+        }
+      },
+      "episode_accepted": {
+        "mean": 0.5,
+        "low": 0.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 0.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "D9",
+      "series": "3.1-3.3",
+      "arm": "iiwa14",
+      "method": "B2",
+      "ablation": "C0",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 1.8070468647656819,
+        "low": 1.5784605849980993,
+        "high": 2.0356331445332643,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 2.0356331445332643,
+          "subject_2": 1.5784605849980993
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 0.8969011001177898,
+        "low": 0.729222475702395,
+        "high": 1.0645797245331847,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0645797245331847,
+          "subject_2": 0.729222475702395
+        }
+      },
+      "jerk_rms": {
+        "mean": 283.9966516192953,
+        "low": 208.2507381471303,
+        "high": 359.7425650914603,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 359.7425650914603,
+          "subject_2": 208.2507381471303
+        }
+      },
+      "solve_seconds": {
+        "mean": 1.6094111380007234,
+        "low": 1.5836216870011413,
+        "high": 1.6352005890003056,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.6352005890003056,
+          "subject_2": 1.5836216870011413
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "D9",
+      "series": "3.1-3.3",
+      "arm": "iiwa14",
+      "method": "B3",
+      "ablation": "C0",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 5.324488384755927,
+        "low": 2.7556841404743553,
+        "high": 7.893292629037499,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 7.893292629037499,
+          "subject_2": 2.7556841404743553
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 6.545884418429764,
+        "low": 5.08689699408775,
+        "high": 8.004871842771777,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 8.004871842771777,
+          "subject_2": 5.08689699408775
+        }
+      },
+      "jerk_rms": {
+        "mean": 1.0031036681779313,
+        "low": 0.9082326702377203,
+        "high": 1.0979746661181422,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0979746661181422,
+          "subject_2": 0.9082326702377203
+        }
+      },
+      "solve_seconds": {
+        "mean": 0.6684440005010401,
+        "low": 0.6623609519992897,
+        "high": 0.6745270490027906,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 0.6623609519992897,
+          "subject_2": 0.6745270490027906
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "D9",
+      "series": "3.1-3.3",
+      "arm": "iiwa14",
+      "method": "B4",
+      "ablation": "C0",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 4.507256919246175,
+        "low": 2.761610493412087,
+        "high": 6.252903345080263,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 6.252903345080263,
+          "subject_2": 2.761610493412087
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 6.434873005351296,
+        "low": 5.0801502272339025,
+        "high": 7.78959578346869,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 7.78959578346869,
+          "subject_2": 5.0801502272339025
+        }
+      },
+      "jerk_rms": {
+        "mean": 1.0005416326761654,
+        "low": 0.9116909777485118,
+        "high": 1.0893922876038187,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0893922876038187,
+          "subject_2": 0.9116909777485118
+        }
+      },
+      "solve_seconds": {
+        "mean": 2.0324658030003775,
+        "low": 1.9993359500003862,
+        "high": 2.0655956560003688,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.9993359500003862,
+          "subject_2": 2.0655956560003688
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "D9",
+      "series": "3.1-3.3",
+      "arm": "ur10",
+      "method": "B1",
+      "ablation": "C0",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 4.880603060503349,
+        "low": 4.741164178466126,
+        "high": 5.020041942540571,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 5.020041942540571,
+          "subject_2": 4.741164178466126
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 3.086446316726598,
+        "low": 2.881390576569333,
+        "high": 3.291502056883863,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 2.881390576569333,
+          "subject_2": 3.291502056883863
+        }
+      },
+      "jerk_rms": {
+        "mean": 1133.3133419009305,
+        "low": 890.420410152115,
+        "high": 1376.206273649746,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1376.206273649746,
+          "subject_2": 890.420410152115
+        }
+      },
+      "solve_seconds": {
+        "mean": 1.7692067914995278,
+        "low": 1.654280648999702,
+        "high": 1.8841329339993536,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.8841329339993536,
+          "subject_2": 1.654280648999702
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "D9",
+      "series": "3.1-3.3",
+      "arm": "ur10",
+      "method": "B2",
+      "ablation": "C0",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 1,
+      "accepted_over_requested": 0.5,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 4.88959752095761,
+        "low": 4.720625397935203,
+        "high": 5.058569643980017,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 5.058569643980017,
+          "subject_2": 4.720625397935203
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 3.1742442468072096,
+        "low": 3.032486541938154,
+        "high": 3.3160019516762653,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 3.032486541938154,
+          "subject_2": 3.3160019516762653
+        }
+      },
+      "jerk_rms": {
+        "mean": 246.65871706418912,
+        "low": 64.40074661452313,
+        "high": 428.9166875138551,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 428.9166875138551,
+          "subject_2": 64.40074661452313
+        }
+      },
+      "solve_seconds": {
+        "mean": 1.7692067914995278,
+        "low": 1.654280648999702,
+        "high": 1.8841329339993536,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.8841329339993536,
+          "subject_2": 1.654280648999702
+        }
+      },
+      "episode_accepted": {
+        "mean": 0.5,
+        "low": 0.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 0.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "D9",
+      "series": "3.1-3.3",
+      "arm": "ur10",
+      "method": "B3",
+      "ablation": "C0",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 1,
+      "accepted_over_requested": 0.5,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 10.05669901789916,
+        "low": 6.604478407630152,
+        "high": 13.508919628168165,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 13.508919628168165,
+          "subject_2": 6.604478407630152
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 8.421840058289996,
+        "low": 6.927670706969045,
+        "high": 9.916009409610947,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 9.916009409610947,
+          "subject_2": 6.927670706969045
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.9664454577461488,
+        "low": 0.8806184865450041,
+        "high": 1.0522724289472933,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0522724289472933,
+          "subject_2": 0.8806184865450041
+        }
+      },
+      "solve_seconds": {
+        "mean": 0.8323156205005944,
+        "low": 0.7950364829994214,
+        "high": 0.8695947580017673,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 0.8695947580017673,
+          "subject_2": 0.7950364829994214
+        }
+      },
+      "episode_accepted": {
+        "mean": 0.5,
+        "low": 0.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 0.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "D9",
+      "series": "3.1-3.3",
+      "arm": "ur10",
+      "method": "B4",
+      "ablation": "C0",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 8.91561685382252,
+        "low": 5.20996930272368,
+        "high": 12.62126440492136,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 12.62126440492136,
+          "subject_2": 5.20996930272368
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 8.48529632249448,
+        "low": 6.671751942033872,
+        "high": 10.298840702955092,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 10.298840702955092,
+          "subject_2": 6.671751942033872
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.9738719099083177,
+        "low": 0.8813731299224835,
+        "high": 1.0663706898941518,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0663706898941518,
+          "subject_2": 0.8813731299224835
+        }
+      },
+      "solve_seconds": {
+        "mean": 3.4012851395000325,
+        "low": 3.2494508710005903,
+        "high": 3.553119407999475,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 3.553119407999475,
+          "subject_2": 3.2494508710005903
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "D9",
+      "series": "3.4",
+      "arm": "iiwa14",
+      "method": "selected",
+      "ablation": "",
+      "source": "P1",
+      "variant": "common",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 3.2699531980848597,
+        "low": 2.2530212446190747,
+        "high": 4.286885151550645,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 4.286885151550645,
+          "subject_2": 2.2530212446190747
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 4.220044852259966,
+        "low": 3.450656745945305,
+        "high": 4.9894329585746275,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 4.9894329585746275,
+          "subject_2": 3.450656745945305
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.9036300763289783,
+        "low": 0.6971121767952806,
+        "high": 1.110147975862676,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.110147975862676,
+          "subject_2": 0.6971121767952806
+        }
+      },
+      "solve_seconds": {
+        "mean": 2.0651332899997215,
+        "low": 2.040020245996857,
+        "high": 2.090246334002586,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 2.040020245996857,
+          "subject_2": 2.090246334002586
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "D9",
+      "series": "3.4",
+      "arm": "iiwa14",
+      "method": "selected",
+      "ablation": "",
+      "source": "P1",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 3.2699531980848597,
+        "low": 2.2530212446190747,
+        "high": 4.286885151550645,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 4.286885151550645,
+          "subject_2": 2.2530212446190747
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 4.220044852259966,
+        "low": 3.450656745945305,
+        "high": 4.9894329585746275,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 4.9894329585746275,
+          "subject_2": 3.450656745945305
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.9036300763289783,
+        "low": 0.6971121767952806,
+        "high": 1.110147975862676,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.110147975862676,
+          "subject_2": 0.6971121767952806
+        }
+      },
+      "solve_seconds": {
+        "mean": 2.0596192499997414,
+        "low": 2.0395409709999512,
+        "high": 2.0796975289995316,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 2.0395409709999512,
+          "subject_2": 2.0796975289995316
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "D9",
+      "series": "3.4",
+      "arm": "iiwa14",
+      "method": "selected",
+      "ablation": "",
+      "source": "P2",
+      "variant": "common",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 4.3392546670620735,
+        "low": 2.5242438188676743,
+        "high": 6.154265515256472,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 6.154265515256472,
+          "subject_2": 2.5242438188676743
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 5.950130322362282,
+        "low": 4.668819720164461,
+        "high": 7.231440924560103,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 7.231440924560103,
+          "subject_2": 4.668819720164461
+        }
+      },
+      "jerk_rms": {
+        "mean": 1.2969919096900282,
+        "low": 1.1050296920058078,
+        "high": 1.4889541273742486,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.4889541273742486,
+          "subject_2": 1.1050296920058078
+        }
+      },
+      "solve_seconds": {
+        "mean": 2.0508503839992045,
+        "low": 2.0362463139972533,
+        "high": 2.0654544540011557,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 2.0362463139972533,
+          "subject_2": 2.0654544540011557
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "D9",
+      "series": "3.4",
+      "arm": "iiwa14",
+      "method": "selected",
+      "ablation": "",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 4.507256919246175,
+        "low": 2.761610493412087,
+        "high": 6.252903345080263,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 6.252903345080263,
+          "subject_2": 2.761610493412087
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 6.434873005351296,
+        "low": 5.0801502272339025,
+        "high": 7.78959578346869,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 7.78959578346869,
+          "subject_2": 5.0801502272339025
+        }
+      },
+      "jerk_rms": {
+        "mean": 1.0005416326761654,
+        "low": 0.9116909777485118,
+        "high": 1.0893922876038187,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0893922876038187,
+          "subject_2": 0.9116909777485118
+        }
+      },
+      "solve_seconds": {
+        "mean": 2.0324658030003775,
+        "low": 1.9993359500003862,
+        "high": 2.0655956560003688,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.9993359500003862,
+          "subject_2": 2.0655956560003688
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "D9",
+      "series": "3.4",
+      "arm": "ur10",
+      "method": "selected",
+      "ablation": "",
+      "source": "P1",
+      "variant": "common",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 4.263694444387323,
+        "low": 3.538243449689674,
+        "high": 4.989145439084972,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 4.989145439084972,
+          "subject_2": 3.538243449689674
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 5.116789976836999,
+        "low": 4.244237824163512,
+        "high": 5.989342129510486,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 5.989342129510486,
+          "subject_2": 4.244237824163512
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.9143947364188061,
+        "low": 0.7186548382301943,
+        "high": 1.110134634607418,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.110134634607418,
+          "subject_2": 0.7186548382301943
+        }
+      },
+      "solve_seconds": {
+        "mean": 3.271615624000333,
+        "low": 3.0372222430014517,
+        "high": 3.506009004999214,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 3.506009004999214,
+          "subject_2": 3.0372222430014517
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "D9",
+      "series": "3.4",
+      "arm": "ur10",
+      "method": "selected",
+      "ablation": "",
+      "source": "P1",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 4.263694444387323,
+        "low": 3.538243449689674,
+        "high": 4.989145439084972,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 4.989145439084972,
+          "subject_2": 3.538243449689674
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 5.116789976836999,
+        "low": 4.244237824163512,
+        "high": 5.989342129510486,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 5.989342129510486,
+          "subject_2": 4.244237824163512
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.9143947364188061,
+        "low": 0.7186548382301943,
+        "high": 1.110134634607418,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.110134634607418,
+          "subject_2": 0.7186548382301943
+        }
+      },
+      "solve_seconds": {
+        "mean": 3.2968037049995473,
+        "low": 3.0425779190009052,
+        "high": 3.5510294909981894,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 3.5510294909981894,
+          "subject_2": 3.0425779190009052
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "D9",
+      "series": "3.4",
+      "arm": "ur10",
+      "method": "selected",
+      "ablation": "",
+      "source": "P2",
+      "variant": "common",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 6.484329501290573,
+        "low": 4.190414033466814,
+        "high": 8.778244969114333,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 8.778244969114333,
+          "subject_2": 4.190414033466814
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 7.4048783215631495,
+        "low": 6.191967011240833,
+        "high": 8.617789631885467,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 8.617789631885467,
+          "subject_2": 6.191967011240833
+        }
+      },
+      "jerk_rms": {
+        "mean": 1.2716962611134193,
+        "low": 1.138287408210735,
+        "high": 1.4051051140161035,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.4051051140161035,
+          "subject_2": 1.138287408210735
+        }
+      },
+      "solve_seconds": {
+        "mean": 3.4771044384979177,
+        "low": 3.45130756999788,
+        "high": 3.5029013069979555,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 3.5029013069979555,
+          "subject_2": 3.45130756999788
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "D9",
+      "series": "3.4",
+      "arm": "ur10",
+      "method": "selected",
+      "ablation": "",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 8.91561685382252,
+        "low": 5.20996930272368,
+        "high": 12.62126440492136,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 12.62126440492136,
+          "subject_2": 5.20996930272368
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 8.48529632249448,
+        "low": 6.671751942033872,
+        "high": 10.298840702955092,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 10.298840702955092,
+          "subject_2": 6.671751942033872
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.9738719099083177,
+        "low": 0.8813731299224835,
+        "high": 1.0663706898941518,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0663706898941518,
+          "subject_2": 0.8813731299224835
+        }
+      },
+      "solve_seconds": {
+        "mean": 3.4012851395000325,
+        "low": 3.2494508710005903,
+        "high": 3.553119407999475,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 3.553119407999475,
+          "subject_2": 3.2494508710005903
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "series": "3.1-3.3",
+      "arm": "iiwa14",
+      "method": "B1",
+      "ablation": "C0",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 1,
+      "accepted_over_requested": 0.5,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 1.744843220955892,
+        "low": 1.5724404009133284,
+        "high": 1.9172460409984555,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.9172460409984555,
+          "subject_2": 1.5724404009133284
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 0.5993118582851199,
+        "low": 0.5032947637325729,
+        "high": 0.6953289528376669,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 0.6953289528376669,
+          "subject_2": 0.5032947637325729
+        }
+      },
+      "jerk_rms": {
+        "mean": 1061.5988472859767,
+        "low": 911.1868885199682,
+        "high": 1212.0108060519854,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1212.0108060519854,
+          "subject_2": 911.1868885199682
+        }
+      },
+      "solve_seconds": {
+        "mean": 1.6094111380007234,
+        "low": 1.5836216870011413,
+        "high": 1.6352005890003056,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.6352005890003056,
+          "subject_2": 1.5836216870011413
+        }
+      },
+      "episode_accepted": {
+        "mean": 0.5,
+        "low": 0.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 0.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "series": "3.1-3.3",
+      "arm": "iiwa14",
+      "method": "B2",
+      "ablation": "C0",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 1.8070468647656819,
+        "low": 1.5784605849980993,
+        "high": 2.0356331445332643,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 2.0356331445332643,
+          "subject_2": 1.5784605849980993
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 0.8969011001177898,
+        "low": 0.729222475702395,
+        "high": 1.0645797245331847,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0645797245331847,
+          "subject_2": 0.729222475702395
+        }
+      },
+      "jerk_rms": {
+        "mean": 283.9966516192953,
+        "low": 208.2507381471303,
+        "high": 359.7425650914603,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 359.7425650914603,
+          "subject_2": 208.2507381471303
+        }
+      },
+      "solve_seconds": {
+        "mean": 1.6094111380007234,
+        "low": 1.5836216870011413,
+        "high": 1.6352005890003056,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.6352005890003056,
+          "subject_2": 1.5836216870011413
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "series": "3.1-3.3",
+      "arm": "iiwa14",
+      "method": "B3",
+      "ablation": "C0",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 5.324488384755927,
+        "low": 2.7556841404743553,
+        "high": 7.893292629037499,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 7.893292629037499,
+          "subject_2": 2.7556841404743553
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 6.545884418429764,
+        "low": 5.08689699408775,
+        "high": 8.004871842771777,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 8.004871842771777,
+          "subject_2": 5.08689699408775
+        }
+      },
+      "jerk_rms": {
+        "mean": 1.0031036681779313,
+        "low": 0.9082326702377203,
+        "high": 1.0979746661181422,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0979746661181422,
+          "subject_2": 0.9082326702377203
+        }
+      },
+      "solve_seconds": {
+        "mean": 0.6684440005010401,
+        "low": 0.6623609519992897,
+        "high": 0.6745270490027906,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 0.6623609519992897,
+          "subject_2": 0.6745270490027906
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "series": "3.1-3.3",
+      "arm": "iiwa14",
+      "method": "B4",
+      "ablation": "C0",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 4.507256919246175,
+        "low": 2.761610493412087,
+        "high": 6.252903345080263,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 6.252903345080263,
+          "subject_2": 2.761610493412087
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 6.434873005351296,
+        "low": 5.0801502272339025,
+        "high": 7.78959578346869,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 7.78959578346869,
+          "subject_2": 5.0801502272339025
+        }
+      },
+      "jerk_rms": {
+        "mean": 1.0005416326761654,
+        "low": 0.9116909777485118,
+        "high": 1.0893922876038187,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0893922876038187,
+          "subject_2": 0.9116909777485118
+        }
+      },
+      "solve_seconds": {
+        "mean": 2.0324658030003775,
+        "low": 1.9993359500003862,
+        "high": 2.0655956560003688,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.9993359500003862,
+          "subject_2": 2.0655956560003688
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "series": "3.1-3.3",
+      "arm": "ur10",
+      "method": "B1",
+      "ablation": "C0",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 4.880603060503349,
+        "low": 4.741164178466126,
+        "high": 5.020041942540571,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 5.020041942540571,
+          "subject_2": 4.741164178466126
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 3.086446316726598,
+        "low": 2.881390576569333,
+        "high": 3.291502056883863,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 2.881390576569333,
+          "subject_2": 3.291502056883863
+        }
+      },
+      "jerk_rms": {
+        "mean": 1133.3133419009305,
+        "low": 890.420410152115,
+        "high": 1376.206273649746,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1376.206273649746,
+          "subject_2": 890.420410152115
+        }
+      },
+      "solve_seconds": {
+        "mean": 1.7692067914995278,
+        "low": 1.654280648999702,
+        "high": 1.8841329339993536,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.8841329339993536,
+          "subject_2": 1.654280648999702
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "series": "3.1-3.3",
+      "arm": "ur10",
+      "method": "B2",
+      "ablation": "C0",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 1,
+      "accepted_over_requested": 0.5,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 4.88959752095761,
+        "low": 4.720625397935203,
+        "high": 5.058569643980017,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 5.058569643980017,
+          "subject_2": 4.720625397935203
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 3.1742442468072096,
+        "low": 3.032486541938154,
+        "high": 3.3160019516762653,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 3.032486541938154,
+          "subject_2": 3.3160019516762653
+        }
+      },
+      "jerk_rms": {
+        "mean": 246.65871706418912,
+        "low": 64.40074661452313,
+        "high": 428.9166875138551,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 428.9166875138551,
+          "subject_2": 64.40074661452313
+        }
+      },
+      "solve_seconds": {
+        "mean": 1.7692067914995278,
+        "low": 1.654280648999702,
+        "high": 1.8841329339993536,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.8841329339993536,
+          "subject_2": 1.654280648999702
+        }
+      },
+      "episode_accepted": {
+        "mean": 0.5,
+        "low": 0.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 0.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "series": "3.1-3.3",
+      "arm": "ur10",
+      "method": "B3",
+      "ablation": "C0",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 1,
+      "accepted_over_requested": 0.5,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 10.05669901789916,
+        "low": 6.604478407630152,
+        "high": 13.508919628168165,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 13.508919628168165,
+          "subject_2": 6.604478407630152
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 8.421840058289996,
+        "low": 6.927670706969045,
+        "high": 9.916009409610947,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 9.916009409610947,
+          "subject_2": 6.927670706969045
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.9664454577461488,
+        "low": 0.8806184865450041,
+        "high": 1.0522724289472933,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0522724289472933,
+          "subject_2": 0.8806184865450041
+        }
+      },
+      "solve_seconds": {
+        "mean": 0.8323156205005944,
+        "low": 0.7950364829994214,
+        "high": 0.8695947580017673,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 0.8695947580017673,
+          "subject_2": 0.7950364829994214
+        }
+      },
+      "episode_accepted": {
+        "mean": 0.5,
+        "low": 0.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 0.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "series": "3.1-3.3",
+      "arm": "ur10",
+      "method": "B4",
+      "ablation": "C0",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 8.91561685382252,
+        "low": 5.20996930272368,
+        "high": 12.62126440492136,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 12.62126440492136,
+          "subject_2": 5.20996930272368
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 8.48529632249448,
+        "low": 6.671751942033872,
+        "high": 10.298840702955092,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 10.298840702955092,
+          "subject_2": 6.671751942033872
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.9738719099083177,
+        "low": 0.8813731299224835,
+        "high": 1.0663706898941518,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0663706898941518,
+          "subject_2": 0.8813731299224835
+        }
+      },
+      "solve_seconds": {
+        "mean": 3.4012851395000325,
+        "low": 3.2494508710005903,
+        "high": 3.553119407999475,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 3.553119407999475,
+          "subject_2": 3.2494508710005903
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "series": "3.4",
+      "arm": "iiwa14",
+      "method": "selected",
+      "ablation": "",
+      "source": "P1",
+      "variant": "common",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 3.2699531980848597,
+        "low": 2.2530212446190747,
+        "high": 4.286885151550645,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 4.286885151550645,
+          "subject_2": 2.2530212446190747
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 4.220044852259966,
+        "low": 3.450656745945305,
+        "high": 4.9894329585746275,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 4.9894329585746275,
+          "subject_2": 3.450656745945305
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.9036300763289783,
+        "low": 0.6971121767952806,
+        "high": 1.110147975862676,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.110147975862676,
+          "subject_2": 0.6971121767952806
+        }
+      },
+      "solve_seconds": {
+        "mean": 2.0651332899997215,
+        "low": 2.040020245996857,
+        "high": 2.090246334002586,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 2.040020245996857,
+          "subject_2": 2.090246334002586
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "series": "3.4",
+      "arm": "iiwa14",
+      "method": "selected",
+      "ablation": "",
+      "source": "P1",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 3.2699531980848597,
+        "low": 2.2530212446190747,
+        "high": 4.286885151550645,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 4.286885151550645,
+          "subject_2": 2.2530212446190747
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 4.220044852259966,
+        "low": 3.450656745945305,
+        "high": 4.9894329585746275,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 4.9894329585746275,
+          "subject_2": 3.450656745945305
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.9036300763289783,
+        "low": 0.6971121767952806,
+        "high": 1.110147975862676,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.110147975862676,
+          "subject_2": 0.6971121767952806
+        }
+      },
+      "solve_seconds": {
+        "mean": 2.0596192499997414,
+        "low": 2.0395409709999512,
+        "high": 2.0796975289995316,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 2.0395409709999512,
+          "subject_2": 2.0796975289995316
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "series": "3.4",
+      "arm": "iiwa14",
+      "method": "selected",
+      "ablation": "",
+      "source": "P2",
+      "variant": "common",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 4.3392546670620735,
+        "low": 2.5242438188676743,
+        "high": 6.154265515256472,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 6.154265515256472,
+          "subject_2": 2.5242438188676743
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 5.950130322362282,
+        "low": 4.668819720164461,
+        "high": 7.231440924560103,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 7.231440924560103,
+          "subject_2": 4.668819720164461
+        }
+      },
+      "jerk_rms": {
+        "mean": 1.2969919096900282,
+        "low": 1.1050296920058078,
+        "high": 1.4889541273742486,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.4889541273742486,
+          "subject_2": 1.1050296920058078
+        }
+      },
+      "solve_seconds": {
+        "mean": 2.0508503839992045,
+        "low": 2.0362463139972533,
+        "high": 2.0654544540011557,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 2.0362463139972533,
+          "subject_2": 2.0654544540011557
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "series": "3.4",
+      "arm": "iiwa14",
+      "method": "selected",
+      "ablation": "",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 4.507256919246175,
+        "low": 2.761610493412087,
+        "high": 6.252903345080263,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 6.252903345080263,
+          "subject_2": 2.761610493412087
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 6.434873005351296,
+        "low": 5.0801502272339025,
+        "high": 7.78959578346869,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 7.78959578346869,
+          "subject_2": 5.0801502272339025
+        }
+      },
+      "jerk_rms": {
+        "mean": 1.0005416326761654,
+        "low": 0.9116909777485118,
+        "high": 1.0893922876038187,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0893922876038187,
+          "subject_2": 0.9116909777485118
+        }
+      },
+      "solve_seconds": {
+        "mean": 2.0324658030003775,
+        "low": 1.9993359500003862,
+        "high": 2.0655956560003688,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.9993359500003862,
+          "subject_2": 2.0655956560003688
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "series": "3.4",
+      "arm": "ur10",
+      "method": "selected",
+      "ablation": "",
+      "source": "P1",
+      "variant": "common",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 4.263694444387323,
+        "low": 3.538243449689674,
+        "high": 4.989145439084972,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 4.989145439084972,
+          "subject_2": 3.538243449689674
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 5.116789976836999,
+        "low": 4.244237824163512,
+        "high": 5.989342129510486,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 5.989342129510486,
+          "subject_2": 4.244237824163512
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.9143947364188061,
+        "low": 0.7186548382301943,
+        "high": 1.110134634607418,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.110134634607418,
+          "subject_2": 0.7186548382301943
+        }
+      },
+      "solve_seconds": {
+        "mean": 3.271615624000333,
+        "low": 3.0372222430014517,
+        "high": 3.506009004999214,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 3.506009004999214,
+          "subject_2": 3.0372222430014517
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "series": "3.4",
+      "arm": "ur10",
+      "method": "selected",
+      "ablation": "",
+      "source": "P1",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 4.263694444387323,
+        "low": 3.538243449689674,
+        "high": 4.989145439084972,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 4.989145439084972,
+          "subject_2": 3.538243449689674
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 5.116789976836999,
+        "low": 4.244237824163512,
+        "high": 5.989342129510486,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 5.989342129510486,
+          "subject_2": 4.244237824163512
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.9143947364188061,
+        "low": 0.7186548382301943,
+        "high": 1.110134634607418,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.110134634607418,
+          "subject_2": 0.7186548382301943
+        }
+      },
+      "solve_seconds": {
+        "mean": 3.2968037049995473,
+        "low": 3.0425779190009052,
+        "high": 3.5510294909981894,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 3.5510294909981894,
+          "subject_2": 3.0425779190009052
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "series": "3.4",
+      "arm": "ur10",
+      "method": "selected",
+      "ablation": "",
+      "source": "P2",
+      "variant": "common",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 6.484329501290573,
+        "low": 4.190414033466814,
+        "high": 8.778244969114333,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 8.778244969114333,
+          "subject_2": 4.190414033466814
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 7.4048783215631495,
+        "low": 6.191967011240833,
+        "high": 8.617789631885467,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 8.617789631885467,
+          "subject_2": 6.191967011240833
+        }
+      },
+      "jerk_rms": {
+        "mean": 1.2716962611134193,
+        "low": 1.138287408210735,
+        "high": 1.4051051140161035,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.4051051140161035,
+          "subject_2": 1.138287408210735
+        }
+      },
+      "solve_seconds": {
+        "mean": 3.4771044384979177,
+        "low": 3.45130756999788,
+        "high": 3.5029013069979555,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 3.5029013069979555,
+          "subject_2": 3.45130756999788
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "series": "3.4",
+      "arm": "ur10",
+      "method": "selected",
+      "ablation": "",
+      "source": "P2",
+      "variant": "native",
+      "requested": 2,
+      "completed": 2,
+      "failed": 0,
+      "missing": 0,
+      "accepted": 2,
+      "accepted_over_requested": 1.0,
+      "inference_unit": "participant clustered; episode means",
+      "orientation_rmse_deg": {
+        "mean": 8.91561685382252,
+        "low": 5.20996930272368,
+        "high": 12.62126440492136,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 12.62126440492136,
+          "subject_2": 5.20996930272368
+        }
+      },
+      "position_rmse_mm": {
+        "mean": 8.48529632249448,
+        "low": 6.671751942033872,
+        "high": 10.298840702955092,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 10.298840702955092,
+          "subject_2": 6.671751942033872
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.9738719099083177,
+        "low": 0.8813731299224835,
+        "high": 1.0663706898941518,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0663706898941518,
+          "subject_2": 0.8813731299224835
+        }
+      },
+      "solve_seconds": {
+        "mean": 3.4012851395000325,
+        "low": 3.2494508710005903,
+        "high": 3.553119407999475,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 3.553119407999475,
+          "subject_2": 3.2494508710005903
+        }
+      },
+      "episode_accepted": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      },
+      "source_coverage": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.0,
+          "subject_2": 1.0
+        }
+      }
+    }
+  ],
+  "paired_effects": [
+    {
+      "subset": "D9",
+      "arm": "iiwa14",
+      "method": "selected",
+      "ablation": "",
+      "variant": "common",
+      "comparison": "3.4 P2 minus P1",
+      "requested_pairs": 2,
+      "complete_pairs": 2,
+      "position_rmse_mm": {
+        "mean": 1.7300854701023156,
+        "low": 1.2181629742191555,
+        "high": 2.2420079659854757,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 2.2420079659854757,
+          "subject_2": 1.2181629742191555
+        }
+      },
+      "orientation_rmse_deg": {
+        "mean": 1.0693014689772133,
+        "low": 0.27122257424859963,
+        "high": 1.867380363705827,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.867380363705827,
+          "subject_2": 0.27122257424859963
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.3933618333610499,
+        "low": 0.3788061515115726,
+        "high": 0.4079175152105272,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 0.3788061515115726,
+          "subject_2": 0.4079175152105272
+        }
+      },
+      "solve_seconds": {
+        "mean": -0.01428290600051696,
+        "low": -0.0247918800014304,
+        "high": -0.003773931999603519,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": -0.003773931999603519,
+          "subject_2": -0.0247918800014304
+        }
+      },
+      "paired_reference_position_mm": {
+        "mean": 8.190687366867408,
+        "low": 3.2041783986766337,
+        "high": 13.177196335058184,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 13.177196335058184,
+          "subject_2": 3.2041783986766337
+        }
+      },
+      "paired_reference_orientation_deg": {
+        "mean": 3.0800474598704177,
+        "low": 2.8619287361487675,
+        "high": 3.298166183592068,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 3.298166183592068,
+          "subject_2": 2.8619287361487675
+        }
+      }
+    },
+    {
+      "subset": "D9",
+      "arm": "iiwa14",
+      "method": "selected",
+      "ablation": "",
+      "variant": "native",
+      "comparison": "3.4 P2 minus P1",
+      "requested_pairs": 2,
+      "complete_pairs": 2,
+      "position_rmse_mm": {
+        "mean": 2.21482815309133,
+        "low": 1.6294934812885975,
+        "high": 2.8001628248940627,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 2.8001628248940627,
+          "subject_2": 1.6294934812885975
+        }
+      },
+      "orientation_rmse_deg": {
+        "mean": 1.2373037211613152,
+        "low": 0.5085892487930121,
+        "high": 1.9660181935296182,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.9660181935296182,
+          "subject_2": 0.5085892487930121
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.09691155634718696,
+        "low": -0.02075568825885732,
+        "high": 0.21457880095323123,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": -0.02075568825885732,
+          "subject_2": 0.21457880095323123
+        }
+      },
+      "solve_seconds": {
+        "mean": -0.02715344699936395,
+        "low": -0.04020502099956502,
+        "high": -0.014101872999162879,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": -0.04020502099956502,
+          "subject_2": -0.014101872999162879
+        }
+      },
+      "paired_reference_position_mm": {
+        "mean": 8.32884246333403,
+        "low": 3.3899747616456866,
+        "high": 13.267710165022375,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 13.267710165022375,
+          "subject_2": 3.3899747616456866
+        }
+      },
+      "paired_reference_orientation_deg": {
+        "mean": 3.182572749168863,
+        "low": 3.064850980112868,
+        "high": 3.3002945182248578,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 3.3002945182248578,
+          "subject_2": 3.064850980112868
+        }
+      }
+    },
+    {
+      "subset": "D9",
+      "arm": "ur10",
+      "method": "selected",
+      "ablation": "",
+      "variant": "common",
+      "comparison": "3.4 P2 minus P1",
+      "requested_pairs": 2,
+      "complete_pairs": 2,
+      "position_rmse_mm": {
+        "mean": 2.2880883447261513,
+        "low": 1.9477291870773215,
+        "high": 2.628447502374981,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 2.628447502374981,
+          "subject_2": 1.9477291870773215
+        }
+      },
+      "orientation_rmse_deg": {
+        "mean": 2.2206350569032507,
+        "low": 0.6521705837771399,
+        "high": 3.789099530029361,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 3.789099530029361,
+          "subject_2": 0.6521705837771399
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.3573015246946132,
+        "low": 0.2949704794086856,
+        "high": 0.41963256998054077,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 0.2949704794086856,
+          "subject_2": 0.41963256998054077
+        }
+      },
+      "solve_seconds": {
+        "mean": 0.20548881449758483,
+        "low": -0.003107698001258541,
+        "high": 0.4140853269964282,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": -0.003107698001258541,
+          "subject_2": 0.4140853269964282
+        }
+      },
+      "paired_reference_position_mm": {
+        "mean": 6.430298579704795,
+        "low": 0.3280856719477301,
+        "high": 12.53251148746186,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 12.53251148746186,
+          "subject_2": 0.3280856719477301
+        }
+      },
+      "paired_reference_orientation_deg": {
+        "mean": 0.7349346798743392,
+        "low": 0.16726424382224625,
+        "high": 1.3026051159264322,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 0.16726424382224625,
+          "subject_2": 1.3026051159264322
+        }
+      }
+    },
+    {
+      "subset": "D9",
+      "arm": "ur10",
+      "method": "selected",
+      "ablation": "",
+      "variant": "native",
+      "comparison": "3.4 P2 minus P1",
+      "requested_pairs": 2,
+      "complete_pairs": 2,
+      "position_rmse_mm": {
+        "mean": 3.368506345657483,
+        "low": 2.42751411787036,
+        "high": 4.309498573444606,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 4.309498573444606,
+          "subject_2": 2.42751411787036
+        }
+      },
+      "orientation_rmse_deg": {
+        "mean": 4.651922409435198,
+        "low": 1.671725853034006,
+        "high": 7.632118965836389,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 7.632118965836389,
+          "subject_2": 1.671725853034006
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.05947717348951159,
+        "low": -0.043763944713266056,
+        "high": 0.16271829169228924,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": -0.043763944713266056,
+          "subject_2": 0.16271829169228924
+        }
+      },
+      "solve_seconds": {
+        "mean": 0.10448143450048519,
+        "low": 0.0020899170012853574,
+        "high": 0.20687295199968503,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 0.0020899170012853574,
+          "subject_2": 0.20687295199968503
+        }
+      },
+      "paired_reference_position_mm": {
+        "mean": 6.664393314588903,
+        "low": 0.55021819542955,
+        "high": 12.778568433748255,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 12.778568433748255,
+          "subject_2": 0.55021819542955
+        }
+      },
+      "paired_reference_orientation_deg": {
+        "mean": 2.349869349602849,
+        "low": 2.1104628663068774,
+        "high": 2.589275832898821,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 2.589275832898821,
+          "subject_2": 2.1104628663068774
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "arm": "iiwa14",
+      "method": "selected",
+      "ablation": "",
+      "variant": "common",
+      "comparison": "3.4 P2 minus P1",
+      "requested_pairs": 2,
+      "complete_pairs": 2,
+      "position_rmse_mm": {
+        "mean": 1.7300854701023156,
+        "low": 1.2181629742191555,
+        "high": 2.2420079659854757,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 2.2420079659854757,
+          "subject_2": 1.2181629742191555
+        }
+      },
+      "orientation_rmse_deg": {
+        "mean": 1.0693014689772133,
+        "low": 0.27122257424859963,
+        "high": 1.867380363705827,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.867380363705827,
+          "subject_2": 0.27122257424859963
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.3933618333610499,
+        "low": 0.3788061515115726,
+        "high": 0.4079175152105272,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 0.3788061515115726,
+          "subject_2": 0.4079175152105272
+        }
+      },
+      "solve_seconds": {
+        "mean": -0.01428290600051696,
+        "low": -0.0247918800014304,
+        "high": -0.003773931999603519,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": -0.003773931999603519,
+          "subject_2": -0.0247918800014304
+        }
+      },
+      "paired_reference_position_mm": {
+        "mean": 8.190687366867408,
+        "low": 3.2041783986766337,
+        "high": 13.177196335058184,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 13.177196335058184,
+          "subject_2": 3.2041783986766337
+        }
+      },
+      "paired_reference_orientation_deg": {
+        "mean": 3.0800474598704177,
+        "low": 2.8619287361487675,
+        "high": 3.298166183592068,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 3.298166183592068,
+          "subject_2": 2.8619287361487675
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "arm": "iiwa14",
+      "method": "selected",
+      "ablation": "",
+      "variant": "native",
+      "comparison": "3.4 P2 minus P1",
+      "requested_pairs": 2,
+      "complete_pairs": 2,
+      "position_rmse_mm": {
+        "mean": 2.21482815309133,
+        "low": 1.6294934812885975,
+        "high": 2.8001628248940627,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 2.8001628248940627,
+          "subject_2": 1.6294934812885975
+        }
+      },
+      "orientation_rmse_deg": {
+        "mean": 1.2373037211613152,
+        "low": 0.5085892487930121,
+        "high": 1.9660181935296182,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 1.9660181935296182,
+          "subject_2": 0.5085892487930121
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.09691155634718696,
+        "low": -0.02075568825885732,
+        "high": 0.21457880095323123,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": -0.02075568825885732,
+          "subject_2": 0.21457880095323123
+        }
+      },
+      "solve_seconds": {
+        "mean": -0.02715344699936395,
+        "low": -0.04020502099956502,
+        "high": -0.014101872999162879,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": -0.04020502099956502,
+          "subject_2": -0.014101872999162879
+        }
+      },
+      "paired_reference_position_mm": {
+        "mean": 8.32884246333403,
+        "low": 3.3899747616456866,
+        "high": 13.267710165022375,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 13.267710165022375,
+          "subject_2": 3.3899747616456866
+        }
+      },
+      "paired_reference_orientation_deg": {
+        "mean": 3.182572749168863,
+        "low": 3.064850980112868,
+        "high": 3.3002945182248578,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 3.3002945182248578,
+          "subject_2": 3.064850980112868
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "arm": "ur10",
+      "method": "selected",
+      "ablation": "",
+      "variant": "common",
+      "comparison": "3.4 P2 minus P1",
+      "requested_pairs": 2,
+      "complete_pairs": 2,
+      "position_rmse_mm": {
+        "mean": 2.2880883447261513,
+        "low": 1.9477291870773215,
+        "high": 2.628447502374981,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 2.628447502374981,
+          "subject_2": 1.9477291870773215
+        }
+      },
+      "orientation_rmse_deg": {
+        "mean": 2.2206350569032507,
+        "low": 0.6521705837771399,
+        "high": 3.789099530029361,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 3.789099530029361,
+          "subject_2": 0.6521705837771399
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.3573015246946132,
+        "low": 0.2949704794086856,
+        "high": 0.41963256998054077,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 0.2949704794086856,
+          "subject_2": 0.41963256998054077
+        }
+      },
+      "solve_seconds": {
+        "mean": 0.20548881449758483,
+        "low": -0.003107698001258541,
+        "high": 0.4140853269964282,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": -0.003107698001258541,
+          "subject_2": 0.4140853269964282
+        }
+      },
+      "paired_reference_position_mm": {
+        "mean": 6.430298579704795,
+        "low": 0.3280856719477301,
+        "high": 12.53251148746186,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 12.53251148746186,
+          "subject_2": 0.3280856719477301
+        }
+      },
+      "paired_reference_orientation_deg": {
+        "mean": 0.7349346798743392,
+        "low": 0.16726424382224625,
+        "high": 1.3026051159264322,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 0.16726424382224625,
+          "subject_2": 1.3026051159264322
+        }
+      }
+    },
+    {
+      "subset": "H28",
+      "arm": "ur10",
+      "method": "selected",
+      "ablation": "",
+      "variant": "native",
+      "comparison": "3.4 P2 minus P1",
+      "requested_pairs": 2,
+      "complete_pairs": 2,
+      "position_rmse_mm": {
+        "mean": 3.368506345657483,
+        "low": 2.42751411787036,
+        "high": 4.309498573444606,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 4.309498573444606,
+          "subject_2": 2.42751411787036
+        }
+      },
+      "orientation_rmse_deg": {
+        "mean": 4.651922409435198,
+        "low": 1.671725853034006,
+        "high": 7.632118965836389,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 7.632118965836389,
+          "subject_2": 1.671725853034006
+        }
+      },
+      "jerk_rms": {
+        "mean": 0.05947717348951159,
+        "low": -0.043763944713266056,
+        "high": 0.16271829169228924,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": -0.043763944713266056,
+          "subject_2": 0.16271829169228924
+        }
+      },
+      "solve_seconds": {
+        "mean": 0.10448143450048519,
+        "low": 0.0020899170012853574,
+        "high": 0.20687295199968503,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 0.0020899170012853574,
+          "subject_2": 0.20687295199968503
+        }
+      },
+      "paired_reference_position_mm": {
+        "mean": 6.664393314588903,
+        "low": 0.55021819542955,
+        "high": 12.778568433748255,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 12.778568433748255,
+          "subject_2": 0.55021819542955
+        }
+      },
+      "paired_reference_orientation_deg": {
+        "mean": 2.349869349602849,
+        "low": 2.1104628663068774,
+        "high": 2.589275832898821,
+        "participants": 2,
+        "participant_values": {
+          "subject_1": 2.589275832898821,
+          "subject_2": 2.1104628663068774
+        }
+      }
+    }
+  ],
+  "bootstrap": {
+    "unit": "participant cluster after episode averaging",
+    "seed": 2026,
+    "repetitions": 10000
+  },
+  "p95_policy": "per-episode P95 in results; never averaged as a pooled P95",
+  "geometry_assumption": "table z=0; discrete commands; no between-frame guarantee",
+  "interpretation": "H28 descriptive; E19 was used in historical placement geometry summary"
+}

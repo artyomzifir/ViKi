@@ -1,0 +1,20 @@
+{
+  "schema": "viki_rq3_selection_v1",
+  "expected": 468,
+  "available": 0,
+  "episodes": [
+    "subject_1-20231025_165502",
+    "subject_1-20231025_165807",
+    "subject_1-20231025_170105",
+    "subject_1-20231025_170650",
+    "subject_1-20231025_170959",
+    "subject_2-20231022_201316",
+    "subject_2-20231022_201942",
+    "subject_2-20231022_202617",
+    "subject_2-20231023_163929"
+  ],
+  "split": "D9",
+  "E19_used": false,
+  "status": "incomplete",
+  "reason": "requires every full-length D9 matrix condition (468)"
+}

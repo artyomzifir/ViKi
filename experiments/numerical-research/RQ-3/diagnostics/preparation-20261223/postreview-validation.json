@@ -1,0 +1,12 @@
+{
+  "functional_conditions": 2,
+  "frames": 8,
+  "full_episodes_executed": 0,
+  "unchanged_solver_results": true,
+  "environment_verified": true,
+  "report": {
+    "requested": 32,
+    "complete": 32,
+    "selection": "incomplete"
+  }
+}

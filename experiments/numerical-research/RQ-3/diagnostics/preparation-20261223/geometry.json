@@ -1,0 +1,309 @@
+{
+  "schema": "viki_rq3_geometry_v1",
+  "models": {
+    "ur10": {
+      "description": "ur10_official_description",
+      "joint_names": [
+        "shoulder_pan_joint",
+        "shoulder_lift_joint",
+        "elbow_joint",
+        "wrist_1_joint",
+        "wrist_2_joint",
+        "wrist_3_joint"
+      ],
+      "home_q": [
+        0.0,
+        -1.5707963267948966,
+        0.0,
+        -1.5707963267948966,
+        0.0,
+        0.0
+      ],
+      "q_min": [
+        -6.283185307179586,
+        -6.283185307179586,
+        -3.141592653589793,
+        -6.283185307179586,
+        -6.283185307179586,
+        -6.283185307179586
+      ],
+      "q_max": [
+        6.283185307179586,
+        6.283185307179586,
+        3.141592653589793,
+        6.283185307179586,
+        6.283185307179586,
+        6.283185307179586
+      ],
+      "velocity_limit_rad_s": [
+        2.0943951023931953,
+        2.0943951023931953,
+        3.141592653589793,
+        3.141592653589793,
+        3.141592653589793,
+        3.141592653589793
+      ],
+      "velocity_scale": 1,
+      "tracking_frame": "tool0",
+      "gripper_attached": false,
+      "adapter_attached": false,
+      "collision_pairs": [
+        [
+          "base_link_inertia_0",
+          "upper_arm_link_0"
+        ],
+        [
+          "base_link_inertia_0",
+          "forearm_link_0"
+        ],
+        [
+          "base_link_inertia_0",
+          "wrist_1_link_0"
+        ],
+        [
+          "base_link_inertia_0",
+          "wrist_2_link_0"
+        ],
+        [
+          "base_link_inertia_0",
+          "wrist_3_link_0"
+        ],
+        [
+          "shoulder_link_0",
+          "forearm_link_0"
+        ],
+        [
+          "shoulder_link_0",
+          "wrist_1_link_0"
+        ],
+        [
+          "shoulder_link_0",
+          "wrist_2_link_0"
+        ],
+        [
+          "shoulder_link_0",
+          "wrist_3_link_0"
+        ],
+        [
+          "upper_arm_link_0",
+          "wrist_1_link_0"
+        ],
+        [
+          "upper_arm_link_0",
+          "wrist_2_link_0"
+        ],
+        [
+          "upper_arm_link_0",
+          "wrist_3_link_0"
+        ],
+        [
+          "forearm_link_0",
+          "wrist_2_link_0"
+        ],
+        [
+          "forearm_link_0",
+          "wrist_3_link_0"
+        ],
+        [
+          "wrist_1_link_0",
+          "wrist_3_link_0"
+        ]
+      ],
+      "optimizer_nearest_pairs": 8,
+      "conservative_reach_m": 1.5425183530523814,
+      "collision_min_distance_m": 0.001,
+      "excluded_pair_policy": "same/adjacent joints or nominal home contact <= 1mm + 1e-6m",
+      "floor_policy": "z=0 world; all moving collision bodies and tracked flange; fixed pedestal excluded"
+    },
+    "iiwa14": {
+      "description": "iiwa14_description",
+      "joint_names": [
+        "iiwa_joint_1",
+        "iiwa_joint_2",
+        "iiwa_joint_3",
+        "iiwa_joint_4",
+        "iiwa_joint_5",
+        "iiwa_joint_6",
+        "iiwa_joint_7"
+      ],
+      "home_q": [
+        0.0,
+        0.7853981633974483,
+        0.0,
+        -1.5707963267948966,
+        0.0,
+        0.7853981633974483,
+        0.0
+      ],
+      "q_min": [
+        -2.96705972839,
+        -2.09439510239,
+        -2.96705972839,
+        -2.09439510239,
+        -2.96705972839,
+        -2.09439510239,
+        -3.05432619099
+      ],
+      "q_max": [
+        2.96705972839,
+        2.09439510239,
+        2.96705972839,
+        2.09439510239,
+        2.96705972839,
+        2.09439510239,
+        3.05432619099
+      ],
+      "velocity_limit_rad_s": [
+        1.4835298641951802,
+        1.4835298641951802,
+        1.7453292519943295,
+        1.3089969389957472,
+        2.2689280275926285,
+        2.356194490192345,
+        2.356194490192345
+      ],
+      "velocity_scale": 1,
+      "tracking_frame": "iiwa_link_ee_kuka",
+      "gripper_attached": false,
+      "adapter_attached": false,
+      "collision_pairs": [
+        [
+          "iiwa_link_0_0",
+          "iiwa_link_2_0"
+        ],
+        [
+          "iiwa_link_0_0",
+          "iiwa_link_3_0"
+        ],
+        [
+          "iiwa_link_0_0",
+          "iiwa_link_4_0"
+        ],
+        [
+          "iiwa_link_0_0",
+          "iiwa_link_5_0"
+        ],
+        [
+          "iiwa_link_0_0",
+          "iiwa_link_6_0"
+        ],
+        [
+          "iiwa_link_0_0",
+          "iiwa_link_7_0"
+        ],
+        [
+          "iiwa_link_1_0",
+          "iiwa_link_3_0"
+        ],
+        [
+          "iiwa_link_1_0",
+          "iiwa_link_4_0"
+        ],
+        [
+          "iiwa_link_1_0",
+          "iiwa_link_5_0"
+        ],
+        [
+          "iiwa_link_1_0",
+          "iiwa_link_6_0"
+        ],
+        [
+          "iiwa_link_1_0",
+          "iiwa_link_7_0"
+        ],
+        [
+          "iiwa_link_2_0",
+          "iiwa_link_4_0"
+        ],
+        [
+          "iiwa_link_2_0",
+          "iiwa_link_5_0"
+        ],
+        [
+          "iiwa_link_2_0",
+          "iiwa_link_6_0"
+        ],
+        [
+          "iiwa_link_2_0",
+          "iiwa_link_7_0"
+        ],
+        [
+          "iiwa_link_3_0",
+          "iiwa_link_5_0"
+        ],
+        [
+          "iiwa_link_3_0",
+          "iiwa_link_6_0"
+        ],
+        [
+          "iiwa_link_3_0",
+          "iiwa_link_7_0"
+        ],
+        [
+          "iiwa_link_4_0",
+          "iiwa_link_6_0"
+        ],
+        [
+          "iiwa_link_4_0",
+          "iiwa_link_7_0"
+        ]
+      ],
+      "optimizer_nearest_pairs": 8,
+      "conservative_reach_m": 1.306,
+      "collision_min_distance_m": 0.001,
+      "excluded_pair_policy": "same/adjacent joints or nominal home contact <= 1mm + 1e-6m",
+      "floor_policy": "z=0 world; all moving collision bodies and tracked flange; fixed pedestal excluded"
+    }
+  },
+  "solver_environment": {
+    "python": "3.10.12",
+    "packages": {
+      "numpy": "2.2.6",
+      "scipy": "1.15.3",
+      "pin": "4.1.0",
+      "pin-pink": "4.4.0",
+      "qpsolvers": "4.13.0",
+      "osqp": "1.1.3",
+      "coal": "3.0.3",
+      "hpp-fcl": null,
+      "robot_descriptions": "3.2.0"
+    }
+  },
+  "hardware": {
+    "machine": "x86_64",
+    "platform": "Linux-7.0.0-28-generic-x86_64-with-glibc2.35"
+  },
+  "assets": {
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/collision/link_6.obj": "bfdba14c8462325caec427fe73ace2bbb24e4c604305840371c7b13ed1011ab1",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/collision/link_7.obj": "cafe5f56d19435c9858398856ebb7fca04028bdd801b10bc1193fe0355826b4b",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/band.obj": "02cf16a93140489da3b05ce6bb30c5498bedaa5e5a77e56850ddbedb8d1ed23e",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/kuka.obj": "204a82d597d450f2a207731f8e3c17089f2de5a54c0d61feac454e96e325b834",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_0.obj": "6b607f6b5a601874863897ebfbb9821eb0c831c3115bca8350bf7856db6aaeee",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_1.obj": "47a82247b647639c3e1f384ce5b980d374323ca737d6ebc87447667a71981798",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_2_grey.obj": "842b8c3a9148b2fdf9c57ddfd80b595f8251792f94b71276dc9ce9a16674ba1a",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_2_orange.obj": "0d2d8829d89aa888ee04b0d97bed5f215fa0d9fd03d0d4cee2b2e0c8dd3c0124",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_3.obj": "b02d157e8090d82bfb78e7fd4dcd351033e0a5d7bb1937da01e66e7ff91a03a8",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_4_grey.obj": "e4555ea6954fffa40174baee25e6dd1b9efcc3eaf830b6e91d13e2ddc10b414a",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_4_orange.obj": "ef4cf2102e9df98636ff03b82d49d914a6e730b299b0a982d64947f038136cb7",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_5.obj": "f0eef60cddf06e46bd943abcc49ada87510f095f2840bc9c117ed7a2b1a6a787",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_6_grey.obj": "5b5f9883d4fc181c7aa06cb2037debfa4ca857fa0c3a5d55f8fd3e34d38c3100",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_6_orange.obj": "54aa0141e7f48497302f45daf074fd5c69320c620618c12fa76e8841c2a8a9fc",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_7.obj": "7307d0c852715ea234e575a0617ea2d8faf053469e7b823ac0c7c6c4dff36dad",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/urdf/iiwa14_primitive_collision.urdf": "94a986da7077a211ea9a869cf25a61ed414b975ec59f564359f12b09e016ba34",
+    "models/robot_descriptions/ur_description/meshes/ur10/collision/base.stl": "c2049e55f6ddbd827d89342c5e3d277b62493db681d28f44ca555db1a288e2cf",
+    "models/robot_descriptions/ur_description/meshes/ur10/collision/forearm.stl": "dc90009a4863cbdb350f2a40e40ca25db0ddba1eb6811e0e0d3c914293f365d0",
+    "models/robot_descriptions/ur_description/meshes/ur10/collision/shoulder.stl": "8f2b5085694ffb5208da1099bd9c5b381155a82c5fec1bc72bb050f3c30c0ece",
+    "models/robot_descriptions/ur_description/meshes/ur10/collision/upperarm.stl": "c84a410a76cf8d25e1d830d9033a4e501fb16baeb2bf0116367a0cdb98c75fbb",
+    "models/robot_descriptions/ur_description/meshes/ur10/collision/wrist1.stl": "c33737b72a82d61a9d4b1c3abb75eab8349e935c60340f59b7d1ed004ac16142",
+    "models/robot_descriptions/ur_description/meshes/ur10/collision/wrist2.stl": "8070916b9042dce67c85fccaa94fa60308722945405a58abc6070c1bb8de9bb9",
+    "models/robot_descriptions/ur_description/meshes/ur10/collision/wrist3.stl": "07401ab0442bb02772aca606889146ff5fc0b30c8f037e4b2878cfefb1b7c443",
+    "models/robot_descriptions/ur_description/meshes/ur10/visual/base.dae": "30a52b32d9ac63403a18829d20d13447e08b298727c7c3c038212c6937051ddb",
+    "models/robot_descriptions/ur_description/meshes/ur10/visual/forearm.dae": "d371c043095a04436ae058c47cd923c551937cfb44cc9a144a2053e0cf1691d4",
+    "models/robot_descriptions/ur_description/meshes/ur10/visual/shoulder.dae": "ab45cd1eb68fc34814cff13ec1593456c03cea009812d7541b90dca098e5ee37",
+    "models/robot_descriptions/ur_description/meshes/ur10/visual/upperarm.dae": "ee7f0295d1e8e26856344b02cc9aef28f530b854b1700640f92925847b4c13bc",
+    "models/robot_descriptions/ur_description/meshes/ur10/visual/wrist1.dae": "572e276ae8a561c0d722f54279d4c1bb071619e61fd25452f25017f055297aa9",
+    "models/robot_descriptions/ur_description/meshes/ur10/visual/wrist2.dae": "456996b0d0fa07b6f37b2cb14c035e354de74cfc4899abc4c2cbd7dfd51a933a",
+    "models/robot_descriptions/ur_description/meshes/ur10/visual/wrist3.dae": "c95c7ce0d53114c39d896ba350d832ece99498a0e2a25d9b3eff4f7d1637c347",
+    "models/robot_descriptions/xacrodoc/ur10_official_description/ur10_official_description-8f7b2de07c06b20e.urdf": "9360da812550b4383d1fde09d8a221b5570362a1682cef017b0ebc1d0a9b79bd"
+  }
+}
