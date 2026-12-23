@@ -68,11 +68,11 @@ def main(argv=None):
     p.add_argument('--method', action='append')
     p.add_argument('--ablation', action='append')
     p.add_argument('--limit', type=int)
-    p.add_argument('--workers', type=int, default=1, help='increase only after D9 time/RAM profiling')
+    p.add_argument('--workers', type=int, default=10, help='parallel condition groups (default: 10)')
     p.add_argument('--execute', action='store_true')
     args = p.parse_args(argv)
-    if args.workers < 1 or args.workers > 4 or args.limit is not None and args.limit < 1:
-        p.error('workers must be 1–4 and limit positive')
+    if args.workers < 1 or args.workers > 10 or args.limit is not None and args.limit < 1:
+        p.error('workers must be 1–10 and limit positive')
     with args.index.open() as stream:
         rows = [r for r in csv.DictReader(stream)
                 if (args.subset == 'H28' or r['split'] == args.subset)
