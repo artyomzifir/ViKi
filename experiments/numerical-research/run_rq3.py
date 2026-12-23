@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 
-from research.rq3_config import ROOT, binding_paths, local_path
+from research.rq3_config import ROOT, binding_paths, local_path, verify_environment
 from research.storage import digest, write_csv, write_json
 
 
@@ -28,6 +28,7 @@ def preflight(row, root=ROOT):
     if digest(protocol) != row['protocol_sha256']:
         raise ValueError('protocol fingerprint differs from index')
     settings = json.loads(protocol.read_text())
+    verify_environment(settings)
     binding_paths(settings, root)
     if row['split'] == 'E19' and (settings['placement_status'] != 'frozen' or
                                   settings['acceptance']['status'] != 'frozen'):

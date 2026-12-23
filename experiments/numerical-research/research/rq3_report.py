@@ -111,6 +111,10 @@ def aggregate(records, repetitions=10000):
                        position_rmse_mm=interval(done, 'position_rmse_mm', repetitions))
         for name in ('jerk_rms', 'solve_seconds', 'episode_accepted', 'source_coverage'):
             summary[name] = interval(done, name, repetitions)
+        # A failed/missing requested calculation cannot disappear from acceptance CI.
+        acceptance_rows = [dict(request=r['request'], episode_accepted=bool(
+            r['status']=='complete' and r['episode_accepted'])) for r in group]
+        summary['episode_accepted'] = interval(acceptance_rows, 'episode_accepted', repetitions)
         output.append(summary)
     return output
 

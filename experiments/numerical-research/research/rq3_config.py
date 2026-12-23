@@ -12,6 +12,23 @@ SCHEMA = 'viki_rq3_v1'
 PALM = [0, 5, 9, 17]
 
 
+def solver_environment():
+    from importlib.metadata import version, PackageNotFoundError
+    import platform
+    packages = {}
+    for name in ('numpy','scipy','pin','pin-pink','qpsolvers','osqp','coal','hpp-fcl','robot_descriptions'):
+        try:
+            packages[name] = version(name)
+        except PackageNotFoundError:
+            packages[name] = None
+    return dict(python=platform.python_version(), packages=packages)
+
+
+def verify_environment(settings):
+    if settings.get('solver_environment') is not None and settings['solver_environment'] != solver_environment():
+        raise ValueError('solver environment differs from pinned protocol; generate a new version')
+
+
 def split(episode):
     return 'D9' if episode.split('-')[0] in ('subject_1', 'subject_2') else 'E19'
 
@@ -107,6 +124,7 @@ def source_descriptor(ep, episode, root=ROOT):
 
 def load_input(ep, settings, source, root=ROOT):
     from viki.contracts import LM
+    verify_environment(settings)
     binding_paths(settings, root)
     if source not in ('P1', 'P2'):
         raise ValueError('unknown source')

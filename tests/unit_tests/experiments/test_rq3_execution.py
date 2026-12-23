@@ -230,6 +230,7 @@ def test_failures_stay_in_requested_denominator_and_e19_is_blocked(tmp_path):
     failed=dict(request=request|{'episode':'subject_1-b'},status='failed')
     summary=report.aggregate([done,failed],100)
     assert all(r['requested']==2 and r['completed']==1 and r['accepted_over_requested']==.5 for r in summary)
+    assert all(r['episode_accepted']['mean']==.5 for r in summary)
     path=tmp_path/'protocol.json'
     settings=dict(bindings={},placement_status='candidate',acceptance=config.acceptance_proposal())
     path.write_text(json.dumps(settings))
@@ -245,3 +246,13 @@ def test_short_diagnostic_method_cannot_become_final_selection():
         rq3.validate_selection(diagnostic)
     with pytest.raises(ValueError,match='invalid selected'):
         rq3.validate_selection(dict(status='diagnostic',common=dict(method='B1',ablation='C1')),diagnostic=True)
+
+
+def test_changed_library_version_blocks_resume_before_any_solve(tmp_path):
+    environment=config.solver_environment()
+    environment['packages']['numpy']='a different version'
+    path=tmp_path/'protocol.json'
+    path.write_text(json.dumps(dict(solver_environment=environment,bindings={})))
+    from research.storage import digest
+    with pytest.raises(ValueError,match='environment differs'):
+        runner.preflight(dict(protocol=str(path),protocol_sha256=digest(path)),tmp_path)

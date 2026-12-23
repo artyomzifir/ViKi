@@ -94,7 +94,8 @@ def main(rq, argv=None):
         if args.condition:
             inputs.append(args.protocol.resolve())
             if rq==3 and settings.get('rq3_schema')=='viki_rq3_v1':
-                from .rq3_config import binding_paths
+                from .rq3_config import binding_paths, verify_environment
+                verify_environment(settings)
                 inputs.extend(binding_paths(settings,ROOT))
             if settings.get('manual_prompts'):inputs.append(Path(settings['manual_prompts']).resolve())
             for path in settings.get('segmentation_runs',{}).values():

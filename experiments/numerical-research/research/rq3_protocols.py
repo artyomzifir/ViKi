@@ -7,7 +7,7 @@ import numpy as np
 from . import arm
 from .design import conditions
 from .rq3 import validate_selection
-from .rq3_config import ROOT, binding_paths, make_settings, relative, source_descriptor, split
+from .rq3_config import ROOT, make_settings, relative, solver_environment, source_descriptor, split
 from .smoke import episode_path
 from .storage import digest, write_csv, write_json
 
@@ -16,12 +16,7 @@ DEFAULT_BASES = ROOT / 'experiments/numerical-research/RQ-3/bases.json'
 
 
 def geometry_manifest(placement, root=ROOT):
-    from importlib.metadata import version, PackageNotFoundError
     import platform
-    versions={}
-    for name in ('numpy','scipy','pin','pin-pink','qpsolvers','osqp','coal','hpp-fcl','robot_descriptions'):
-        try: versions[name]=version(name)
-        except PackageNotFoundError: versions[name]=None
     assets = arm.asset_paths(('ur10', 'iiwa14'))
     models = {}
     for robot, axes in [('ur10', 6), ('iiwa14', 7)]:
@@ -47,7 +42,7 @@ def geometry_manifest(placement, root=ROOT):
             excluded_pair_policy='same/adjacent joints or nominal home contact <= 1mm + 1e-6m',
             floor_policy='z=0 world; all moving collision bodies and tracked flange; fixed pedestal excluded')
     return dict(schema='viki_rq3_geometry_v1', models=models,
-                solver_environment=dict(python=platform.python_version(), packages=versions),
+                solver_environment=solver_environment(),
                 hardware=dict(machine=platform.machine(), platform=platform.platform()),
                 assets={relative(p, root): digest(p) for p in assets})
 
