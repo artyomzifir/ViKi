@@ -105,6 +105,19 @@ def test_rq1_geometry_speed_and_shift_helpers():
         execute.validate_camera_sets({'camera_sets':{'2':['a','z'],'4':nested['4'],'8':nested['8']}})
 
 
+def test_rq1_protocol_generator_uses_frozen_windows_and_sets():
+    protocols=importlib.import_module('research.protocols')
+    sets={'2':['a','b'],'4':['a','b','c','d'],'8':['a','b','c','d','e','f','g','h']}
+    assert protocols.rq1_protocol('1.1',676,sets,.06)=={'frames':676,'start_frame':0}
+    p=protocols.rq1_protocol('1.2',676,sets,.06)
+    assert p['frames']==676 and p['start_frame']==0 and p['camera_sets']==sets
+    p=protocols.rq1_protocol('1.4',676,sets,.06)
+    assert p['frames']==666 and p['start_frame']==5
+    assert p['wrist_speed_threshold_m_s']==.06
+    with pytest.raises(ValueError,match='threshold'):
+        protocols.rq1_protocol('1.4',676,sets,None)
+
+
 def test_default_tracking_frame_keeps_outward_flange_normal():
     assert arm.default_tracking_frame('ur10')=='tool0'
     assert arm.default_tracking_frame('iiwa14')=='iiwa_link_ee_kuka'

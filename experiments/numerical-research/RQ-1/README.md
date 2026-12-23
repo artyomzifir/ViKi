@@ -142,6 +142,21 @@ HO-Cap. Порог скорости задать на D9 до анализа. Э
 docker compose run --rm terminal python3 experiments/numerical-research/RQ-1.py --profile-check
 ```
 
+Протоколы для всех 2105 условий RQ1 (JSON по ключу условия и `index.csv`) создаются
+генератором; `shift_camera` в 1.4 уже входит в ключ условия, поэтому в протоколе
+остаются окно, `camera_sets` и порог скорости:
+
+```bash
+docker compose run --rm terminal python3 experiments/numerical-research/write_rq1_protocols.py
+```
+
+Файлы пишутся в `data/numerical-research/RQ-1/protocols/<key>.json`; запуск условия:
+
+```bash
+docker compose run --rm terminal python3 experiments/numerical-research/RQ-1.py \
+  --condition <key> --protocol data/numerical-research/RQ-1/protocols/<key>.json
+```
+
 [Общие команды](../README.md) поддерживают `--plan`, архивную диагностику
 `--smoke`, реальное вычисление 4–16 кадров через `--check-algorithms`,
 воспроизведение профиля через `--profile-check` и
