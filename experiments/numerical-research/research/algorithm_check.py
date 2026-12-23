@@ -88,20 +88,25 @@ def run(rq,ep,episode,start,frames,out,archives=None):
         with np.load(ep/'cln.npz') as cln:
             points=cln['smoothed_points'][start:start+frames]
             conf=cln['omega'][start:start+frames]
-        # D9-only placement probe: -90 deg avoids the poor initial branch on the left-hand example.
-        bases={'ur10':dict(position_m=[0.,-.65,0.]),
-               'iiwa14':dict(position_m=[0.,-.45,0.],rpy_deg=[0.,0.,-90.])}
-        write_json(out/'bases.json',dict(scope='smoke_only',bases=bases))
+        # Shared D9 diagnostic placement: +x faces the workspace centre.
+        bases={'ur10':dict(position_m=[0.,-.65,0.],rpy_deg=[0.,0.,90.]),
+               'iiwa14':dict(position_m=[0.,-.65,0.],rpy_deg=[0.,0.,90.])}
+        frames={'ur10':'tool0','iiwa14':'iiwa_link_ee_kuka'}
+        write_json(out/'bases.json',dict(scope='diagnostic_only',bases=bases,
+            tracking_frames=frames))
         for arm in bases:
             checks=[(m,'C0') for m in ('B1','B2','B3','B4')]
             checks.extend(('B4',f'C{i}') for i in range(1,8))
             for method,ablation in checks:
                 def calculate(arm=arm,method=method,ablation=ablation):
-                    arrays,info,assets=solve(ep,points,times,arm,method,ablation,bases[arm],quick=True,confidence=conf)
+                    arrays,info,assets=solve(ep,points,times,arm,method,ablation,
+                        bases[arm],quick=True,confidence=conf,
+                        tracking_frame=frames[arm])
                     np.savez_compressed(work/f'{arm}-{method}-{ablation}.npz',**arrays)
                     return info
                 record('3.1-3.3',dict(arm=arm,method=method,ablation=ablation),calculate)
-        notes=['provisional bases for smoke only; not selected on evaluation episodes',
+        notes=['shared D9 diagnostic bases; not yet confirmed on the full D9 run',
+               'flange frames: UR10 tool0 and iiwa14 iiwa_link_ee_kuka (z outward normal)',
                'B1 has causal speed bounds, B2 uses SG on its raw command sequence',
                'IK budget is 3 iterations, geometry violations remain in results']
     for row in rows:row.update(episode=episode,rq=rq,mode='algorithm_check',frames=frames)
