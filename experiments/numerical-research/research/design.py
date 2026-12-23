@@ -15,12 +15,12 @@ CAMERAS = tuple(sorted((
     '105322251564', '043422252387', '037522251142', '105322251225',
     '108222250342', '117222250549', '046122250168', '115422250549',
 )))
-# Geometry-based 2/4-camera selections and method selection require protocol approval.
+# Internal imports are authorised for RQs. Remaining prerequisites are data/configuration.
 PENDING = {
-    'hand': 'P1: public hand reconstruction API and frozen camera sets required',
-    'object': 'P2: common O1–O5 tracker API and object/segment mapping required',
-    'masks': 'P3: M1 prompts and M2 proposals without empty-scene preset required',
-    'ik': 'P4: arm-only public IK API, frozen bases and target construction required',
+    'hand': 'frozen camera sets and frame window required',
+    'object': 'source archive or pinned semantic-cloud run required',
+    'masks': 'M1 manual RGB prompts required; M2 empty-scene dependency unresolved',
+    'ik': 'frozen bases and source window required; existing arm-only IK is reused',
     'selection': 'selection.json must be frozen on D9 before evaluation',
 }
 

@@ -1,0 +1,131 @@
+"""Functional tests of RQ-only adapters with known geometry and motion."""
+import importlib
+from pathlib import Path
+import sys
+
+import numpy as np
+import pytest
+from scipy.spatial.transform import Rotation
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[3]/'experiments/numerical-research'))
+hand=importlib.import_module('research.hand')
+objects=importlib.import_module('research.objects')
+arm=importlib.import_module('research.arm')
+
+
+def scene():
+    from viki.perception.triangulate import _Cam
+    k=np.array([[400.,0,320],[0,400.,240],[0,0,1]])
+    cams={}
+    for name,x in [('a',-.1),('b',.1)]:
+        transform=np.eye(4);transform[0,3]=x
+        cams[name]=_Cam(name,dict(K=k,dist=[0]*5,T_wc=transform))
+    point=np.array([.02,.04,1.])
+    obs=dict(uv=[],lm_score=[],depth_m=[],depth_valid=[],depth_spread_m=[],host_timestamp_us=[])
+    rgbd={};rows={}
+    for i,c in enumerate(cams):
+        rows[c,0]=i
+        obs['uv'].append(np.tile(cams[c].project(point)[0],(21,1)))
+        obs['lm_score'].append(np.ones(21));obs['depth_m'].append(np.ones(21))
+        obs['depth_valid'].append(np.ones(21,bool));obs['depth_spread_m'].append(np.zeros(21))
+        obs['host_timestamp_us'].append(i)
+        rgbd[c,i]=(np.tile(point,(21,1)),np.ones(21)*(1 if c=='a' else 3))
+    obs={k:np.asarray(v) for k,v in obs.items()}
+    return dict(times=np.array([0]),start=0,obs=obs,cams=cams,rows=rows,rgbd=rgbd),point
+
+
+def test_hand_linear_robust_and_rgbd_use_selected_views():
+    data,point=scene()
+    for method in ('F1','F2','F3','F4'):
+        xyz,confidence=hand.reconstruct(data,['a','b'],method)
+        assert np.allclose(xyz,point,atol=1e-6)
+        assert (confidence>0).all()
+    data['rgbd']['b',1]=(np.tile(point+[.04,0,0],(21,1)),np.ones(21)*3)
+    mean,_=hand.reconstruct(data,['a','b'],'F1')
+    weighted,_=hand.reconstruct(data,['a','b'],'F2')
+    assert mean[0,0,0]==pytest.approx(.04)
+    assert weighted[0,0,0]==pytest.approx(.05)
+    one,_=hand.reconstruct(data,['a'],'RGBD')
+    assert np.allclose(one,point)
+    missing,confidence=hand.reconstruct(data,['a'],'F5',shift_camera='a',shift_frames=1)
+    assert np.isnan(missing).all() and (confidence==0).all()
+
+
+def test_object_baselines_track_known_rigid_motion_and_exclude_anchor():
+    rng=np.random.default_rng(2026)
+    cloud=rng.normal(size=(200,3))*.014
+    clouds=[cloud+np.array([.001*i,0,0]) for i in range(4)]
+    reference=np.tile(np.eye(4),(4,1,1))
+    reference[:,0,3]=np.arange(4)*.001
+    for method in ('O2','O3','O4'):
+        pred=objects.baseline(clouds,method)
+        assert np.isfinite(pred).all()
+        m=objects.evaluate(pred,reference,np.ones(4,bool),0)
+        assert m['translation_mean_mm']<.01
+        assert m['matched_count']==3
+    static=objects.evaluate(objects.baseline(clouds,'O1'),reference,np.ones(4,bool),0)
+    assert static['translation_mean_mm']==pytest.approx(2.)
+    assert np.isnan(objects.baseline([np.empty((0,3))]*4,'O3')).all()
+
+
+def test_object_evaluation_uses_one_alignment_after_rotation():
+    reference=np.tile(np.eye(4),(4,1,1));reference[:,0,3]=np.arange(4)*.01
+    offset=np.eye(4);offset[:3,:3]=Rotation.from_euler('z',40,degrees=True).as_matrix()
+    offset[:3,3]=[.1,.2,.3]
+    prediction=reference@offset
+    assert objects.evaluate(prediction,reference,np.ones(4,bool),0)['translation_mean_mm']<1e-6
+    prediction[-1,0,3]+=.03
+    assert objects.evaluate(prediction,reference,np.ones(4,bool),0)['translation_mean_mm']>9.
+
+
+def test_quadratic_cost_is_existing_huber_quadratic_branch():
+    from viki.retarget.cost import huber_loss,huber_irls_weights
+    _,options=arm.settings('C5')
+    residual=np.array([0.,.04,3.,100.])
+    assert np.array_equal(huber_loss(residual,options.huber_delta),.5*residual**2)
+    assert np.array_equal(huber_irls_weights(residual,options.huber_delta),np.ones(4))
+    assert arm.settings('C1')[0].velocity==0
+    assert arm.settings('C6')[0].orientation==0
+
+
+def test_sequential_bounds_constrain_transitions_and_are_restored(monkeypatch):
+    from types import SimpleNamespace
+    kin=SimpleNamespace(q_min=np.array([-2.]),q_max=np.array([2.]),q_reference=np.zeros(1),velocity_limit=np.array([.5]))
+    def solve(k,*args,**kwargs):
+        return SimpleNamespace(q=k.q_max[None].copy())
+    monkeypatch.setattr(arm,'solve_trajectory',solve)
+    weights,opts=arm.settings('C0')
+    q,_=arm.sequential(kin,np.zeros((4,3)),np.tile(np.eye(3),(4,1,1)),np.ones(4),.1,weights,opts)
+    assert np.all(np.abs(np.diff(q[:,0]))<=.05+1e-12)
+    assert np.array_equal(kin.q_min,[-2.]) and np.array_equal(kin.q_max,[2.])
+
+
+def test_mask_scores_keep_initial_assignment_and_count_later_switch():
+    masks=importlib.import_module('research.masks')
+    ref=np.zeros((3,4,4),int);ref[:,:2,:2]=1;ref[:,2:,2:]=2
+    pred=np.stack([ref==1,ref==2],axis=1)
+    pred[1:]=pred[1:,::-1]
+    result=masks.score([101,102],pred,ref,automatic=True)
+    first=result[0]
+    assert first['assigned_prediction_id']==101
+    assert first['iou_mean']==pytest.approx(1/3)
+    assert first['id_switches']==1
+    assert result[2]['visible_frames']==0 and result[2]['iou_mean'] is None
+    missing=masks.score([],np.zeros((3,0,4,4),bool),ref,automatic=True)
+    assert missing[0]['iou_mean']==0 and missing[0]['missed_visible_frames']==3
+
+
+def test_one_condition_preserves_empty_source_frames(monkeypatch,tmp_path):
+    execute=importlib.import_module('research.execute')
+    design=importlib.import_module('research.design')
+    data,point=scene()
+    data['times']=np.array([0,33333])
+    data['reference']=np.tile(point,(2,21,1));data['reference_valid']=np.ones((2,21),bool)
+    monkeypatch.setattr(hand,'load',lambda *args:data)
+    condition=design.Condition(1,'1.1','fixture',(('cameras',('a','b')),('method','F3')),())
+    result=execute.run(condition,tmp_path,dict(frames=2),tmp_path/'work')
+    assert result[0]['matched_count']==21 and result[0]['reference_count']==42
+    assert result[0]['coverage']==.5
+    with np.load(tmp_path/'work/hand.npz') as output:
+        assert np.isnan(output['xyz'][1]).all()
+        assert np.array_equal(output['timestamps'],[0,33333])

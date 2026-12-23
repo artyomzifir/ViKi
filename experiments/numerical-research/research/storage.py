@@ -64,6 +64,11 @@ def code_fingerprint(root):
     return h.hexdigest()
 
 
+def output_hashes(output):
+    return {str(p.relative_to(output)): digest(p) for p in sorted(output.rglob('*'))
+            if p.is_file() and not p.is_symlink() and p.name not in ('.lock', 'manifest.json')}
+
+
 @contextmanager
 def run_store(output, specification, root, inputs):
     output = Path(output)
@@ -74,7 +79,7 @@ def run_store(output, specification, root, inputs):
         except BlockingIOError:
             raise ValueError(f'another process owns {output}') from None
         binding = dict(specification=specification, code_sha256=code_fingerprint(root),
-                       inputs={str(p.relative_to(root)): digest(p) for p in inputs})
+                       inputs={str(p.relative_to(root) if p.is_relative_to(root) else p): digest(p) for p in inputs})
         key = hashlib.sha256(canonical(binding).encode()).hexdigest()
         manifest_path = output / 'manifest.json'
         if manifest_path.exists():
@@ -83,8 +88,13 @@ def run_store(output, specification, root, inputs):
                 raise ValueError('output belongs to different code, inputs or options; select another --out')
             manifest = previous
             for name, sha in manifest.get('outputs', {}).items():
-                if Path(name).name != name or not (output / name).is_file() or digest(output / name) != sha:
+                target = (output / name).resolve()
+                if not target.is_relative_to(output.resolve()) or not target.is_file() or digest(target) != sha:
                     raise ValueError('saved output integrity check failed; select another --out')
+            for name,sha in manifest.get('artifact_outputs',{}).items():
+                target=(root/name).resolve()
+                if not target.is_relative_to((root/'data').resolve()) or not target.is_file() or digest(target)!=sha:
+                    raise ValueError('saved artifact integrity check failed; select another --out')
         else:
             manifest = dict(binding, run_key=key, status='pending', attempts=[])
         reusable = manifest['status'] == 'complete' and bool(manifest.get('outputs'))
@@ -105,7 +115,9 @@ def run_store(output, specification, root, inputs):
         except BaseException as exc:
             manifest['status'] = attempt['status'] = 'failed'
             attempt['reason'] = f'{type(exc).__name__}: {exc}'
-            write_csv(output / 'failures.csv', [dict(key=key, status='failed', reason=attempt['reason'])])
+            write_json(output / 'run_failure.json', dict(key=key, status='failed', reason=attempt['reason']))
+            if not (output / 'failures.csv').exists():
+                write_csv(output / 'failures.csv', [dict(key=key, status='failed', reason=attempt['reason'])])
             raise
         else:
             manifest['status'] = attempt['status'] = 'complete'

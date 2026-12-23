@@ -1,4 +1,4 @@
-"""RQ3 orchestration. Use --plan or --smoke. Algorithm runs await API approval."""
+"""RQ3 condition planning, archive diagnostics and algorithm adapters."""
 from pathlib import Path
 
 from research.cli import main
@@ -6,9 +6,12 @@ from research.cli import main
 RESULTS_DIR = Path(__file__).resolve().with_suffix("")
 
 
-def run(results_dir: Path) -> None:
-    """Full algorithm experiments require approval of the project API changes."""
-    raise NotImplementedError("RQ-3 full experiment execution awaits project API approval")
+def run(results_dir: Path, *, condition_key: str, protocol: Path, archives: Path | None = None) -> int:
+    """Execute one explicit condition. Full studies require an external scheduler."""
+    args = ["--condition", condition_key, "--protocol", str(protocol), "--out", str(results_dir)]
+    if archives is not None:
+        args += ["--archives", str(archives)]
+    return main(3, args)
 
 
 if __name__ == "__main__":
