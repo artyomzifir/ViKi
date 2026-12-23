@@ -21,5 +21,11 @@
       "115422250549",
       "117222250549"
     ]
-  }
+  },
+  "shift_cameras": [
+    "046122250168",
+    "105322251225"
+  ],
+  "wrist_speed_threshold_m_s": 0.06,
+  "wrist_speed_threshold_basis": "median of D9 reference wrist speed (0.061 m/s)"
 }

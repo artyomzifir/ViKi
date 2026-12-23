@@ -64,8 +64,10 @@ def conditions(rq: int, plan: Path):
                 for cams in combinations(CAMERAS, k):
                     add('1.1', ep, ['hand'], cameras=cams, method='RGBD' if k == 1 else 'F5')
             for k in (2, 4, 8):
-                for shift in (0, -1, 1, -2, 2, -3, 3, -5, 5):
-                    add('1.4', ep, ['hand'], camera_count=k, shift_frames=shift)
+                for camera in ('046122250168', '105322251225'):
+                    for shift in (0, -1, 1, -2, 2, -3, 3, -5, 5):
+                        add('1.4', ep, ['hand'], camera_count=k,
+                            shift_camera=camera, shift_frames=shift)
         for ep in episodes:
             for k in (2, 4, 8):
                 for method in ('F1', 'F2', 'F3', 'F4', 'F5'):

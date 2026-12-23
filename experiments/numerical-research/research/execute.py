@@ -76,10 +76,10 @@ def run(condition,ep,settings,work,archives=None):
             if start<5:raise MissingInput('1.4 must start at frame 5 or later for common shift support')
             source_frames=len(json.loads((ep/'raw/timestamps.json').read_text()))
             if start+frames>source_frames-5:raise MissingInput('1.4 must end before last 5 frames')
-            validate_camera_sets(settings)
+            sets=validate_camera_sets(settings)
             cameras=selected_cameras(settings,factors['camera_count'])
-            shifted=settings.get('shift_camera')
-            if shifted not in cameras:raise MissingInput('shift_camera must belong to every frozen set')
+            shifted=factors['shift_camera']
+            if shifted not in sets[2]:raise MissingInput('shift_camera must belong to every frozen set')
             threshold=settings.get('wrist_speed_threshold_m_s')
             if threshold is None or not np.isfinite(float(threshold)) or float(threshold)<0:
                 raise MissingInput('1.4 requires a frozen non-negative wrist_speed_threshold_m_s')
