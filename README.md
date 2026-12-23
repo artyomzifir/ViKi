@@ -15,8 +15,12 @@ geometry, timing and provenance.
 The thesis develops this into a route for **synthetic robot dataset generation**:
 reuse one human demonstration across robot embodiments, camera viewpoints and
 appearance configurations through **3D Gaussian Splatting (3DGS)** reconstruction
-and robot compositing. Those rendering and generation stages are planned;
-the existing point-cloud Viewer does not implement them.
+and robot compositing. That branch is implemented as an **experimental** path —
+Scene Studio, the `scene-*` verbs and the durable GPU worker exist and were
+exercised on one 8-view fixture (see the
+[acceptance report](docs/2026-12-13-integration-acceptance.md)); validated
+dataset synthesis (novel-view quality, relighting, contact/occlusion, the full
+camera batch) remains open.
 
 ![Retarget viewer demo](materials/retarget_demo.gif)
 
@@ -33,9 +37,9 @@ intended workflow is:
 Human multiview RGB-D demonstration
   → hand and object reconstruction                 implemented
   → robot-specific kinematic retargeting           implemented, task-dependent
-  → 3DGS scene assets and robot compositing         planned
-  → embodiment × viewpoint × appearance variants   planned
-  → synchronised synthetic observations and actions
+  → 3DGS scene assets and robot compositing         implemented, experimental
+  → embodiment × viewpoint × appearance variants   partial, experimental
+  → synchronised synthetic observations and actions open
 ```
 
 Evaluation separates hand/object tracking error, retargeting feasibility,
@@ -67,10 +71,12 @@ See the [thesis introduction](paper/thesis/chapters/chapter1.tex),
 | Interfaces | CLI plus FastAPI and a plain-JS web UI with a shared Three.js Viewer |
 | Simulation experiments | Separate MuJoCo/Shadow/Tesollo and command-search scripts; outcomes and failures documented per experiment |
 
-**Remaining work:** 3DGS reconstruction, robot compositing,
-synthetic observation–action export and reliable web
-management of long reconstruction runs. LeRobot export is partial; its
-object-relative annotation is still a placeholder.
+**Remaining work:** validated synthetic dataset synthesis — novel-view quality,
+relighting, contact/lighting/occlusion checks and the full 8-camera batch — and a
+reliable web workflow for long reconstruction runs. The reconstruction/synthesis
+code exists and passes its gate review on one fixture; it is not a settled
+result. LeRobot export is partial; its object-relative annotation is still a
+placeholder.
 
 HO-Cap supplies semi-automatic MANO/object reference annotations. Object results
 using oracle masks and first-frame reference alignment describe relative
@@ -133,8 +139,10 @@ Kinects on the current rig require **independent PCI xHCI controllers** and a
 sync cable. Different sockets on one controller are insufficient. The verified
 layout uses Intel motherboard + Renesas PCIe controllers.
 
-The web tabs are Calibration, Record, Extract, Retarget, Export and Viewer.
-Capture is live; perception, retargeting and export operate on recorded episodes.
+The web tabs are Calibration, Record, Extract, Retarget, Scene Studio, Offline,
+Export and Viewer. Capture is live; perception, retargeting, export and scene
+work operate on recorded episodes. The Offline tab drives the same durable queue
+as `--enqueue`, so jobs survive a web restart.
 
 ### Process an existing episode
 
@@ -247,6 +255,9 @@ protocol. GS training/rendering is intended to use a separate CUDA image.
 
 | Document | Purpose |
 |---|---|
+| [Architecture and contracts](docs/architecture_contracts.md) | Layers, dependency law, per-stage inputs/outputs and exact artifact schemas |
+| [Offline workflows](docs/workflows.md) | Operation registry, request pinning, execution and the job ledger |
+| [Test-suite audit](docs/2026-12-13-test-suite-audit.md) | What the suite catches, and the six positive paths it currently does not |
 | [Architecture and 3DGS audit](docs/2026-11-20-architecture-and-3dgs-audit.md) | Package state, artifact boundaries, proposed reconstruction/synthesis APIs and CLI/web integration |
 | [Integration acceptance](docs/2026-12-13-integration-acceptance.md) | What was actually verified for the integrated offline pipeline, gate by gate, including open failures |
 | [Integration migration plan](docs/2026-12-13-experimental-pipeline-integration-plan.md) | Dated design for moving the experimental pipeline into the public modules; kept as a design record, superseded in status by the acceptance report |

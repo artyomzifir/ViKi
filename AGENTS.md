@@ -16,9 +16,11 @@ The user-facing overview lives in [`README.md`](README.md); hardware bring-up in
 
 ## What this is
 
-ViKi turns multi-view RGB-D video of a human doing a manipulation task into a
+ViKi turns multi-view RGB-D video of a human doing a manipulation task into
 versioned robot trajectories for dataset research. One directory per arrow; each
-stage writes a durable artifact into an **episode directory**:
+stage writes a durable artifact into an **episode directory**.
+
+Hand/object chain — the supported pipeline:
 
 ```
 record     cameras/      live RGB-D  ->  episodes/<id>/raw/
@@ -31,6 +33,16 @@ object-rel object_centric.py  object_models.npz + cln.npz + plan.h5 -> intermedi
 dry-run    replay/       plan.h5     ->  replay.h5   optional offline plan copies
 label      labeling.py   ->  meta.json["labels"]     task / phase segments / outcome
 export     export/       episodes/*  ->  datasets/<name>/
+```
+
+Scene branch — experimental, additive, never an implicit input to IK:
+
+```
+scene-prepare  reconstruction/  raw/ + calibration  ->  metric observations -> cleaned RGB-D
+scene-train    reconstruction/  cleaned RGB-D       ->  depth-supervised Gaussians (+ reserved-camera eval)
+scene-objects  reconstruction/  cleaned scene       ->  measured object surface + supplied SE(3) track
+camera-plate   reconstruction/  pinned mask run     ->  photographic background plate per fixed camera
+scene-render-* synthesis/       trained asset + named plan + object track -> calibrated renders
 ```
 
 **There is no live pipeline.** Record scenes first, then extract/prepare/retarget
@@ -59,8 +71,9 @@ stage: `runtime` (web, cli, terminal), `test` (pytest), `gpu-runtime`
 (scene-worker, scene-gpu, sam2), `gpu-test`, and the isolated `experimental` /
 `experimental-test` stages for `sim` and `test-experiments`. No image is built
 `FROM` another ViKi tag. `web`, `cpu-worker` and `scene-worker` start on `up`;
-every other service uses the `tools` or `experimental` profile. `test` and `cli` append
-their args to `pytest` / `viki`.
+every other service uses the `tools` or `experimental` profile. `docker compose
+run test <path>` and `docker compose run cli <verb>` replace the service's default
+command, so the args go straight to `pytest` / `viki`.
 
 The server serves UI + API at `http://localhost:8000` (`network_mode: host`).
 `viki/` is bind-mounted, so code edits apply on container restart — no rebuild
@@ -74,20 +87,55 @@ Read `SETUP_GUIDE.md` before changing camera wiring.
 
 ## The CLI
 
+The CLI has ~45 verbs; **`viki --help` / `viki <verb> --help` is authoritative**.
+Grouped by what they touch:
+
 ```bash
+# capture + hand chain
 viki record   ...                 # capture a synced RGB-D scene into a new episode
 viki extract  <episode>           # raw/ -> rec.npz
+viki perceive <episode>           # extract + prepare in one reproducible profile -> rec.npz, joints3d.npz, cln.npz
 viki prepare  <episode>           # rec.npz -> cln.npz
-viki retarget <episode>           # cln.npz -> plan.h5
-viki replay   <episode>           # optional offline dry-run -> replay.h5
-viki label    <episode> ...       # get/set episode labels
-viki export   <episode>... --out <dir> [--format trajectory|lerobot]
-viki run      <episode>           # extract -> prepare -> [scene] -> retarget -> [object-relative]
-viki cloud    <episode>           # raw/ -> cloud/ (viewer artifact only)
-viki scene    <episode>           # auto-prompts -> SAM -> semantic 3-D -> object models
-viki object-relative <episode>    # models + cln.npz + plan.h5 -> relative tracks
+viki checkpoints <episode>        # observed/filled/smoothed A/B prepare variants
 viki hand-fit <episode>           # batch capsule-hand fit, appends hand_fit_* to cln.npz
+viki geometry-fit <episode>       # non-destructive landmark-only articulated hand variants
+viki retarget <episode>           # cln.npz -> plan.h5 (legacy robot options or an articulated --method)
+viki import-control <episode>     # register an externally verified control as a named plan (no solve)
+viki replay   <episode>           # optional offline dry-run -> replay.h5
+viki object-relative <episode>    # models + cln.npz + plan.h5 -> relative tracks
+viki retarget-shadow <episode>    # UR10 + full 24-DoF Shadow hand/wrist (diagnostic)
+viki run      <episode>           # extract -> prepare -> [scene] -> retarget -> [object-relative]
 viki viz      <episode>           # headless 3-D figure (rec|cln)
+
+# plans, runs, provenance
+viki plans <episode>              # list plan history or select a plan
+viki runs <episode>               # list stage runs and freshness
+
+# scene perception
+viki cloud    <episode>           # raw/ -> cloud/ (viewer artifact only)
+viki auto-prompts <episode>       # calibrated foreground -> SAM prompt proposals
+viki segment  <episode> --prompts # experimental prompted SAM 2.1 masks (+ optional RGB-D lift)
+viki segment-lift <episode>       # existing SAM masks -> calibrated semantic 3-D cloud
+viki object-model <episode>       # experimental semantic cloud -> compact rigid object models
+viki scene    <episode>           # auto-prompts -> SAM -> semantic 3-D -> object models
+
+# reconstruction / synthesis (experimental; see package READMEs)
+viki scene-inspect | scene-prepare | scene-clean | scene-train | scene-objects | scene-evaluate <episode>
+viki camera-plate <episode>       # pinned mask revisions -> photographic plate + measured depth
+viki scene-background <episode>   # restore one photographic background for a fixed camera
+viki scene-runs | scene-recipe <episode>   # list reconstruction inputs / save a camera+appearance draft
+viki scene-render-robot | scene-render-objects | scene-compose <episode>
+
+# labels, export, benchmark fixtures
+viki label <episode> ...          # get/set episode labels
+viki export <episode>... --out <dir> [--format trajectory|lerobot]
+viki hocap-import <...> | hocap-evaluate <episode>
+viki verify-fixture <manifest>    # verify pinned repository-relative hashes (read-only)
+
+# shared offline request/queue layer
+viki offline <operation>          # normalize and run (or --enqueue) one shared offline operation
+viki offline-jobs list|get|cancel|retry
+viki offline-worker --lane cpu|gpu  (alias: scene-worker = --lane gpu)
 ```
 
 `export` defaults to `--format trajectory`: a self-contained `.npz` bundle plus a
@@ -96,9 +144,14 @@ torch) and stricter eligibility. See [`viki/export/README.md`](viki/export/READM
 
 ## The web UI
 
-Tabs: Cameras, Calibration, Record, Extract, Viewer, Retarget, Export. The Extract
-tab drives perception over one / several / a whole dataset of episodes through a
-background FIFO job queue (`viki/server/jobs.py`, one worker per lane).
+Tabs: Calibration, Record, Extract, Retarget, Scene Studio, Offline, Export,
+Viewer. Two queues exist and they are not the same thing:
+
+- `viki/server/jobs.py` — in-process FIFO lanes (`main`, `cloud`) behind the
+  Extract/Retarget buttons; lost on server restart.
+- `viki/jobs.py` — the durable disk queue (`OfflineJobStore`) consumed by the
+  separate `cpu-worker` / `scene-worker` containers; this is what the Offline tab
+  and every `--enqueue` path use, and jobs survive web restarts.
 
 ## Configuration
 
@@ -139,8 +192,8 @@ hardware quirks and API tables not repeated here.
 | `replay/` | optional offline dry-run; legacy replay.h5 stores planned copies |
 | `benchmark/` | HO-Cap import and external-reference evaluation |
 | `export/` | episodes → dataset: trajectory bundle (works) and LeRobot (partial) |
-| `reconstruction/` | saved-scene camera masks and photographic plates, RGB-only restoration, optional Gaussian training |
-| `synthesis/` | recipe/edit model, renderer, VFR batch, and the compatible `SceneJobStore` |
+| `reconstruction/` | recorded RGB-D → metric observations → cleaned RGB-D → depth-supervised Gaussians; measured object surfaces; fixed-camera masks and photographic plates |
+| `synthesis/` | recipe/edit model, render layers, VFR batch, and the compatible `SceneJobStore` (alias of `viki.jobs.OfflineJobStore`) |
 | `render/` | pure pixel work — depth colourise, MJPEG, matplotlib. No FastAPI, no hardware |
 | `server/` | transport only: FastAPI over the offline stages + camera preview |
 
@@ -152,8 +205,9 @@ Protocols, `Episode`, `*_KEYS` schema tuples), `config.py`, `episode.py`
 Process-level plumbing is also cross-cutting and should be reused rather than
 re-implemented: `jobs.py` (durable job records and state), `job_resources.py`
 (CPU/GPU lane resource declarations), `workflows.py` (canonical request
-normalization and operation dispatch shared by CLI, Python and web), and
-`runs.py` (run ledger and provenance).
+normalization and operation dispatch shared by CLI, Python and web), `runs.py`
+(run ledger and provenance), `resources.py`, and `episode_selector.py`
+(episode/dataset selection shared by CLI and routes).
 
 `cameras/` owns one daemon worker thread per active camera, each writing into a
 bounded ring buffer under a lock. All consumers **pull** via `latest_frame()` /
@@ -188,8 +242,11 @@ All mounted under `/api`. Router ↔ stage mapping, since it is easy to guess wr
 | `/api/cameras`, `/api/calibration`, `/api/record` | live hardware: preview, calibration, capture |
 | `/api/skeleton` | live hand estimation (preview only — not a pipeline stage) |
 | `/api/pipeline` | the offline stages: extract → prepare, job queue, episode artifacts, cloud |
+| `/api/offline` | shared `viki.workflows` transport: capabilities, normalized request, enqueue, job cancel/retry/artifacts |
+| `/api/scene-studio` | reconstruction lists/artifacts, object assets, recipes and scene plans |
 | `/api/episodes`, `/api/datasets` | episode + dataset listing, retarget jobs and viz |
 | `/api/export`, `/api/label`, `/api/models` | export, labels, model registry |
+| `/api/health`, `/api/config`, `/api/config/reset`, `/api/restart`, `/api/system/stats` | unprefixed `system.py`: health, config read/write/reset, restart |
 
 ## Adding a tunable
 
@@ -201,11 +258,14 @@ user file. Runtime imports still read the user file once, so restart after edits
 ## Frontend
 
 `viki/server/static/` — plain HTML/CSS/JS, **no build step**. `index.html` plus one
-JS module per panel (`cameras.js`, `calibration.js`, `record.js`, `perception.js`,
-`retarget.js`, `export.js`, …), served directly by FastAPI.
+JS module per panel (`calibration.js`, `record.js`, `perception.js`,
+`retarget.js`, `episodes.js`, `export.js`, `jobs.js`, `offline.js`,
+`scene_studio.js`, `config.js`, `viewer.js`, …), served directly by FastAPI.
 
 The one exception: the **Viewer** and **Extract** tabs share `scene3d.js`, a
-three.js (WebGL) scene controller rendering the ChArUco world, the per-frame
+three.js (WebGL) scene controller; Scene Studio adds `studio3d.js`,
+`studio_object.js` and `studio_robot.js` on the same vendored build. `scene3d.js`
+renders the ChArUco world, the per-frame
 coloured point cloud, per-camera and fused hand skeletons, wrist trajectory, palm
 triad, gripper marker, the robot reach envelope and camera frusta, with layer
 toggles and a transport. three.js is the **only** vendored dependency
@@ -215,7 +275,11 @@ stays plain, no-build JS.
 
 ## Tests
 
-`tests/unit_tests/**` — pytest, hardware-independent, one directory per package.
+`tests/unit_tests/**` — pytest, hardware-independent, one directory per package
+plus `e2e/`, `pipeline/`, `workflows/`, `experiments/` and a few root-level
+module tests. Current inventory: 163 files, 928 `def test_*` functions, 1026
+unique collected cases across CPU/GPU/experimental environments — the three
+suites re-run the same cases, so their totals must not be added up.
 
 ```bash
 docker compose run --rm test                                            # all
@@ -228,7 +292,11 @@ its dependencies and model assets are available.
 
 Run the **full suite** after every change; it is fast and it is the only thing
 standing between a refactor and a silently broken stage. Check any touched JS with
-`node --check`.
+`node --check`. Green ≠ covered: the [test-suite audit](docs/2026-12-13-test-suite-audit.md)
+records six mutation changes — including `track_camera_masks`,
+`save_photographic_recipe`, `render_photographic_recipe` and the hand-fit
+application step — that leave the full CPU suite green. A new positive path
+needs its own assertion, not a passing neighbour.
 
 ## Working conventions
 
@@ -249,6 +317,8 @@ standing between a refactor and a silently broken stage. Check any touched JS wi
 | | |
 |---|---|
 | [`docs/architecture_contracts.md`](docs/architecture_contracts.md) | layers, dependency law, per-stage inputs/outputs, exact `.npz`/`.h5` schemas, in-memory DTOs, provenance |
+| [`docs/workflows.md`](docs/workflows.md) | offline operation registry, request pinning, execution and ledger |
+| [`docs/2026-12-13-test-suite-audit.md`](docs/2026-12-13-test-suite-audit.md) | what the suite actually catches; six untested positive paths (currently untracked in Git) |
 | [`docs/bugs.md`](docs/bugs.md) | historical traps; verify their current status before debugging the rig |
 | [`docs/math.md`](docs/math.md) | the full mathematical description of the pipeline |
 | [`docs/2026-11-20-architecture-and-3dgs-audit.md`](docs/2026-11-20-architecture-and-3dgs-audit.md) | current architecture and proposed reconstruction/synthesis stages |
