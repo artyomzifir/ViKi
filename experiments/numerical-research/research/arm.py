@@ -36,11 +36,22 @@ def finite_targets(p,r,valid):
     return p,r
 
 
-def kinematics(arm, base, *, constrained=True):
+# Flange frame whose z axis is the outward approach normal. Drake's iiwa14
+# tool0 (iiwa_link_ee) puts that normal on x; iiwa_link_ee_kuka is the same
+# flange point with z outward and matches the hand_to_ee convention.
+FLANGE_FRAMES={'iiwa14_description':'iiwa_link_ee_kuka'}
+
+
+def default_tracking_frame(arm):
+    cfg=normalize_robot(arm)
+    return FLANGE_FRAMES.get(cfg.description,cfg.mount_frame)
+
+
+def kinematics(arm, base, *, constrained=True, tracking_frame=None):
     cfg=normalize_robot(arm)
     model=_load_robot_description(cfg.description)
     rot=base_rotation(base.get('rpy_deg',[0,0,0]))
-    kin=PinocchioKinematics(model,cfg.mount_frame,collision_pairs=8,
+    kin=PinocchioKinematics(model,tracking_frame or default_tracking_frame(arm),collision_pairs=8,
         collision_min_distance_m=.001,actuated_joint_names=cfg.joint_names,
         actuated_position_limits=cfg.position_limits,reference_q=cfg.home_q,
         floor_normal=tuple(rot.T@np.array([0.,0.,1.])) if constrained else None,
@@ -100,7 +111,9 @@ def sequential(kin,p,r,confidence,dt,weights,options):
     return np.asarray(result),converged
 
 
-def run(ep,points,times,arm,method,ablation,base,*,quick=False,confidence=None):
+def run(ep,points,times,arm,method,ablation,base,*,quick=False,confidence=None,
+        tracking_frame=None):
+    tracking_frame=tracking_frame or default_tracking_frame(arm)
     delta=np.diff(times).astype(float)/1e6
     if not len(delta) or np.any(delta<=0) or not np.allclose(delta,delta[0],atol=2e-6,rtol=0):
         raise ValueError('existing IK requires a uniform source clock')
@@ -116,7 +129,7 @@ def run(ep,points,times,arm,method,ablation,base,*,quick=False,confidence=None):
     omega=valid.astype(float) if confidence is None else np.where(valid,np.clip(confidence,0,1),0.)
     if ablation=='C4':omega=(omega>0).astype(float)
     weights,opts=settings(ablation,quick)
-    cfg,kin=kinematics(arm,base,constrained=method!='B3')
+    cfg,kin=kinematics(arm,base,constrained=method!='B3',tracking_frame=tracking_frame)
     if method in ('B1','B2'):
         q_raw,converged=sequential(kin,target_p,target_r,omega,dt,weights,opts)
         q=q_raw.copy()
@@ -133,7 +146,7 @@ def run(ep,points,times,arm,method,ablation,base,*,quick=False,confidence=None):
         converged=solved.converged
     else:raise ValueError('unknown IK method')
     # All variants, including B3, are rechecked with the same full geometry.
-    _,check=kinematics(arm,base,constrained=True)
+    _,check=kinematics(arm,base,constrained=True,tracking_frame=tracking_frame)
     actual=[check.pose(row) for row in q]
     ap,ar=np.asarray([a[0] for a in actual]),np.asarray([a[1] for a in actual])
     pos=np.linalg.norm(ap-p,axis=1)[valid]*1000
@@ -143,7 +156,7 @@ def run(ep,points,times,arm,method,ablation,base,*,quick=False,confidence=None):
         position_rmse_mm=float(np.sqrt(np.mean(pos**2))),position_p95_mm=float(np.percentile(pos,95)),
         orientation_rmse_deg=float(np.sqrt(np.mean(angles**2))),
         constraint_margins={k:float(v) if np.isfinite(v) else None for k,v in margins.items()},
-        termination=termination,tracking_frame=cfg.mount_frame,gripper_attached=False,
+        termination=termination,tracking_frame=tracking_frame,gripper_attached=False,
         base=base,quadratic_loss=ablation=='C5',quick=quick,solver_converged=bool(converged),
         kinematic_valid=all(np.isfinite(v) and v>=-1e-7 for v in margins.values()),
         constraint_tolerance=1e-7)

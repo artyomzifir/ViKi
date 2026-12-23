@@ -78,6 +78,12 @@ def test_object_evaluation_uses_one_alignment_after_rotation():
     assert objects.evaluate(prediction,reference,np.ones(4,bool),0)['translation_mean_mm']>9.
 
 
+def test_default_tracking_frame_keeps_outward_flange_normal():
+    assert arm.default_tracking_frame('ur10')=='tool0'
+    assert arm.default_tracking_frame('iiwa14')=='iiwa_link_ee_kuka'
+    assert arm.default_tracking_frame('iiwa14_description')=='iiwa_link_ee_kuka'
+
+
 def test_quadratic_cost_is_existing_huber_quadratic_branch():
     from viki.retarget.cost import huber_loss,huber_irls_weights
     _,options=arm.settings('C5')
