@@ -20,7 +20,9 @@ def main(rq, argv=None):
     actions.add_argument('--smoke', action='store_true', help='score one small archive window; no algorithm experiment')
     actions.add_argument('--check-algorithms', action='store_true', help='run existing algorithms on 4–16 frames of one episode')
     actions.add_argument('--condition', help='execute exactly one condition key from --plan, using --protocol')
-    parser.add_argument('--episode', default=C5[0], help='exact pinned HO-Cap episode ID')
+    actions.add_argument('--profile-check', action='store_true',
+                         help='RQ1 only: reproduce the pinned triangulation profile on selected or all H28 episodes')
+    parser.add_argument('--episode', help='exact pinned HO-Cap episode ID (default: first C5; profile-check: all H28)')
     parser.add_argument('--frames', type=int, default=8, help='smoke window size, 2 through 32')
     parser.add_argument('--start-frame', type=int, default=0)
     parser.add_argument('--dataset', type=Path, default=ROOT / 'data/datasets/hocap_eightview')
@@ -34,7 +36,11 @@ def main(rq, argv=None):
         parser.error('algorithm check is limited to 4–16 frames')
     if args.condition and args.protocol is None:
         parser.error('--condition requires --protocol')
-    label='plan' if args.plan else ('algorithms' if args.check_algorithms else 'smoke')
+    if args.profile_check and rq!=1:
+        parser.error('--profile-check is supported only for RQ1')
+    if not args.profile_check and args.episode is None:
+        args.episode=C5[0]
+    label='profile-check' if args.profile_check else ('plan' if args.plan else ('algorithms' if args.check_algorithms else 'smoke'))
     name=f'condition-{args.condition}' if args.condition else f'{label}-{args.episode}-{args.start_frame}-{args.frames}'
     default_output=(ROOT/'experiments/numerical-research'/f'RQ-{rq}'/'conditions'/args.condition
                     if args.condition else ROOT/'data/numerical-research'/f'RQ-{rq}'/name)
@@ -48,7 +54,7 @@ def main(rq, argv=None):
         parser.error('--out must be under data/; a condition may also write its own RQ result folder')
     plan = ROOT / 'tools/hocap_pnp_plan.json'
     try:
-        rows = conditions(rq, plan)
+        rows = None if args.profile_check else conditions(rq, plan)
         selected=None
         settings=None
         if args.condition:
@@ -58,10 +64,17 @@ def main(rq, argv=None):
             args.episode=selected.episode
             args.frames=int(settings['frames'])
             args.start_frame=int(settings.get('start_frame',0))
-        episode_ids = {row.episode for row in rows}
-        if args.episode not in episode_ids:
-            raise ValueError('episode not part of this RQ design')
+        if not args.profile_check:
+            episode_ids = {row.episode for row in rows}
+            if args.episode not in episode_ids:
+                raise ValueError('episode not part of this RQ design')
         inputs = [plan]
+        if args.profile_check:
+            episode_ids = ([args.episode] if args.episode is not None else
+                           [s['id'] for s in json.loads(plan.read_text())['sequences']])
+            from .smoke import episode_path, input_paths
+            for episode in episode_ids:
+                inputs.extend(input_paths(episode_path(args.dataset.resolve(), episode), 1))
         if args.smoke or args.check_algorithms or args.condition:
             from .smoke import episode_path, input_paths
             ep = episode_path(args.dataset.resolve(), args.episode)
@@ -88,8 +101,10 @@ def main(rq, argv=None):
             if selected.series=='2.1':
                 inputs.append(ROOT/'models/reconstruction/sam2.1_hiera_small.pt')
         specification = dict(schema='viki_numerical_research_v1', rq=rq,
-                             mode='condition' if args.condition else ('plan' if args.plan else ('algorithm_check' if args.check_algorithms else 'archive_diagnostic')),
-                             episode=None if args.plan else args.episode,
+                             mode=('profile_check' if args.profile_check else (
+                                 'condition' if args.condition else ('plan' if args.plan else (
+                                 'algorithm_check' if args.check_algorithms else 'archive_diagnostic')))),
+                             episode=None if (args.plan or (args.profile_check and args.episode is None)) else args.episode,
                              start_frame=None if args.plan else args.start_frame,
                              frames=None if args.plan else args.frames,
                              condition_key=args.condition)
@@ -129,6 +144,19 @@ def main(rq, argv=None):
                     from .storage import digest
                     manifest['artifact_outputs']={str(p.relative_to(ROOT)):digest(p)
                         for p in artifacts.rglob('*') if p.is_file() and not p.is_symlink()}
+            elif args.profile_check:
+                from .algorithm_check import clean_json
+                from .hand import profile_check
+                values=[]
+                for episode in episode_ids:
+                    values.append(profile_check(episode_path(args.dataset.resolve(), episode)))
+                write_csv(output/'results.csv',clean_json(values))
+                write_csv(output/'failures.csv',[])
+                write_json(output/'summary.json',dict(mode='profile_check',rows=len(values),
+                    max_abs_coordinate_mm=max((v['max_abs_coordinate_mm'] or 0) for v in values),
+                    max_delta_mpjpe_mm=max((abs(v['delta_mpjpe_mm']) for v in values
+                                            if v['delta_mpjpe_mm'] is not None),default=None)))
+                manifest['condition_status']='complete'
             elif args.check_algorithms:
                 from .algorithm_check import run
                 passed=run(rq,ep,args.episode,args.start_frame,args.frames,output,

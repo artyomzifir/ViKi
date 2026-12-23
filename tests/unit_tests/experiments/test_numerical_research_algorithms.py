@@ -78,6 +78,33 @@ def test_object_evaluation_uses_one_alignment_after_rotation():
     assert objects.evaluate(prediction,reference,np.ones(4,bool),0)['translation_mean_mm']>9.
 
 
+def test_rq1_geometry_speed_and_shift_helpers():
+    from types import SimpleNamespace
+    h=importlib.import_module('research.hand')
+    cams={c:SimpleNamespace(C=np.array([x,y,0.5]))
+          for c,(x,y) in {'a':(1.,0.),'b':(0.,1.),'c':(-1.,0.)}.items()}
+    obs={'lm_score':np.ones((3,21)),'uv':np.zeros((3,21,2)),
+         'host_timestamp_us':np.zeros(3,int)}
+    data=dict(cams=cams,start=0,times=np.arange(6)*1000000,
+              obs=obs,rows={('a',0):0,('b',0):1,('c',0):2},rgbd={},
+              reference=np.zeros((6,21,3)),reference_valid=np.ones((6,21),bool))
+    g=h.camera_geometry(data,('a','b','c'))
+    assert g['optical_center_distance_m_count']==3
+    assert g['ray_angle_deg_count']==3
+    assert g['angular_coverage_deg']>0 and g['joint_views_max']==3
+    losses=h.view_losses(data,('a','b','c'))
+    assert losses['reference_joints_no_rgbd_lift']==21 and losses['reference_joints_no_views']==105
+    data['reference'][:,0,0]=np.array([0.,.005,.02,.05,.06,.07])
+    masks=h.speed_frame_masks(data,.02)
+    assert masks['slow'].sum()>0 and masks['fast'].sum()>0
+    d=importlib.import_module('research.design')
+    nested={'2':['a','b'],'4':['a','b','c','d'],'8':['a','b','c','d','e','f','g','h']}
+    execute=importlib.import_module('research.execute')
+    assert execute.validate_camera_sets({'camera_sets':nested})[2]==('a','b')
+    with pytest.raises(execute.MissingInput,match='nested'):
+        execute.validate_camera_sets({'camera_sets':{'2':['a','z'],'4':nested['4'],'8':nested['8']}})
+
+
 def test_default_tracking_frame_keeps_outward_flange_normal():
     assert arm.default_tracking_frame('ur10')=='tool0'
     assert arm.default_tracking_frame('iiwa14')=='iiwa_link_ee_kuka'

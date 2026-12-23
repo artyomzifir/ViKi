@@ -5,6 +5,8 @@ No function writes to the source episode.
 """
 from dataclasses import replace
 import json
+import resource
+import time
 from pathlib import Path
 import numpy as np
 
@@ -148,8 +150,149 @@ def temporal(points, confidence, *, quick=False):
     return result,dict(hand_params=hand.params.as_dict(),solver=infos,config=cfg.manifest())
 
 
-def metrics(points, data, observed_mask=None):
+def camera_geometry(data, cameras):
+    """Calibration-only geometry of a selected camera set."""
+    cams=data['cams']
+    centers={c:cams[c].C for c in cameras if c in cams}
+    all_centers=np.asarray([c.C for c in cams.values()],float)
+    center=all_centers.mean(axis=0)  # fixed from all calibrated cameras
+    pairs=[]; angles=[]
+    names=sorted(centers)
+    for i,a in enumerate(names):
+        for b in names[i+1:]:
+            pairs.append(float(np.linalg.norm(centers[a]-centers[b])))
+            ua=center-centers[a]; ub=center-centers[b]
+            na=np.linalg.norm(ua); nb=np.linalg.norm(ub)
+            if na>1e-12 and nb>1e-12:
+                angles.append(float(np.degrees(np.arccos(np.clip(ua@ub/(na*nb),-1,1)))))
+    def stats(xs,prefix):
+        return {f'{prefix}_count':len(xs),
+                f'{prefix}_min':float(min(xs)) if xs else None,
+                f'{prefix}_median':float(np.median(xs)) if xs else None,
+                f'{prefix}_max':float(max(xs)) if xs else None}
+    out={'workspace_center_m':json.dumps([round(float(x),6) for x in center])}
+    out.update(stats(pairs,'optical_center_distance_m'))
+    out.update(stats(angles,'ray_angle_deg'))
+    out['angular_coverage_deg']=float(max(angles)) if angles else None
+    # Seeing-camera distribution over selected frames/joints, same acceptance rule as reconstruct.
+    cfg=TriConfig(dict(get_profile(HOCAP_MEDIAPIPE_TRI_V1).triangulation,time_align=False))
+    obs,rows=data['obs'],data['rows']
+    counts=np.zeros((len(data['times']),21),np.int16)
+    for t in range(len(data['times'])):
+        frame=data['start']+t
+        for c in cameras:
+            if c not in cams:continue
+            i=rows.get((c,frame))
+            if i is None:continue
+            ok=(obs['lm_score'][i]>=cfg.min_score)&np.isfinite(obs['uv'][i]).all(1)
+            counts[t,ok]+=1
+    hist=np.bincount(counts.ravel(),minlength=len(cameras)+1)
+    out['joint_views_histogram']=json.dumps({str(k):int(v) for k,v in enumerate(hist)})
+    out['joint_views_min']=int(counts.min()) if counts.size else None
+    out['joint_views_median']=float(np.median(counts)) if counts.size else None
+    out['joint_views_max']=int(counts.max()) if counts.size else None
+    out['joint_views_ge2_fraction']=float((counts>=2).mean()) if counts.size else None
+    return out
+
+
+def view_losses(data, cameras):
+    """Coverage losses from insufficient rays and missing RGB-D depth in the window."""
+    cams=data['cams'];obs,rows=data['obs'],data['rows']
+    cfg=TriConfig(dict(get_profile(HOCAP_MEDIAPIPE_TRI_V1).triangulation,time_align=False))
+    ref=data['reference'];valid=np.asarray(data['reference_valid'],bool)&np.isfinite(ref).all(-1)
+    views=np.zeros(valid.shape,np.int16);lifted=np.zeros(valid.shape,np.int16)
+    for t in range(len(data['times'])):
+        frame=data['start']+t
+        for c in cameras:
+            if c not in cams:continue
+            i=rows.get((c,frame))
+            if i is None:continue
+            ok=(obs['lm_score'][i]>=cfg.min_score)&np.isfinite(obs['uv'][i]).all(1)
+            views[t,ok]+=1
+            row=data['rgbd'].get((c,int(obs['host_timestamp_us'][i])))
+            if row is not None:
+                good=ok&np.isfinite(row[0]).all(1)
+                lifted[t,good]+=1
+    total=int(valid.sum())
+    return dict(reference_joints=total,
+        reference_joints_no_views=int((valid&(views==0)).sum()),
+        reference_joints_lt2_views=int((valid&(views<2)).sum()),
+        reference_joints_no_rgbd_lift=int((valid&(views>=1)&(lifted==0)).sum()))
+
+
+def speed_frame_masks(data, threshold_m_s):
+    """Split reference-supported frames by HO-Cap wrist speed (m/s)."""
+    times=np.asarray(data['times'],float)/1e6
+    wrist=np.asarray(data['reference'][:,0],float)
+    valid=np.isfinite(wrist).all(1)
+    speed=np.full(len(times),np.nan)
+    for i in range(len(times)):
+        if not valid[i]:continue
+        if i+1<len(times) and valid[i+1]:
+            speed[i]=np.linalg.norm(wrist[i+1]-wrist[i])/(times[i+1]-times[i])
+        elif i>0 and valid[i-1]:
+            speed[i]=np.linalg.norm(wrist[i]-wrist[i-1])/(times[i]-times[i-1])
+        elif i>0 and i+1<len(times) and valid[i-1] and valid[i+1]:
+            speed[i]=np.linalg.norm(wrist[i+1]-wrist[i-1])/(times[i+1]-times[i-1])
+    # Prefer central differences where both neighbours exist.
+    for i in range(1,len(times)-1):
+        if valid[i-1] and valid[i+1]:
+            speed[i]=np.linalg.norm(wrist[i+1]-wrist[i-1])/(times[i+1]-times[i-1])
+    ok=valid&np.isfinite(speed)
+    return dict(threshold_m_s=float(threshold_m_s),speed_m_s=speed,
+        slow=ok&(speed<=float(threshold_m_s)),fast=ok&(speed>float(threshold_m_s)),valid=ok)
+
+
+def profile_check(ep):
+    """Reproduce hocap-mediapipe-triangulated-v1 on H28 and compare with archive."""
+    started=time.monotonic()
+    ticks=json.loads((ep/'raw/timestamps.json').read_text())
+    frames=len(ticks)
+    data=load(ep,0,frames)
+    cameras=tuple(sorted(data['cams']))
+    points,_=reconstruct(data,cameras,'F5')
+    measured=metrics(points,data)
+    with np.load(ep/'cln.npz') as cln:
+        saved=np.asarray(cln['observed_points'],float)
+    pairs=np.isfinite(points).all(-1)&np.isfinite(saved).all(-1)
+    diff=np.linalg.norm(points-saved,axis=-1)[pairs]*1000
+    archive=json.loads((ep/'gt/evaluation.json').read_text())['prepare']['fused_observed']
+    keys=('mpjpe_mm','median_mm','p95_mm','coverage')
+    parts=ep.name.split('_')
+    episode=f'{parts[0]}_{parts[1]}-{parts[2]}_{parts[3]}'
+    row=dict(episode=episode,
+        frames=frames,cameras=list(cameras),paired_joints=int(pairs.sum()),
+        max_abs_coordinate_mm=float(np.abs(points[pairs]-saved[pairs]).max()*1000) if pairs.any() else None,
+        max_point_distance_mm=float(diff.max()) if diff.size else None,
+        reconstructed_matched_count=int(measured['matched_count']),
+        reconstructed_reference_count=int(measured['reference_count']),
+        archive_matched_count=int(archive['matched_joints']),
+        archive_reference_count=int(archive['gt_joints']))
+    for key in keys:
+        value=measured.get(key); baseline=archive.get(key)
+        row[f'reconstructed_{key}']=value
+        row[f'archive_{key}']=baseline
+        row[f'delta_{key}']=(float(value)-float(baseline)
+            if value is not None and baseline is not None else None)
+    row.update(seconds=time.monotonic()-started,
+               peak_rss_mb=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024.0)
+    return row
+
+
+def shift_ms(ep, start, frames, shift_frames):
+    ticks=json.loads((ep/'raw/timestamps.json').read_text())
+    times=np.asarray([t['sync_us'] for t in ticks],np.int64)
+    shifts=[]
+    for t in range(start,start+frames):
+        other=t+int(shift_frames)
+        if 0<=other<len(times):shifts.append((times[other]-times[t])/1000.0)
+    return float(np.median(shifts)) if shifts else None
+
+
+def metrics(points, data, observed_mask=None, frame_mask=None):
     ref,valid=data['reference'],data['reference_valid']
+    if frame_mask is not None:
+        valid=valid & np.asarray(frame_mask,bool)[:,None]
     m=metric_mm(points,ref,valid)
     pairs=valid & np.isfinite(points).all(-1) & np.isfinite(ref).all(-1)
     distances=np.linalg.norm(points-ref,axis=-1)[pairs]*1000
@@ -158,11 +301,18 @@ def metrics(points, data, observed_mask=None):
     for label,idx in [('wrist',[0]),('fingertips',[4,8,12,16,20])]:
         sub=metric_mm(points[:,idx],ref[:,idx],valid[:,idx])
         m[label+'_mpjpe_mm']=sub['mpjpe_mm']
+        m[label+'_median_mm']=sub['median_mm']
+        m[label+'_p95_mm']=sub['p95_mm']
     if observed_mask is not None:
-        for label,mask in [('observed',observed_mask),('filled',~observed_mask)]:
+        for label,mask in [('observed',observed_mask),('filled',~observed_mask),
+                           ('all',np.ones_like(valid))]:
             sub=metric_mm(points,ref,valid&mask)
             m[label+'_mpjpe_mm']=sub['mpjpe_mm']
+            m[label+'_median_mm']=sub['median_mm']
+            m[label+'_p95_mm']=sub['p95_mm']
+            m[label+'_coverage']=sub['coverage']
             m[label+'_matched_count']=sub['matched_count']
+            m[label+'_reference_count']=sub['reference_count']
     from .arm import poses
     _,pred_rot,pred_valid=poses(points)
     _,ref_rot,ref_valid=poses(ref)
@@ -174,13 +324,16 @@ def metrics(points, data, observed_mask=None):
     else:m['palm_angle_mean_deg']=None
     m['palm_angle_frames']=int(good.sum())
     chains=[(0,1,2,3,4),(0,5,6,7,8),(0,9,10,11,12),(0,13,14,15,16),(0,17,18,19,20)]
-    cv=[]
+    cv=[]; per_bone={}
     for chain in chains:
         for a,b in zip(chain,chain[1:]):
             length=np.linalg.norm(points[:,a]-points[:,b],axis=1)
             length=length[np.isfinite(length)]
-            if len(length)>1 and length.mean()>0:cv.append(length.std()/length.mean())
+            if len(length)>1 and length.mean()>0:
+                value=float(length.std()/length.mean());cv.append(value)
+                per_bone[f'{a}-{b}']=value
     m['bone_length_cv_mean']=float(np.mean(cv)) if cv else None
+    m['bone_length_cv_json']=json.dumps(per_bone,sort_keys=True)
     times=np.asarray(data['times'],float)/1e6
     if len(points)>1:
         supported=pairs[1:]&pairs[:-1]

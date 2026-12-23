@@ -30,6 +30,7 @@ def metric_mm(prediction, reference, eligible):
     return dict(reference_count=int(valid.sum()), matched_count=int(pairs.sum()),
                 coverage=float(pairs.sum() / valid.sum()) if valid.any() else None,
                 mpjpe_mm=float(err.mean()) if err.size else None,
+                median_mm=float(np.median(err)) if err.size else None,
                 p95_mm=float(np.percentile(err, 95)) if err.size else None)
 
 
