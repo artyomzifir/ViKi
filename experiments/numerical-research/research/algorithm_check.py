@@ -88,7 +88,9 @@ def run(rq,ep,episode,start,frames,out,archives=None):
         with np.load(ep/'cln.npz') as cln:
             points=cln['smoothed_points'][start:start+frames]
             conf=cln['omega'][start:start+frames]
-        bases={'ur10':dict(position_m=[0.,-.65,0.]),'iiwa14':dict(position_m=[0.,-.45,0.])}
+        # D9-only placement probe: -90 deg avoids the poor initial branch on the left-hand example.
+        bases={'ur10':dict(position_m=[0.,-.65,0.]),
+               'iiwa14':dict(position_m=[0.,-.45,0.],rpy_deg=[0.,0.,-90.])}
         write_json(out/'bases.json',dict(scope='smoke_only',bases=bases))
         for arm in bases:
             checks=[(m,'C0') for m in ('B1','B2','B3','B4')]

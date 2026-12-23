@@ -1,0 +1,1326 @@
+{
+  "scope": "D9 placement diagnostic on four 8-frame windows; not final RQ3 evaluation",
+  "protocol": {
+    "mode": "placement_check",
+    "episode": "subject_1-20231025_165502",
+    "frames": 8,
+    "candidates": [
+      {
+        "name": "original-yaw0",
+        "base": {
+          "position_m": [
+            0.0,
+            -0.45,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "name": "original-yaw90",
+        "base": {
+          "position_m": [
+            0.0,
+            -0.45,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            90.0
+          ]
+        }
+      },
+      {
+        "name": "original-yaw180",
+        "base": {
+          "position_m": [
+            0.0,
+            -0.45,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            180.0
+          ]
+        }
+      },
+      {
+        "name": "original-yaw-90",
+        "base": {
+          "position_m": [
+            0.0,
+            -0.45,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            -90.0
+          ]
+        }
+      },
+      {
+        "name": "farther-yaw0",
+        "base": {
+          "position_m": [
+            0.0,
+            -0.85,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "name": "farther-yaw90",
+        "base": {
+          "position_m": [
+            0.0,
+            -0.85,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            90.0
+          ]
+        }
+      },
+      {
+        "name": "farther-yaw180",
+        "base": {
+          "position_m": [
+            0.0,
+            -0.85,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            180.0
+          ]
+        }
+      },
+      {
+        "name": "farther-yaw-90",
+        "base": {
+          "position_m": [
+            0.0,
+            -0.85,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            -90.0
+          ]
+        }
+      },
+      {
+        "name": "left-yaw0",
+        "base": {
+          "position_m": [
+            -0.7,
+            -0.3,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "name": "left-yaw90",
+        "base": {
+          "position_m": [
+            -0.7,
+            -0.3,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            90.0
+          ]
+        }
+      },
+      {
+        "name": "left-yaw180",
+        "base": {
+          "position_m": [
+            -0.7,
+            -0.3,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            180.0
+          ]
+        }
+      },
+      {
+        "name": "left-yaw-90",
+        "base": {
+          "position_m": [
+            -0.7,
+            -0.3,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            -90.0
+          ]
+        }
+      },
+      {
+        "name": "right-yaw0",
+        "base": {
+          "position_m": [
+            0.3,
+            -0.3,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "name": "right-yaw90",
+        "base": {
+          "position_m": [
+            0.3,
+            -0.3,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            90.0
+          ]
+        }
+      },
+      {
+        "name": "right-yaw180",
+        "base": {
+          "position_m": [
+            0.3,
+            -0.3,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            180.0
+          ]
+        }
+      },
+      {
+        "name": "right-yaw-90",
+        "base": {
+          "position_m": [
+            0.3,
+            -0.3,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            -90.0
+          ]
+        }
+      }
+    ],
+    "arm": "iiwa14",
+    "method": "B4",
+    "ablation": "C0",
+    "max_iterations": 40
+  },
+  "initial_probe_code_sha256": "81531a205f068a4a4daa144fd97d907ecbf73267598357b0be4abc0ae68b4489",
+  "initial_probe_inputs": {
+    "data/datasets/hocap_eightview/subject_1_20231025_165502_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/cln.npz": "2dd1f7eb6bf89eb203cb987e99395f2bbc722fd9381611f24164d3a577646776",
+    "data/datasets/hocap_eightview/subject_1_20231025_165502_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/meta.json": "2bcf18e2604ea731d6c948e33e5fe5ff4c8782fad69c9aedd339f9f035b0e5a0",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/collision/link_6.obj": "bfdba14c8462325caec427fe73ace2bbb24e4c604305840371c7b13ed1011ab1",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/collision/link_7.obj": "cafe5f56d19435c9858398856ebb7fca04028bdd801b10bc1193fe0355826b4b",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/band.obj": "02cf16a93140489da3b05ce6bb30c5498bedaa5e5a77e56850ddbedb8d1ed23e",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/kuka.obj": "204a82d597d450f2a207731f8e3c17089f2de5a54c0d61feac454e96e325b834",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_0.obj": "6b607f6b5a601874863897ebfbb9821eb0c831c3115bca8350bf7856db6aaeee",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_1.obj": "47a82247b647639c3e1f384ce5b980d374323ca737d6ebc87447667a71981798",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_2_grey.obj": "842b8c3a9148b2fdf9c57ddfd80b595f8251792f94b71276dc9ce9a16674ba1a",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_2_orange.obj": "0d2d8829d89aa888ee04b0d97bed5f215fa0d9fd03d0d4cee2b2e0c8dd3c0124",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_3.obj": "b02d157e8090d82bfb78e7fd4dcd351033e0a5d7bb1937da01e66e7ff91a03a8",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_4_grey.obj": "e4555ea6954fffa40174baee25e6dd1b9efcc3eaf830b6e91d13e2ddc10b414a",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_4_orange.obj": "ef4cf2102e9df98636ff03b82d49d914a6e730b299b0a982d64947f038136cb7",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_5.obj": "f0eef60cddf06e46bd943abcc49ada87510f095f2840bc9c117ed7a2b1a6a787",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_6_grey.obj": "5b5f9883d4fc181c7aa06cb2037debfa4ca857fa0c3a5d55f8fd3e34d38c3100",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_6_orange.obj": "54aa0141e7f48497302f45daf074fd5c69320c620618c12fa76e8841c2a8a9fc",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_7.obj": "7307d0c852715ea234e575a0617ea2d8faf053469e7b823ac0c7c6c4dff36dad",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/urdf/iiwa14_primitive_collision.urdf": "94a986da7077a211ea9a869cf25a61ed414b975ec59f564359f12b09e016ba34"
+  },
+  "selected_smoke_base": {
+    "position_m": [
+      0.0,
+      -0.45,
+      0.0
+    ],
+    "rpy_deg": [
+      0.0,
+      0.0,
+      -90.0
+    ]
+  },
+  "grid": [
+    {
+      "candidate": "original-yaw0",
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.45,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "position_rmse_mm": 130.1114819152224,
+      "orientation_rmse_deg": 146.85856708727934,
+      "solver_converged": false,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 2.1272582483078395e-05,
+        "velocity": 1.308876044719501,
+        "floor": 2.703827596400865e-07,
+        "collision": 0.01604632676579507
+      },
+      "termination": "max_iterations"
+    },
+    {
+      "candidate": "original-yaw90",
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.45,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          90.0
+        ]
+      },
+      "position_rmse_mm": 21.590972692804506,
+      "orientation_rmse_deg": 15.478166362738216,
+      "solver_converged": false,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.07387216275890696,
+        "velocity": 1.3045282396195643,
+        "floor": -9.945873846728404e-10,
+        "collision": 0.04807062938456269
+      },
+      "termination": "stalled"
+    },
+    {
+      "candidate": "original-yaw180",
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.45,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          180.0
+        ]
+      },
+      "position_rmse_mm": 15.752204770164997,
+      "orientation_rmse_deg": 12.025970568936588,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.08975318480279348,
+        "velocity": 1.3064751992572856,
+        "floor": 9.133093378937973e-06,
+        "collision": 0.0387633705459942
+      },
+      "termination": "converged"
+    },
+    {
+      "candidate": "original-yaw-90",
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.45,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          -90.0
+        ]
+      },
+      "position_rmse_mm": 15.7556606502259,
+      "orientation_rmse_deg": 11.98904556925605,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.08191133837841047,
+        "velocity": 1.3066504178592475,
+        "floor": 1.2696932264605332e-06,
+        "collision": 0.03712469323286554
+      },
+      "termination": "converged"
+    },
+    {
+      "candidate": "farther-yaw0",
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.85,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "position_rmse_mm": 44.2758375132509,
+      "orientation_rmse_deg": 111.24724241796807,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.03275732978891677,
+        "velocity": 1.3067125193633318,
+        "floor": 3.170893074495862e-05,
+        "collision": 0.02031544818647469
+      },
+      "termination": "converged"
+    },
+    {
+      "candidate": "farther-yaw90",
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.85,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          90.0
+        ]
+      },
+      "position_rmse_mm": 16.382529739288234,
+      "orientation_rmse_deg": 11.86242782516689,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.6103892683611254,
+        "velocity": 1.2940760180524473,
+        "floor": 1.2541891455802867e-06,
+        "collision": 0.05468221021013118
+      },
+      "termination": "converged"
+    },
+    {
+      "candidate": "farther-yaw180",
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.85,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          180.0
+        ]
+      },
+      "position_rmse_mm": 15.97983327650118,
+      "orientation_rmse_deg": 13.279258937620149,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.5335479366704541,
+        "velocity": 1.2914276239801816,
+        "floor": 8.11759640326204e-07,
+        "collision": 0.057482818110897005
+      },
+      "termination": "converged"
+    },
+    {
+      "candidate": "farther-yaw-90",
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.85,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          -90.0
+        ]
+      },
+      "position_rmse_mm": 16.558040247590544,
+      "orientation_rmse_deg": 12.78562280362552,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.2462555454019031,
+        "velocity": 1.2944208198537344,
+        "floor": 9.016249228194217e-07,
+        "collision": 0.0426410097893117
+      },
+      "termination": "converged"
+    },
+    {
+      "candidate": "left-yaw0",
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          -0.7,
+          -0.3,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "position_rmse_mm": 17.211879049510298,
+      "orientation_rmse_deg": 14.538380514572616,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.005781387223154688,
+        "velocity": 1.2835587918355942,
+        "floor": 4.202806695714767e-05,
+        "collision": 0.016749068893440418
+      },
+      "termination": "converged"
+    },
+    {
+      "candidate": "left-yaw90",
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          -0.7,
+          -0.3,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          90.0
+        ]
+      },
+      "position_rmse_mm": 31.360205373987842,
+      "orientation_rmse_deg": 72.35318173545976,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.002818086721892321,
+        "velocity": 1.3071291359272574,
+        "floor": 5.013849882218313e-07,
+        "collision": 5.302800195264431e-06
+      },
+      "termination": "converged"
+    },
+    {
+      "candidate": "left-yaw180",
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          -0.7,
+          -0.3,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          180.0
+        ]
+      },
+      "position_rmse_mm": 21.975426732871902,
+      "orientation_rmse_deg": 18.179799946266282,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 3.124820545208351e-05,
+        "velocity": 1.2867263109355942,
+        "floor": 2.6188055513659547e-05,
+        "collision": 0.01603529583641918
+      },
+      "termination": "converged"
+    },
+    {
+      "candidate": "left-yaw-90",
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          -0.7,
+          -0.3,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          -90.0
+        ]
+      },
+      "position_rmse_mm": 17.620202707642825,
+      "orientation_rmse_deg": 15.07559791574042,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.10045633060822734,
+        "velocity": 1.2824224964245734,
+        "floor": 6.723619048747131e-05,
+        "collision": 0.03459107588285663
+      },
+      "termination": "converged"
+    },
+    {
+      "candidate": "right-yaw0",
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.3,
+          -0.3,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "position_rmse_mm": 15.000205975419433,
+      "orientation_rmse_deg": 13.14738452304355,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.2994829812778277,
+        "velocity": 1.3023677582435138,
+        "floor": 1.4970623189086707e-05,
+        "collision": 0.06093565366251992
+      },
+      "termination": "converged"
+    },
+    {
+      "candidate": "right-yaw90",
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.3,
+          -0.3,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          90.0
+        ]
+      },
+      "position_rmse_mm": 18.81155575697796,
+      "orientation_rmse_deg": 14.582284872016613,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.23987100208602863,
+        "velocity": 1.303148253876131,
+        "floor": 0.00016959586672091187,
+        "collision": 0.05765127580532578
+      },
+      "termination": "converged"
+    },
+    {
+      "candidate": "right-yaw180",
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.3,
+          -0.3,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          180.0
+        ]
+      },
+      "position_rmse_mm": 14.217757270939984,
+      "orientation_rmse_deg": 14.179251798359886,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.303431476707996,
+        "velocity": 1.30219047560496,
+        "floor": 5.917263697655106e-05,
+        "collision": 0.05883138682239544
+      },
+      "termination": "converged"
+    },
+    {
+      "candidate": "right-yaw-90",
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.3,
+          -0.3,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          -90.0
+        ]
+      },
+      "position_rmse_mm": 14.454380568594486,
+      "orientation_rmse_deg": 14.938084730185247,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.36177560814452736,
+        "velocity": 1.3026233820817406,
+        "floor": 1.813501802370998e-05,
+        "collision": 0.060626612699331624
+      },
+      "termination": "converged"
+    }
+  ],
+  "additional_crosschecks": [
+    {
+      "episode": "subject_1_20231025_165502",
+      "start_frame": 338,
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.45,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "position_rmse_mm": 81.01908687431975,
+      "orientation_rmse_deg": 106.05258113344854,
+      "solver_converged": false,
+      "kinematic_valid": false,
+      "constraint_margins": {
+        "joint": -2.2126662029720023e-05,
+        "velocity": 1.308888755051093,
+        "floor": -9.912149157020878e-10,
+        "collision": 0.016054976425152252
+      },
+      "termination": "max_iterations"
+    },
+    {
+      "episode": "subject_1_20231025_165502",
+      "start_frame": 338,
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.45,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          180.0
+        ]
+      },
+      "position_rmse_mm": 23.25779694434599,
+      "orientation_rmse_deg": 3.8046070313518134,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.08647875091290791,
+        "velocity": 1.2906048358243176,
+        "floor": 0.030642681813839057,
+        "collision": 0.04734943761924502
+      },
+      "termination": "converged"
+    },
+    {
+      "episode": "subject_2_20231022_201316",
+      "start_frame": 0,
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.45,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "position_rmse_mm": 30.317723197340225,
+      "orientation_rmse_deg": 25.13627374768262,
+      "solver_converged": false,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.22409572344083784,
+        "velocity": 1.2929371499235134,
+        "floor": -9.992220662002893e-10,
+        "collision": 0.042887460260282464
+      },
+      "termination": "stalled"
+    },
+    {
+      "episode": "subject_2_20231022_201316",
+      "start_frame": 0,
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.45,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          180.0
+        ]
+      },
+      "position_rmse_mm": 70.77527731877386,
+      "orientation_rmse_deg": 128.3498830870471,
+      "solver_converged": true,
+      "kinematic_valid": false,
+      "constraint_margins": {
+        "joint": -5.391906131357871e-06,
+        "velocity": 1.3087993610384856,
+        "floor": 4.2317821161153013e-07,
+        "collision": 0.0016458369534457042
+      },
+      "termination": "converged"
+    },
+    {
+      "episode": "subject_2_20231022_201316",
+      "start_frame": 0,
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.45,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          90.0
+        ]
+      },
+      "position_rmse_mm": 31.181897265551108,
+      "orientation_rmse_deg": 23.27120186973007,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.21159547264175926,
+        "velocity": 1.2963306975769675,
+        "floor": 1.1747327356148585e-06,
+        "collision": 0.040739491178665564
+      },
+      "termination": "converged"
+    },
+    {
+      "episode": "subject_2_20231022_201316",
+      "start_frame": 0,
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.45,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          -90.0
+        ]
+      },
+      "position_rmse_mm": 32.1721145433405,
+      "orientation_rmse_deg": 23.0170651454623,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.21036074922739245,
+        "velocity": 1.2946685688408381,
+        "floor": 8.908284038211534e-07,
+        "collision": 0.04081245173934801
+      },
+      "termination": "converged"
+    },
+    {
+      "episode": "subject_2_20231022_201316",
+      "start_frame": 0,
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.85,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          90.0
+        ]
+      },
+      "position_rmse_mm": 48.33345121366487,
+      "orientation_rmse_deg": 37.17142481968902,
+      "solver_converged": false,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.6462206521895268,
+        "velocity": 1.3070211384573385,
+        "floor": -9.731218053588009e-10,
+        "collision": 0.06249202238721524
+      },
+      "termination": "stalled"
+    },
+    {
+      "episode": "subject_2_20231022_201316",
+      "start_frame": 0,
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.85,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          -90.0
+        ]
+      },
+      "position_rmse_mm": 38.70172747363339,
+      "orientation_rmse_deg": 41.902912986232764,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.09861448730049971,
+        "velocity": 1.301665334929175,
+        "floor": 5.258674031366484e-06,
+        "collision": 0.029110849202591462
+      },
+      "termination": "converged"
+    },
+    {
+      "episode": "subject_1_20231025_165502",
+      "start_frame": 338,
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.45,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          -90.0
+        ]
+      },
+      "position_rmse_mm": 23.69489252058277,
+      "orientation_rmse_deg": 3.4205195354614357,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.08219367103757547,
+        "velocity": 1.2986773097641453,
+        "floor": 0.02818110642406696,
+        "collision": 0.04239495327913592
+      },
+      "termination": "converged"
+    },
+    {
+      "episode": "subject_2_20231022_201316",
+      "start_frame": 414,
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.45,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "position_rmse_mm": 42.71103873671372,
+      "orientation_rmse_deg": 32.79950703384396,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.07409021849348552,
+        "velocity": 1.3070747653311978,
+        "floor": 1.1515780581616841e-06,
+        "collision": 0.026034626055865408
+      },
+      "termination": "converged"
+    },
+    {
+      "episode": "subject_2_20231022_201316",
+      "start_frame": 414,
+      "arm": "iiwa14",
+      "base": {
+        "position_m": [
+          0.0,
+          -0.45,
+          0.0
+        ],
+        "rpy_deg": [
+          0.0,
+          0.0,
+          -90.0
+        ]
+      },
+      "position_rmse_mm": 42.85335909533816,
+      "orientation_rmse_deg": 32.80318058249469,
+      "solver_converged": true,
+      "kinematic_valid": true,
+      "constraint_margins": {
+        "joint": 0.03620195906735324,
+        "velocity": 1.3082104790539262,
+        "floor": 1.02977925900416e-06,
+        "collision": 0.021282801302179733
+      },
+      "termination": "converged"
+    }
+  ],
+  "comparison": [
+    {
+      "episode": "subject_1-20231025_165502",
+      "start_frame": 0,
+      "frames": 8,
+      "old": {
+        "arm": "iiwa14",
+        "base": {
+          "position_m": [
+            0.0,
+            -0.45,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "position_rmse_mm": 130.1114819152224,
+        "orientation_rmse_deg": 146.85856708727934,
+        "solver_converged": false,
+        "kinematic_valid": true,
+        "constraint_margins": {
+          "joint": 2.1272582483078395e-05,
+          "velocity": 1.308876044719501,
+          "floor": 2.703827596400865e-07,
+          "collision": 0.01604632676579507
+        },
+        "termination": "max_iterations"
+      },
+      "new": {
+        "arm": "iiwa14",
+        "base": {
+          "position_m": [
+            0.0,
+            -0.45,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            -90.0
+          ]
+        },
+        "position_rmse_mm": 15.7556606502259,
+        "orientation_rmse_deg": 11.98904556925605,
+        "solver_converged": true,
+        "kinematic_valid": true,
+        "constraint_margins": {
+          "joint": 0.08191133837841047,
+          "velocity": 1.3066504178592475,
+          "floor": 1.2696932264605332e-06,
+          "collision": 0.03712469323286554
+        },
+        "termination": "converged"
+      }
+    },
+    {
+      "episode": "subject_1-20231025_165502",
+      "start_frame": 338,
+      "frames": 8,
+      "old": {
+        "arm": "iiwa14",
+        "base": {
+          "position_m": [
+            0.0,
+            -0.45,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "position_rmse_mm": 81.01908687431975,
+        "orientation_rmse_deg": 106.05258113344854,
+        "solver_converged": false,
+        "kinematic_valid": false,
+        "constraint_margins": {
+          "joint": -2.2126662029720023e-05,
+          "velocity": 1.308888755051093,
+          "floor": -9.912149157020878e-10,
+          "collision": 0.016054976425152252
+        },
+        "termination": "max_iterations"
+      },
+      "new": {
+        "arm": "iiwa14",
+        "base": {
+          "position_m": [
+            0.0,
+            -0.45,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            -90.0
+          ]
+        },
+        "position_rmse_mm": 23.69489252058277,
+        "orientation_rmse_deg": 3.4205195354614357,
+        "solver_converged": true,
+        "kinematic_valid": true,
+        "constraint_margins": {
+          "joint": 0.08219367103757547,
+          "velocity": 1.2986773097641453,
+          "floor": 0.02818110642406696,
+          "collision": 0.04239495327913592
+        },
+        "termination": "converged"
+      }
+    },
+    {
+      "episode": "subject_2-20231022_201316",
+      "start_frame": 0,
+      "frames": 8,
+      "old": {
+        "arm": "iiwa14",
+        "base": {
+          "position_m": [
+            0.0,
+            -0.45,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "position_rmse_mm": 30.317723197340225,
+        "orientation_rmse_deg": 25.13627374768262,
+        "solver_converged": false,
+        "kinematic_valid": true,
+        "constraint_margins": {
+          "joint": 0.22409572344083784,
+          "velocity": 1.2929371499235134,
+          "floor": -9.992220662002893e-10,
+          "collision": 0.042887460260282464
+        },
+        "termination": "stalled"
+      },
+      "new": {
+        "arm": "iiwa14",
+        "base": {
+          "position_m": [
+            0.0,
+            -0.45,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            -90.0
+          ]
+        },
+        "position_rmse_mm": 32.1721145433405,
+        "orientation_rmse_deg": 23.0170651454623,
+        "solver_converged": true,
+        "kinematic_valid": true,
+        "constraint_margins": {
+          "joint": 0.21036074922739245,
+          "velocity": 1.2946685688408381,
+          "floor": 8.908284038211534e-07,
+          "collision": 0.04081245173934801
+        },
+        "termination": "converged"
+      }
+    },
+    {
+      "episode": "subject_2-20231022_201316",
+      "start_frame": 414,
+      "frames": 8,
+      "old": {
+        "arm": "iiwa14",
+        "base": {
+          "position_m": [
+            0.0,
+            -0.45,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "position_rmse_mm": 42.71103873671372,
+        "orientation_rmse_deg": 32.79950703384396,
+        "solver_converged": true,
+        "kinematic_valid": true,
+        "constraint_margins": {
+          "joint": 0.07409021849348552,
+          "velocity": 1.3070747653311978,
+          "floor": 1.1515780581616841e-06,
+          "collision": 0.026034626055865408
+        },
+        "termination": "converged"
+      },
+      "new": {
+        "arm": "iiwa14",
+        "base": {
+          "position_m": [
+            0.0,
+            -0.45,
+            0.0
+          ],
+          "rpy_deg": [
+            0.0,
+            0.0,
+            -90.0
+          ]
+        },
+        "position_rmse_mm": 42.85335909533816,
+        "orientation_rmse_deg": 32.80318058249469,
+        "solver_converged": true,
+        "kinematic_valid": true,
+        "constraint_margins": {
+          "joint": 0.03620195906735324,
+          "velocity": 1.3082104790539262,
+          "floor": 1.02977925900416e-06,
+          "collision": 0.021282801302179733
+        },
+        "termination": "converged"
+      }
+    }
+  ],
+  "terminal_clearance": {
+    "scope": "terminal body only at exact target; static table z=0",
+    "rows": [
+      {
+        "source": "data/numerical-research/RQ-3/default-budget-check/iiwa14.npz",
+        "minimum_z_mm": -23.69127769393994,
+        "maximum_z_mm": -9.241343549756316,
+        "per_frame_z_m": [
+          -0.02369127769393994,
+          -0.02305638694532584,
+          -0.02218248661864522,
+          -0.02102290772520933,
+          -0.020096396909979372,
+          -0.01777228479889642,
+          -0.014588533068882317,
+          -0.009241343549756316
+        ]
+      },
+      {
+        "source": "data/numerical-research/RQ-3/placement-crosscheck-20261223/subject_1_20231025_165502-338-yaw0.npz",
+        "minimum_z_mm": 70.72305399729994,
+        "maximum_z_mm": 74.42951892181622,
+        "per_frame_z_m": [
+          0.07072305399729995,
+          0.07104509385530786,
+          0.07249447803118675,
+          0.07303892828131209,
+          0.07369929716041738,
+          0.07384867910039804,
+          0.07388988521192481,
+          0.07442951892181622
+        ]
+      },
+      {
+        "source": "data/numerical-research/RQ-3/placement-crosscheck-20261223/subject_2_20231022_201316-0-yaw0.npz",
+        "minimum_z_mm": -32.04487342547024,
+        "maximum_z_mm": -16.537065761049003,
+        "per_frame_z_m": [
+          -0.032044873425470244,
+          -0.029633696043970762,
+          -0.02713052875099754,
+          -0.02456380116173206,
+          -0.0222658533658776,
+          -0.020488605396746636,
+          -0.01866758156447815,
+          -0.016537065761049005
+        ]
+      },
+      {
+        "source": "data/numerical-research/RQ-3/placement-finalcheck-20261223/subject_2_20231022_201316-414-yaw0.npz",
+        "minimum_z_mm": -33.99316612531405,
+        "maximum_z_mm": -32.54429326371873,
+        "per_frame_z_m": [
+          -0.03399316612531405,
+          -0.03349261996631202,
+          -0.03300313261681467,
+          -0.03254429326371873,
+          -0.032847359520143615,
+          -0.03287447675847846,
+          -0.033372159016956296,
+          -0.0333772372385235
+        ]
+      }
+    ]
+  }
+}
