@@ -1,21 +1,15 @@
-"""[stub] RQ-3: Cross-Embodiment Retargeting Feasibility.
-
-Which robot assemblies satisfy the declared kinematic and geometric checks?
-Protocol: paper/thesis/chapters/chapter3.tex, sec:hocap-method.
-Research question: paper/thesis/chapters/chapter1.tex, sec:rq.
-"""
-
+"""RQ3 orchestration. Use --plan or --smoke. Algorithm runs await API approval."""
 from pathlib import Path
 
-from _runner import run_cli
+from research.cli import main
 
 RESULTS_DIR = Path(__file__).resolve().with_suffix("")
 
 
 def run(results_dir: Path) -> None:
-    """Run RQ-3 measurements and write artifacts under results_dir."""
-    raise NotImplementedError("RQ-3 numerical experiment is not implemented yet")
+    """Full algorithm experiments require approval of the project API changes."""
+    raise NotImplementedError("RQ-3 full experiment execution awaits project API approval")
 
 
 if __name__ == "__main__":
-    run_cli(run, description=__doc__, results_dir=RESULTS_DIR)
+    raise SystemExit(main(3))

@@ -1,21 +1,15 @@
-"""[stub] RQ-2: Object Tracking Accuracy.
-
-How does object tracking depend on segmentation and initial pose information?
-Protocol: paper/thesis/chapters/chapter3.tex, sec:hocap-method.
-Research question: paper/thesis/chapters/chapter1.tex, sec:rq.
-"""
-
+"""RQ2 orchestration. Use --plan or --smoke. Algorithm runs await API approval."""
 from pathlib import Path
 
-from _runner import run_cli
+from research.cli import main
 
 RESULTS_DIR = Path(__file__).resolve().with_suffix("")
 
 
 def run(results_dir: Path) -> None:
-    """Run RQ-2 measurements and write artifacts under results_dir."""
-    raise NotImplementedError("RQ-2 numerical experiment is not implemented yet")
+    """Full algorithm experiments require approval of the project API changes."""
+    raise NotImplementedError("RQ-2 full experiment execution awaits project API approval")
 
 
 if __name__ == "__main__":
-    run_cli(run, description=__doc__, results_dir=RESULTS_DIR)
+    raise SystemExit(main(2))
