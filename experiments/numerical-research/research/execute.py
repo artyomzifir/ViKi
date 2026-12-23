@@ -124,6 +124,9 @@ def run(condition,ep,settings,work,archives=None):
         name=meta['object_name_by_id'][str(factors['object_slot'])]
         rows=[row for row in result if row['method']==factors['method'] and row['object_id']==name]
         return _finish(rows,started)
+    if settings.get('rq3_schema') == 'viki_rq3_v1':
+        from .rq3 import execute
+        return _finish(execute(condition,ep,settings,work),started)
     from .arm import run as solve
     from .smoke import check_clock
     times=check_clock(ep,start,frames)

@@ -93,6 +93,9 @@ def main(rq, argv=None):
                     inputs.extend(asset_paths([dict(selected.factors)['arm']] if selected else ['ur10','iiwa14']))
         if args.condition:
             inputs.append(args.protocol.resolve())
+            if rq==3 and settings.get('rq3_schema')=='viki_rq3_v1':
+                from .rq3_config import binding_paths
+                inputs.extend(binding_paths(settings,ROOT))
             if settings.get('manual_prompts'):inputs.append(Path(settings['manual_prompts']).resolve())
             for path in settings.get('segmentation_runs',{}).values():
                 source=Path(path).resolve()

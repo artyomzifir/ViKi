@@ -90,11 +90,12 @@ def settings(ablation, quick=False):
     return weights,opts
 
 
-def sequential(kin,p,r,confidence,dt,weights,options):
+def sequential(kin,p,r,confidence,dt,weights,options,diagnostics=None):
     """Production batch solve on one frame, with explicit causal speed bounds."""
     lo,hi=kin.q_min.copy(),kin.q_max.copy()
     prev=kin.q_reference.copy(); result=[]
     converged=True
+    iterations=0; repair=0.0; terminations=[]
     try:
         for t in range(len(p)):
             if t:
@@ -103,11 +104,17 @@ def sequential(kin,p,r,confidence,dt,weights,options):
             if confidence[t]>0:
                 solved=solve_trajectory(kin,p[t:t+1],r[t:t+1],confidence[t:t+1],dt,
                     weights,options,initial_q=prev[None])
+                if diagnostics is not None:
+                    iterations += solved.iterations
+                    repair=max(repair,solved.velocity_repair_max_rad)
+                    terminations.append(solved.termination_reason)
                 prev=solved.q[0].copy()
                 converged &= bool(getattr(solved,'converged',False))
             result.append(prev.copy())
     finally:
         kin.q_min,kin.q_max=lo,hi
+    if diagnostics is not None:
+        diagnostics.update(iterations=iterations,velocity_repair_max_rad=repair,frame_terminations=terminations)
     return np.asarray(result),converged
 
 
@@ -130,8 +137,9 @@ def run(ep,points,times,arm,method,ablation,base,*,quick=False,confidence=None,
     if ablation=='C4':omega=(omega>0).astype(float)
     weights,opts=settings(ablation,quick)
     cfg,kin=kinematics(arm,base,constrained=method!='B3',tracking_frame=tracking_frame)
+    diagnostics={}
     if method in ('B1','B2'):
-        q_raw,converged=sequential(kin,target_p,target_r,omega,dt,weights,opts)
+        q_raw,converged=sequential(kin,target_p,target_r,omega,dt,weights,opts,diagnostics)
         q=q_raw.copy()
         if method=='B2':
             window=min(7,len(q) if len(q)%2 else len(q)-1)
@@ -139,11 +147,13 @@ def run(ep,points,times,arm,method,ablation,base,*,quick=False,confidence=None,
             q=np.clip(q,kin.q_min,kin.q_max)
         termination='framewise'
     elif method in ('B3','B4'):
+        opts=replace(opts,collision_enabled=method=='B4')
         solved=solve_trajectory(kin,target_p,target_r,omega,dt,weights,
-                               replace(opts,collision_enabled=method=='B4'))
+                               opts)
         q=q_raw=solved.q
         termination=solved.termination_reason
         converged=solved.converged
+        diagnostics.update(iterations=solved.iterations,velocity_repair_max_rad=solved.velocity_repair_max_rad)
     else:raise ValueError('unknown IK method')
     # All variants, including B3, are rechecked with the same full geometry.
     _,check=kinematics(arm,base,constrained=True,tracking_frame=tracking_frame)
@@ -160,9 +170,10 @@ def run(ep,points,times,arm,method,ablation,base,*,quick=False,confidence=None,
         base=base,quadratic_loss=ablation=='C5',quick=quick,solver_converged=bool(converged),
         kinematic_valid=all(np.isfinite(v) and v>=-1e-7 for v in margins.values()),
         constraint_tolerance=1e-7)
+    info.update(diagnostics)
     info['weights']=asdict(weights)
     info['options']=asdict(opts)|{'huber_delta':'infinity' if np.isinf(opts.huber_delta) else opts.huber_delta}
     assets=[str(g.meshPath) for g in check.robot.collision_model.geometryObjects if g.meshPath]
-    return dict(q=q,q_raw=q_raw,timestamps=times,achieved_position=ap,
+    return dict(q=q,q_raw=q_raw,confidence=omega,timestamps=times,achieved_position=ap,
                 achieved_rotation=ar,target_position=p,target_rotation=r,valid=valid,
                 joint_names=np.asarray(cfg.joint_names)), info, assets

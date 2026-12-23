@@ -1,0 +1,259 @@
+{
+  "schema": "viki_rq3_protocol_v1",
+  "status": "prepared_candidate",
+  "version": "rq3-v1",
+  "dataset": "HO-Cap only",
+  "world_frame": "hocap_tag_1",
+  "splits": {
+    "H28": [
+      "subject_1-20231025_165502",
+      "subject_1-20231025_165807",
+      "subject_2-20231022_201942",
+      "subject_7-20231023_162803",
+      "subject_1-20231025_170105",
+      "subject_1-20231025_170650",
+      "subject_1-20231025_170959",
+      "subject_2-20231022_201316",
+      "subject_2-20231022_202617",
+      "subject_2-20231023_163929",
+      "subject_3-20231024_154531",
+      "subject_3-20231024_155008",
+      "subject_3-20231024_161209",
+      "subject_3-20231024_161937",
+      "subject_3-20231024_162327",
+      "subject_3-20231024_162756",
+      "subject_4-20231026_163223",
+      "subject_4-20231026_164812",
+      "subject_5-20231027_112303",
+      "subject_6-20231025_110646",
+      "subject_6-20231025_111118",
+      "subject_6-20231025_112546",
+      "subject_7-20231022_193506",
+      "subject_8-20231024_180651",
+      "subject_9-20231027_123403",
+      "subject_9-20231027_123725",
+      "subject_9-20231027_124057",
+      "subject_9-20231027_125315"
+    ],
+    "D9": [
+      "subject_1-20231025_165502",
+      "subject_1-20231025_165807",
+      "subject_2-20231022_201942",
+      "subject_1-20231025_170105",
+      "subject_1-20231025_170650",
+      "subject_1-20231025_170959",
+      "subject_2-20231022_201316",
+      "subject_2-20231022_202617",
+      "subject_2-20231023_163929"
+    ],
+    "E19": [
+      "subject_7-20231023_162803",
+      "subject_3-20231024_154531",
+      "subject_3-20231024_155008",
+      "subject_3-20231024_161209",
+      "subject_3-20231024_161937",
+      "subject_3-20231024_162327",
+      "subject_3-20231024_162756",
+      "subject_4-20231026_163223",
+      "subject_4-20231026_164812",
+      "subject_5-20231027_112303",
+      "subject_6-20231025_110646",
+      "subject_6-20231025_111118",
+      "subject_6-20231025_112546",
+      "subject_7-20231022_193506",
+      "subject_8-20231024_180651",
+      "subject_9-20231027_123403",
+      "subject_9-20231027_123725",
+      "subject_9-20231027_124057",
+      "subject_9-20231027_125315"
+    ]
+  },
+  "input": {
+    "profile": "hocap-mediapipe-triangulated-v1/F5/T3",
+    "source": "pinned RQ1 eight-view T3 artifact; CLN only after equality within 1e-7m",
+    "confidence": "CLN omega, or mean palm confidence for a differing RQ1 artifact",
+    "landmark_ids": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20
+    ],
+    "palm_ids": [
+      0,
+      5,
+      9,
+      17
+    ],
+    "clock": "raw sync_us, unchanged",
+    "missing": "finite solver placeholders have zero confidence and are excluded from observed metrics",
+    "hand_to_ee_rpy_deg": {
+      "left": [
+        -175.675,
+        15.45,
+        -47.922
+      ],
+      "right": [
+        4.325,
+        15.45,
+        -47.922
+      ]
+    }
+  },
+  "matrix": {
+    "main": 1456,
+    "D9": 468,
+    "E19": 988,
+    "perception": 112,
+    "additional_common_confidence": 112,
+    "applicability": {
+      "B1": [
+        "C0",
+        "C3",
+        "C4",
+        "C5",
+        "C6"
+      ],
+      "B2": [
+        "C0",
+        "C3",
+        "C4",
+        "C5",
+        "C6"
+      ],
+      "B3": [
+        "C0",
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7"
+      ],
+      "B4": [
+        "C0",
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7"
+      ]
+    }
+  },
+  "placement_file": "bases.json",
+  "acceptance": {
+    "status": "proposed",
+    "position_frame_mm": 50.0,
+    "orientation_frame_deg": 25.0,
+    "position_rmse_mm": 30.0,
+    "orientation_rmse_deg": 15.0,
+    "minimum_source_coverage": 1.0,
+    "joint_epsilon_rad": 1e-07,
+    "velocity_epsilon_rad_s": 1e-07,
+    "geometry_epsilon_m": 1e-07
+  },
+  "selection_policy": {
+    "status": "proposed",
+    "equal_robot_weight": true,
+    "unit": "participant_mean_of_episode_metrics",
+    "order": [
+      "episode_accepted",
+      "position_rmse_mm",
+      "orientation_rmse_deg",
+      "jerk_rms",
+      "solve_seconds",
+      "ID"
+    ],
+    "tie_quantization": {
+      "episode_accepted": 1e-09,
+      "position_rmse_mm": 0.001,
+      "orientation_rmse_deg": 0.001,
+      "jerk_rms": 1e-06,
+      "solve_seconds": 0.001
+    },
+    "feasible": "all mandatory D9 episodes accepted on both arms"
+  },
+  "solve": {
+    "max_iterations": 40,
+    "initialization": "existing model home_q; no synthetic approach frames",
+    "velocity_scale": 1,
+    "uniform_clock_tolerance_seconds": 2e-06,
+    "weights": {
+      "position": 1.0,
+      "orientation": 0.01,
+      "velocity": 0.002,
+      "acceleration": 2e-05,
+      "posture": 0.0001
+    },
+    "options": {
+      "huber_delta": 0.05,
+      "confidence_floor": 0.05,
+      "lm_damping": 1e-05,
+      "max_step_rad": 0.2,
+      "convergence_rad": 0.001,
+      "qp_solver": "osqp",
+      "qp_tolerance": null,
+      "collision_buffer_m": 0.0,
+      "floor_buffer_m": 0.0
+    },
+    "ablations": {
+      "C0": "all applicable terms",
+      "C1": "velocity weight 0",
+      "C2": "acceleration weight 0",
+      "C3": "posture weight 0",
+      "C4": "omega=(omega>0), preserve missing mask",
+      "C5": "huber_delta=infinity, exactly quadratic",
+      "C6": "orientation weight 0; still score angle",
+      "C7": "velocity and acceleration weights 0"
+    },
+    "B1": "single-frame solves with causal q velocity bounds",
+    "B2": "same q_raw as B1; SG window<=7 polyorder2 then joint clipping, every stage retained and scored",
+    "B3": "batch, floor and collision disabled during solving",
+    "B4": "batch with full geometry constraints"
+  },
+  "scoring": {
+    "command_source": "saved arm.npz; recompute FK independently",
+    "collision": "all retained pairs, including those outside optimizer nearest8",
+    "geometry": "table z=0, fixed pedestal excluded; same model policy for all B",
+    "velocity": "actual per-segment clock",
+    "smoothness": "successive finite differences at interval midpoints; RMS norm and per-axis RMS",
+    "acceptance": "all mandatory frames and segments pass kinematics, coverage and accuracy; solver convergence separate",
+    "numerical_repair": "record solver velocity repair max; pre-repair commands unavailable when correction nonzero",
+    "reach": "triangle-inequality outer bound along flange ancestors; interior does not prove pose reachability"
+  },
+  "report": {
+    "unit": "episode, then participant; equal arms for common D9 selection",
+    "bootstrap": {
+      "repetitions": 10000,
+      "seed": 2026,
+      "unit": "participant cluster"
+    },
+    "p95": "per-episode P95; never average as global P95",
+    "E19": "no method selection; placement history included H28, so do not claim fully blind placement"
+  },
+  "prerequisites": [
+    "full D9 placement validation, explicitly launched later",
+    "freeze placement, acceptance and selection policy before final D9 method selection/E19",
+    "complete D9 matrix for actual common and UR10 choices",
+    "3.4 diagnostic overrides limited to 4-16 frames of D9, no method selection"
+  ]
+}
