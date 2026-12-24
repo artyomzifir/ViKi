@@ -1,0 +1,332 @@
+{
+  "started_utc": "2026-12-24T07:58:43.556623+00:00",
+  "finished_utc": "2026-12-24T07:58:50.193437+00:00",
+  "scope": "RQ3.1–3.3 D9; all 468 requests attempted; E19 and 3.4 not run",
+  "states": {
+    "complete": 449,
+    "failed": 19
+  },
+  "integrity_errors": [],
+  "quality": {
+    "completed": 449,
+    "accepted": 18,
+    "kinematic": 218,
+    "accuracy": 87,
+    "converged": 220
+  },
+  "failed_by_ablation": {
+    "C7": 19
+  },
+  "active": [],
+  "common_episodes": [
+    "subject_1-20231025_165502",
+    "subject_1-20231025_165807",
+    "subject_1-20231025_170105",
+    "subject_1-20231025_170650",
+    "subject_1-20231025_170959",
+    "subject_2-20231022_201316",
+    "subject_2-20231022_201942",
+    "subject_2-20231022_202617",
+    "subject_2-20231023_163929"
+  ],
+  "common_c0": [
+    {
+      "arm": "ur10",
+      "method": "B1",
+      "position_mm": 8.134119849254908,
+      "orientation_deg": 7.970394571726738,
+      "reference_position_mm": 13.795060207393636,
+      "reference_orientation_deg": 10.172127374471469,
+      "jerk": 1988.4080134976311,
+      "seconds": 105.08916978379948,
+      "kinematic_frame_fraction": 0.9377545932798372,
+      "accuracy_frame_fraction": 0.9829901529522052,
+      "n": 9,
+      "accepted": 0,
+      "kinematic": 0,
+      "accuracy": 2,
+      "converged": 2,
+      "source_coverage_min": 1.0,
+      "floor_min_m": -9.999986116948634e-10,
+      "velocity_min_rad_s": -0.027975523383637846,
+      "position_max_mm": 65.64311197431446,
+      "orientation_max_deg": 45.18779954034274
+    },
+    {
+      "arm": "ur10",
+      "method": "B2",
+      "position_mm": 8.111898199076004,
+      "orientation_deg": 7.997016757404901,
+      "reference_position_mm": 13.717731709904072,
+      "reference_orientation_deg": 10.1169799486355,
+      "jerk": 595.2587028781555,
+      "seconds": 105.08916978379948,
+      "kinematic_frame_fraction": 0.897879072683208,
+      "accuracy_frame_fraction": 0.9828455806913018,
+      "n": 9,
+      "accepted": 0,
+      "kinematic": 0,
+      "accuracy": 2,
+      "converged": 2,
+      "source_coverage_min": 1.0,
+      "floor_min_m": -0.0021972480971232805,
+      "velocity_min_rad_s": -0.7613080592474608,
+      "position_max_mm": 63.379823079792,
+      "orientation_max_deg": 44.72200278697393
+    },
+    {
+      "arm": "ur10",
+      "method": "B3",
+      "position_mm": 16.651764929902114,
+      "orientation_deg": 21.96987145080184,
+      "reference_position_mm": 18.378601296751352,
+      "reference_orientation_deg": 21.8638201781458,
+      "jerk": 3.2946820881622143,
+      "seconds": 14.42235136712361,
+      "kinematic_frame_fraction": 0.9708995526711028,
+      "accuracy_frame_fraction": 0.8045119056404633,
+      "n": 9,
+      "accepted": 0,
+      "kinematic": 7,
+      "accuracy": 0,
+      "converged": 9,
+      "source_coverage_min": 1.0,
+      "floor_min_m": -0.12372019487029012,
+      "velocity_min_rad_s": 1.0400737950614447,
+      "position_max_mm": 101.09200678433368,
+      "orientation_max_deg": 176.51758952407798
+    },
+    {
+      "arm": "ur10",
+      "method": "B4",
+      "position_mm": 15.953086703177247,
+      "orientation_deg": 19.80439947812211,
+      "reference_position_mm": 17.849723353237138,
+      "reference_orientation_deg": 19.71276913170883,
+      "jerk": 3.306982508151739,
+      "seconds": 440.77193423807455,
+      "kinematic_frame_fraction": 1.0,
+      "accuracy_frame_fraction": 0.8378383901432896,
+      "n": 9,
+      "accepted": 0,
+      "kinematic": 9,
+      "accuracy": 0,
+      "converged": 9,
+      "source_coverage_min": 1.0,
+      "floor_min_m": 0.004881313144809787,
+      "velocity_min_rad_s": 1.0393928289562522,
+      "position_max_mm": 100.0654328820212,
+      "orientation_max_deg": 179.2245012125695
+    },
+    {
+      "arm": "iiwa14",
+      "method": "B1",
+      "position_mm": 5.615430781388134,
+      "orientation_deg": 4.975349632898432,
+      "reference_position_mm": 12.18741283238652,
+      "reference_orientation_deg": 10.507806037213253,
+      "jerk": 1856.9941387939264,
+      "seconds": 170.8645489544001,
+      "kinematic_frame_fraction": 0.8681429915006806,
+      "accuracy_frame_fraction": 0.9931196913732356,
+      "n": 9,
+      "accepted": 0,
+      "kinematic": 0,
+      "accuracy": 4,
+      "converged": 0,
+      "source_coverage_min": 1.0,
+      "floor_min_m": -9.998669392441428e-10,
+      "velocity_min_rad_s": -0.029816630835567626,
+      "position_max_mm": 63.89833656891104,
+      "orientation_max_deg": 35.66574401729231
+    },
+    {
+      "arm": "iiwa14",
+      "method": "B2",
+      "position_mm": 5.628573638302189,
+      "orientation_deg": 5.0280124235548485,
+      "reference_position_mm": 12.126707807638848,
+      "reference_orientation_deg": 10.458138721045795,
+      "jerk": 577.1752301103621,
+      "seconds": 170.8645489544001,
+      "kinematic_frame_fraction": 0.8842530496138499,
+      "accuracy_frame_fraction": 0.9932262482314647,
+      "n": 9,
+      "accepted": 0,
+      "kinematic": 0,
+      "accuracy": 3,
+      "converged": 0,
+      "source_coverage_min": 1.0,
+      "floor_min_m": -0.0020862018775888447,
+      "velocity_min_rad_s": -0.7936458299552296,
+      "position_max_mm": 64.33588492397404,
+      "orientation_max_deg": 35.653387779092846
+    },
+    {
+      "arm": "iiwa14",
+      "method": "B3",
+      "position_mm": 17.912338674314196,
+      "orientation_deg": 14.18160335195347,
+      "reference_position_mm": 19.69506888140952,
+      "reference_orientation_deg": 15.376634239747764,
+      "jerk": 3.403768561499469,
+      "seconds": 19.038672811899595,
+      "kinematic_frame_fraction": 0.9729120357096812,
+      "accuracy_frame_fraction": 0.9164795781659989,
+      "n": 9,
+      "accepted": 0,
+      "kinematic": 4,
+      "accuracy": 1,
+      "converged": 9,
+      "source_coverage_min": 1.0,
+      "floor_min_m": -0.044782754613643797,
+      "velocity_min_rad_s": 0.2686553957884228,
+      "position_max_mm": 107.31232076883991,
+      "orientation_max_deg": 51.9883619708451
+    },
+    {
+      "arm": "iiwa14",
+      "method": "B4",
+      "position_mm": 18.45458740109992,
+      "orientation_deg": 14.68128712700894,
+      "reference_position_mm": 20.26502800167223,
+      "reference_orientation_deg": 15.892635095654782,
+      "jerk": 3.385920715277479,
+      "seconds": 1251.349452567523,
+      "kinematic_frame_fraction": 1.0,
+      "accuracy_frame_fraction": 0.9001895657119479,
+      "n": 9,
+      "accepted": 1,
+      "kinematic": 9,
+      "accuracy": 1,
+      "converged": 5,
+      "source_coverage_min": 1.0,
+      "floor_min_m": -9.973806225360704e-10,
+      "velocity_min_rad_s": 0.26528688779415166,
+      "position_max_mm": 106.38576420730922,
+      "orientation_max_deg": 51.972620305287855
+    }
+  ],
+  "numeric_repairs": {
+    "conditions": 33,
+    "max_correction_rad": 0.000294203055702158,
+    "pre_commands_available": false
+  },
+  "accepted_variants": [
+    {
+      "episode": "subject_1-20231025_165502",
+      "arm": "iiwa14",
+      "method": "B3",
+      "ablation": "C7"
+    },
+    {
+      "episode": "subject_1-20231025_165807",
+      "arm": "ur10",
+      "method": "B3",
+      "ablation": "C7"
+    },
+    {
+      "episode": "subject_1-20231025_165807",
+      "arm": "ur10",
+      "method": "B4",
+      "ablation": "C7"
+    },
+    {
+      "episode": "subject_2-20231022_201942",
+      "arm": "ur10",
+      "method": "B3",
+      "ablation": "C7"
+    },
+    {
+      "episode": "subject_2-20231022_201942",
+      "arm": "ur10",
+      "method": "B4",
+      "ablation": "C7"
+    },
+    {
+      "episode": "subject_2-20231022_201942",
+      "arm": "iiwa14",
+      "method": "B4",
+      "ablation": "C1"
+    },
+    {
+      "episode": "subject_2-20231022_201942",
+      "arm": "iiwa14",
+      "method": "B4",
+      "ablation": "C7"
+    },
+    {
+      "episode": "subject_1-20231025_170105",
+      "arm": "iiwa14",
+      "method": "B4",
+      "ablation": "C7"
+    },
+    {
+      "episode": "subject_2-20231022_201316",
+      "arm": "iiwa14",
+      "method": "B4",
+      "ablation": "C1"
+    },
+    {
+      "episode": "subject_2-20231022_202617",
+      "arm": "iiwa14",
+      "method": "B4",
+      "ablation": "C1"
+    },
+    {
+      "episode": "subject_2-20231022_202617",
+      "arm": "iiwa14",
+      "method": "B4",
+      "ablation": "C7"
+    },
+    {
+      "episode": "subject_2-20231023_163929",
+      "arm": "iiwa14",
+      "method": "B4",
+      "ablation": "C0"
+    },
+    {
+      "episode": "subject_2-20231023_163929",
+      "arm": "iiwa14",
+      "method": "B4",
+      "ablation": "C1"
+    },
+    {
+      "episode": "subject_2-20231023_163929",
+      "arm": "iiwa14",
+      "method": "B4",
+      "ablation": "C2"
+    },
+    {
+      "episode": "subject_2-20231023_163929",
+      "arm": "iiwa14",
+      "method": "B4",
+      "ablation": "C3"
+    },
+    {
+      "episode": "subject_2-20231023_163929",
+      "arm": "iiwa14",
+      "method": "B4",
+      "ablation": "C4"
+    },
+    {
+      "episode": "subject_2-20231023_163929",
+      "arm": "iiwa14",
+      "method": "B4",
+      "ablation": "C5"
+    },
+    {
+      "episode": "subject_2-20231023_163929",
+      "arm": "iiwa14",
+      "method": "B4",
+      "ablation": "C7"
+    }
+  ],
+  "status": "finished_with_solver_failures",
+  "requested": 468,
+  "accepted_over_requested": 0.038461538461538464,
+  "source_artifacts_root": "data/numerical-research/RQ-3",
+  "aggregation": "episode metrics, then equal participant means; two development participants; no inferential significance claimed",
+  "selection_status": "no variant accepted on every required episode for both arms; automatic selector not used",
+  "elapsed_seconds": 17881.42397
+}

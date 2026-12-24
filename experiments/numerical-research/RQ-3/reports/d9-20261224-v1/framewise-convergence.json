@@ -1,0 +1,16 @@
+[
+  {
+    "arm": "ur10",
+    "frames": 8709,
+    "converged": 7690,
+    "max_iterations": 94,
+    "stalled": 925
+  },
+  {
+    "arm": "iiwa14",
+    "frames": 8709,
+    "converged": 8367,
+    "max_iterations": 140,
+    "stalled": 202
+  }
+]

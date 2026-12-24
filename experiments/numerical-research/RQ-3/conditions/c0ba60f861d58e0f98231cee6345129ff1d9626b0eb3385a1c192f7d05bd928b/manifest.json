@@ -1,0 +1,82 @@
+{
+  "specification": {
+    "schema": "viki_numerical_research_v1",
+    "rq": 3,
+    "mode": "condition",
+    "episode": "subject_2-20231022_201942",
+    "start_frame": 0,
+    "frames": 1561,
+    "condition_key": "c0ba60f861d58e0f98231cee6345129ff1d9626b0eb3385a1c192f7d05bd928b"
+  },
+  "code_sha256": "accdba206b44acea77615b7ca5eb4037a14a016d4489675c92e16e0a3fc63934",
+  "inputs": {
+    "tools/hocap_pnp_plan.json": "7c03404dd186c20021bb9eb0bfec0650608f97b5c08e1aa68befc6598ba38984",
+    "data/datasets/hocap_eightview/subject_2_20231022_201942_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/meta.json": "a2cba3b285369bf0b183e8e02c0801f8ba3706ebef96469df81d37210de139d0",
+    "data/datasets/hocap_eightview/subject_2_20231022_201942_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/raw/timestamps.json": "5b99926d9f2e77b6c0a7ee66b9965d2d7aa98eb1f35e0ef44a7ff8445d6c3d7e",
+    "data/datasets/hocap_eightview/subject_2_20231022_201942_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/cln.npz": "d38b1c4bca0d84848071dbae78c0b399eae07a86b79d7a9a24d72915fba1d6d3",
+    "data/datasets/hocap_eightview/subject_2_20231022_201942_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/gt/joints3d_world.npz": "eb5a9e396c4b8d855fc91b2165612a2dfb6653af826d6e14725120d6b79f9ab1",
+    "data/datasets/hocap_eightview/subject_2_20231022_201942_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/rec.npz": "7ff4b2c4d3e3ac4f1bb3fee436393c952c1a471f7c52b12d54cd02a8f3cb5144",
+    "data/datasets/hocap_eightview/subject_2_20231022_201942_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/raw/intrinsics.json": "c1d3a73e7c5c1c613a0cc4418e0644475b49f094b5e5e04c3d50bc3786662487",
+    "data/datasets/hocap_eightview/subject_2_20231022_201942_105322251564-043422252387-037522251142-105322251225-108222250342-117222250549-046122250168-115422250549/raw/extrinsics.json": "ef56dd43a1059b94b374b71139dd201f6b154cae1e456b7ad4412f5d629a5b79",
+    "models/robot_descriptions/ur_description/meshes/ur10/collision/base.stl": "c2049e55f6ddbd827d89342c5e3d277b62493db681d28f44ca555db1a288e2cf",
+    "models/robot_descriptions/ur_description/meshes/ur10/collision/forearm.stl": "dc90009a4863cbdb350f2a40e40ca25db0ddba1eb6811e0e0d3c914293f365d0",
+    "models/robot_descriptions/ur_description/meshes/ur10/collision/shoulder.stl": "8f2b5085694ffb5208da1099bd9c5b381155a82c5fec1bc72bb050f3c30c0ece",
+    "models/robot_descriptions/ur_description/meshes/ur10/collision/upperarm.stl": "c84a410a76cf8d25e1d830d9033a4e501fb16baeb2bf0116367a0cdb98c75fbb",
+    "models/robot_descriptions/ur_description/meshes/ur10/collision/wrist1.stl": "c33737b72a82d61a9d4b1c3abb75eab8349e935c60340f59b7d1ed004ac16142",
+    "models/robot_descriptions/ur_description/meshes/ur10/collision/wrist2.stl": "8070916b9042dce67c85fccaa94fa60308722945405a58abc6070c1bb8de9bb9",
+    "models/robot_descriptions/ur_description/meshes/ur10/collision/wrist3.stl": "07401ab0442bb02772aca606889146ff5fc0b30c8f037e4b2878cfefb1b7c443",
+    "models/robot_descriptions/ur_description/meshes/ur10/visual/base.dae": "30a52b32d9ac63403a18829d20d13447e08b298727c7c3c038212c6937051ddb",
+    "models/robot_descriptions/ur_description/meshes/ur10/visual/forearm.dae": "d371c043095a04436ae058c47cd923c551937cfb44cc9a144a2053e0cf1691d4",
+    "models/robot_descriptions/ur_description/meshes/ur10/visual/shoulder.dae": "ab45cd1eb68fc34814cff13ec1593456c03cea009812d7541b90dca098e5ee37",
+    "models/robot_descriptions/ur_description/meshes/ur10/visual/upperarm.dae": "ee7f0295d1e8e26856344b02cc9aef28f530b854b1700640f92925847b4c13bc",
+    "models/robot_descriptions/ur_description/meshes/ur10/visual/wrist1.dae": "572e276ae8a561c0d722f54279d4c1bb071619e61fd25452f25017f055297aa9",
+    "models/robot_descriptions/ur_description/meshes/ur10/visual/wrist2.dae": "456996b0d0fa07b6f37b2cb14c035e354de74cfc4899abc4c2cbd7dfd51a933a",
+    "models/robot_descriptions/ur_description/meshes/ur10/visual/wrist3.dae": "c95c7ce0d53114c39d896ba350d832ece99498a0e2a25d9b3eff4f7d1637c347",
+    "models/robot_descriptions/xacrodoc/ur10_official_description/ur10_official_description-8f7b2de07c06b20e.urdf": "9360da812550b4383d1fde09d8a221b5570362a1682cef017b0ebc1d0a9b79bd",
+    "data/numerical-research/RQ-3/prepared-matrix-v2/c0ba60f861d58e0f98231cee6345129ff1d9626b0eb3385a1c192f7d05bd928b.json": "69cc0df33279d2795187b7b16abe984f6d5962e7feef36db178b433b38005956",
+    "data/numerical-research/RQ-1/artifacts/4418b33c12a627052315486613b132636056699587ea07df4a2bfd6aaccefdc4/hand.npz": "27ca83ae4f6039b3b6e806071a5cbcfc5f1913cd5147c3225678f92bf032ab5e",
+    "experiments/numerical-research/RQ-1/conditions/414a98f9277fd92b35a43b3ff99fcae0c898b7a6f0cecff368eac6ea215cd357/manifest.json": "0dc6ea46a7d689b901f482bd75a73db3fcf09eb6960f7b17f4ce8103245ac151",
+    "data/numerical-research/RQ-3/prepared-matrix-v2/geometry.json": "eeb119ae433f3071faddbd2998b4f346a3fe9af4a28dafb140d39896d6d3a12f",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/collision/link_6.obj": "bfdba14c8462325caec427fe73ace2bbb24e4c604305840371c7b13ed1011ab1",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/collision/link_7.obj": "cafe5f56d19435c9858398856ebb7fca04028bdd801b10bc1193fe0355826b4b",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/band.obj": "02cf16a93140489da3b05ce6bb30c5498bedaa5e5a77e56850ddbedb8d1ed23e",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/kuka.obj": "204a82d597d450f2a207731f8e3c17089f2de5a54c0d61feac454e96e325b834",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_0.obj": "6b607f6b5a601874863897ebfbb9821eb0c831c3115bca8350bf7856db6aaeee",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_1.obj": "47a82247b647639c3e1f384ce5b980d374323ca737d6ebc87447667a71981798",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_2_grey.obj": "842b8c3a9148b2fdf9c57ddfd80b595f8251792f94b71276dc9ce9a16674ba1a",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_2_orange.obj": "0d2d8829d89aa888ee04b0d97bed5f215fa0d9fd03d0d4cee2b2e0c8dd3c0124",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_3.obj": "b02d157e8090d82bfb78e7fd4dcd351033e0a5d7bb1937da01e66e7ff91a03a8",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_4_grey.obj": "e4555ea6954fffa40174baee25e6dd1b9efcc3eaf830b6e91d13e2ddc10b414a",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_4_orange.obj": "ef4cf2102e9df98636ff03b82d49d914a6e730b299b0a982d64947f038136cb7",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_5.obj": "f0eef60cddf06e46bd943abcc49ada87510f095f2840bc9c117ed7a2b1a6a787",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_6_grey.obj": "5b5f9883d4fc181c7aa06cb2037debfa4ca857fa0c3a5d55f8fd3e34d38c3100",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_6_orange.obj": "54aa0141e7f48497302f45daf074fd5c69320c620618c12fa76e8841c2a8a9fc",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/meshes/visual/link_7.obj": "7307d0c852715ea234e575a0617ea2d8faf053469e7b823ac0c7c6c4dff36dad",
+    "models/robot_descriptions/drake/manipulation/models/iiwa_description/urdf/iiwa14_primitive_collision.urdf": "94a986da7077a211ea9a869cf25a61ed414b975ec59f564359f12b09e016ba34",
+    "experiments/numerical-research/RQ-3/bases.json": "151b580ad771a323c8ed11f5aa8e29c748bab9820827e0c275569fa8447b1108"
+  },
+  "run_key": "af56ad0c07754719e6bf1f1c082e0fecaa33dc1b1c74fe1f6f303e0d4f888f75",
+  "status": "complete",
+  "attempts": [
+    {
+      "started_utc": "2026-12-23T17:26:55.427143+00:00",
+      "status": "complete",
+      "reused_outputs": false,
+      "finished_utc": "2026-12-23T17:29:20.117214+00:00"
+    }
+  ],
+  "git_sha": null,
+  "artifacts_path": "/app/data/numerical-research/RQ-3/artifacts/af56ad0c07754719e6bf1f1c082e0fecaa33dc1b1c74fe1f6f303e0d4f888f75",
+  "condition_status": "complete",
+  "artifact_outputs": {
+    "data/numerical-research/RQ-3/artifacts/af56ad0c07754719e6bf1f1c082e0fecaa33dc1b1c74fe1f6f303e0d4f888f75/metrics.json": "c7799f6cc1a467c79c5a33358d231f5b755f5d7c5a6531c78e70ed78605dcb5a",
+    "data/numerical-research/RQ-3/artifacts/af56ad0c07754719e6bf1f1c082e0fecaa33dc1b1c74fe1f6f303e0d4f888f75/checks.npz": "4c79bbe72ef44421360135cd97723b3746454dbf6e6602a33538729a342c4579",
+    "data/numerical-research/RQ-3/artifacts/af56ad0c07754719e6bf1f1c082e0fecaa33dc1b1c74fe1f6f303e0d4f888f75/arm.npz": "45b718beea67b77b13718c66613cfdaa3d23daae4a94678a15d637e03bdf01e8"
+  },
+  "outputs": {
+    "failures.csv": "2477391077003d0bcf5ea5fc84b7397a1e7b80181baea8473820a3fd2b61e945",
+    "protocol.json": "62f7ad9a8f5e85228c5c0e4aabc7ab9d02abbddeee5110a96d39b8b014088d51",
+    "results.csv": "6f7db37068c38e0e0eda7e26817a560fb52f5734c809901def3c568a7cf498b6",
+    "summary.json": "a938edb4e34a8beb9a43fe3b0b63786f4ca568a1f5b7012b5abbd5c0ba71cb3c"
+  }
+}

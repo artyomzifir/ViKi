@@ -1,0 +1,32 @@
+{
+  "schema": "viki_rq3_completed_d9_report_v1",
+  "created_utc": "2026-12-24T08:02:12.791319+00:00",
+  "IK_executed_for_report": false,
+  "git_sha": "7f614d3d6a753db14ea485cddac50365caf2a3d7",
+  "code_sha256": "accdba206b44acea77615b7ca5eb4037a14a016d4489675c92e16e0a3fc63934",
+  "source_analysis": "data/numerical-research/RQ-3/analysis/completed-d9-20261224T075843Z",
+  "source_manifest_count": 468,
+  "source_index_sha256": "1dd1410e9ad4c530907d4d4ca4492fe5fe8aa772e37544922ee8019bff40e544",
+  "files": {
+    "c0-tradeoff.pdf": "b71df8519e9d811e1b60b0a83ecacdcb0358f7ef86b8c0a71c2baf811916a0b8",
+    "results.csv": "57b9437d7fff44e78f477a8b1e8aaef07d0c6e4d7e8e8cd9d81b6538efc83c18",
+    "framewise-convergence.json": "0dddfd659a0fdf6fe0e7fdd12a56ff067da619efc72ff72a80c4beec6bd1b6dc",
+    "failures.csv": "9464c8a45f5c8784f88abb9bc08dbe5bb51b8411c70570877c2699930beeee8b",
+    "episodes-c0.csv": "bc8a72c32e9b813d5b1fc1afb62133dbc1e2dd5ed36b5cbbb16c066abd549eb7",
+    "source-manifests.json": "ccc99c7a1c9e4f950087b6af51b5eaff004a3ee37352c2db37e73717569a206d",
+    "README.md": "c295d0435d9fbd68cae6b51be7e774548cb711581d6e73198bb14040f5a68818",
+    "acceptance-policy.json": "ace9b16ef60fc4d2070b6f204dad7e5607e9e4606ce476a18f7e0195b9632abf",
+    "participants.csv": "03c4f6777e7121e942e5c182dc54504efaae4260951d3d332bd20eabaf27dceb",
+    "summary.json": "023261bf3a45b1056889290f3e75761ce2ea95a85a9a54002a08592f67d71b55",
+    "c0-tradeoff.png": "7e27f60fa8938dbe8ceb39c2b81bd6a6fc3e836c41d081860336621c1a0a5ac7",
+    "filter-pairs.csv": "c60853fdfe87235569682936340edd0838483e3e37e8a9ede4ef7872e59653e4",
+    "protocol.json": "0b5b4340ab39ea51107645cb1dfaa828b71f32899081e01afdac7963077d3b82",
+    "paired-ablations.csv": "2b00bbe10aded9f25273dd4dcd89d1ccfc0cea214c651a32ab8440dd1abf87ce",
+    "c0-frame-violations.json": "22d9003041c8b3b3e136d70a3c2b6cf7cab2ae0c4e125e2cfaaedf5072be675f",
+    "groups.csv": "5e1fe5113eeaef2638a3c3f6c0ba7ab61b4247082dcd1985f178d38985101e98"
+  },
+  "discussion_document": {
+    "path": "docs/2026-12-24-rq3-d9-results.md",
+    "sha256": "e9a98648533453b203cbf784f60b9a278e314e0bcbce0414418c6c4f268eb0ef"
+  }
+}
