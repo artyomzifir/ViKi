@@ -49,7 +49,9 @@ def geometry_manifest(placement, root=ROOT):
 
 def generate(dataset, out, *, phase='matrix', subset='H28', episodes=None,
              frames=None, start=0, bases=DEFAULT_BASES, selection=None, common=False,
-             diagnostic_method=None, diagnostic_ablation='C0', results=None, root=ROOT):
+             diagnostic_method=None, diagnostic_ablation='C0', results=None,
+             solver_options=None, weight_overrides=None, methods=None, ablations=None,
+             root=ROOT):
     out = Path(out).resolve()
     if not out.is_relative_to((root / 'data').resolve()):
         raise ValueError('protocols belong under project data/')
@@ -68,6 +70,8 @@ def generate(dataset, out, *, phase='matrix', subset='H28', episodes=None,
         if placement['tracking_frames'][robot] != arm.default_tracking_frame(robot):
             raise ValueError('unexpected flange convention')
     picked = json.loads(Path(selection).read_text()) if selection else None
+    if picked is not None and weight_overrides is None:
+        weight_overrides = (picked.get('common') or {}).get('weight_overrides')
     diagnostic = diagnostic_method is not None
     if diagnostic:
         if phase != 'perception' or frames is None or subset != 'D9' or selection:
@@ -93,7 +97,9 @@ def generate(dataset, out, *, phase='matrix', subset='H28', episodes=None,
     rows = [r for r in conditions(3, root / 'tools/hocap_pnp_plan.json')
             if (r.series == '3.4') == (phase == 'perception')
             and (subset == 'H28' or split(r.episode) == subset)
-            and (not episodes or r.episode in episodes)]
+            and (not episodes or r.episode in episodes)
+            and (not methods or dict(r.factors).get('method') in methods)
+            and (not ablations or dict(r.factors).get('ablation', 'C0') in ablations)]
     if not rows:
         raise ValueError('no matching requests')
     cache, index = {}, []
@@ -103,7 +109,8 @@ def generate(dataset, out, *, phase='matrix', subset='H28', episodes=None,
             descriptor = source_descriptor(ep, row.episode, root)
             settings = make_settings(ep, row.episode, placement, geometry_path, descriptor,
                 frames=frames, start=start, confidence_policy='common' if common else 'native',
-                selection=picked, root=root)
+                selection=picked, solver_options=solver_options,
+                weight_overrides=weight_overrides, root=root)
             settings['solver_environment']=geometry['solver_environment']
             settings['bindings'].update(geometry['assets'])
             settings['bindings'][relative(Path(bases), root)] = digest(bases)
@@ -133,6 +140,8 @@ def generate(dataset, out, *, phase='matrix', subset='H28', episodes=None,
                    code_execution='no IK executed', placement_status=placement['status'],
                    acceptance_status=placement['acceptance']['status'],
                    cln_equivalent_episodes=sum(s['perception']['use_cln'] for s in cache.values()),
-                   episodes=len(cache), common_confidence_control=common)
+                   episodes=len(cache), common_confidence_control=common,
+                   solver_options=next(iter(cache.values()))['solver_options'] if cache else None,
+                   weight_overrides=next(iter(cache.values()))['weight_overrides'] if cache else None)
     write_json(out / 'summary.json', summary)
     return summary

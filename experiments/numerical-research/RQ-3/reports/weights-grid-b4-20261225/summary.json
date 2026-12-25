@@ -1,0 +1,16 @@
+{
+  "schema": "viki_rq3_weight_grid_b4_summary_v1",
+  "d9_requests": 90,
+  "complete": 88,
+  "failed": 2,
+  "feasible": false,
+  "status": "diagnostic_only",
+  "diagnostic_order": [
+    "vel0.0002-acc2e-06-post0",
+    "vel0.002-acc2e-06-post0",
+    "vel0.002-acc2e-05-post0",
+    "vel0.002-acc2e-05-post0.0001",
+    "vel0.002-acc0.0002-post0"
+  ],
+  "note": "No candidate accepted all mandatory D9 episodes on both arms; diagnostic ranking only, not a frozen selection."
+}

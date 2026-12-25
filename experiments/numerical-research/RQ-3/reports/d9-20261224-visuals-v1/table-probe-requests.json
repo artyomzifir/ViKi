@@ -1,0 +1,18 @@
+[
+  {
+    "episode": "subject_2-20231023_163929",
+    "arm": "ur10",
+    "method": "B3",
+    "key": "d24c8988d90e2cd5feb5c0348d7688622b6b473c8a63ecb1916f1b98587d4ef2",
+    "frame": 602,
+    "minimum_z_mm": -123.72019487029013
+  },
+  {
+    "episode": "subject_2-20231023_163929",
+    "arm": "iiwa14",
+    "method": "B3",
+    "key": "c79b485eeb7d55462c2da041ef0d58c5f4d95d8020bb121a711f707a842d8ccb",
+    "frame": 77,
+    "minimum_z_mm": -7.115065683862277
+  }
+]

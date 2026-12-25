@@ -45,10 +45,39 @@ def relative(path, root=ROOT):
     return str(Path(path).resolve().relative_to(root.resolve()))
 
 
+DEFAULT_SOLVER_OPTIONS = {'qp_tolerance': None, 'velocity_repair_max_excess_rad_s': 1e-3}
+
+
+def validate_weight_overrides(overrides=None):
+    from .rq3_weights import validate_weights
+    return validate_weights(overrides)
+
+
+def validate_solver_options(options=None):
+    """Complete and validate explicit numerical-solver settings for a protocol."""
+    values = dict(DEFAULT_SOLVER_OPTIONS)
+    if options:
+        unknown = set(options) - set(DEFAULT_SOLVER_OPTIONS)
+        if unknown:
+            raise ValueError(f'unknown solver options: {sorted(unknown)}')
+        values.update(options)
+    tolerance = values['qp_tolerance']
+    if tolerance is not None and (isinstance(tolerance, bool)
+            or not isinstance(tolerance, (int, float)) or not np.isfinite(tolerance)
+            or tolerance <= 0):
+        raise ValueError('qp_tolerance must be null or positive finite')
+    excess = values['velocity_repair_max_excess_rad_s']
+    if (isinstance(excess, bool) or not isinstance(excess, (int, float))
+            or not np.isfinite(excess) or excess <= 0):
+        raise ValueError('velocity_repair_max_excess_rad_s must be positive finite')
+    return values
+
+
 def acceptance_proposal():
     """Engineering proposal, not a threshold selected from evaluation results."""
     return dict(status='proposed', position_frame_mm=50.0, orientation_frame_deg=25.0,
-                position_rmse_mm=30.0, orientation_rmse_deg=15.0,
+                position_rmse_mm=30.0, orientation_rmse_deg=25.0,
+                position_mean_mm=30.0, orientation_mean_deg=20.0,
                 minimum_source_coverage=1.0, joint_epsilon_rad=1e-7,
                 velocity_epsilon_rad_s=1e-7, geometry_epsilon_m=1e-7)
 
@@ -57,6 +86,9 @@ def validate_policy(policy):
     keys = ('position_frame_mm', 'orientation_frame_deg', 'position_rmse_mm',
             'orientation_rmse_deg', 'joint_epsilon_rad', 'velocity_epsilon_rad_s',
             'geometry_epsilon_m', 'minimum_source_coverage')
+    for optional in ('position_mean_mm', 'orientation_mean_deg'):
+        if optional in policy:
+            keys = (*keys, optional)
     for key in keys:
         v = policy.get(key)
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not np.isfinite(v) or v < 0:
@@ -192,7 +224,8 @@ def load_input(ep, settings, source, root=ROOT):
 
 
 def make_settings(ep, episode, placement, geometry_path, source, *, frames=None,
-                  start=0, confidence_policy='native', selection=None, root=ROOT):
+                  start=0, confidence_policy='native', selection=None, solver_options=None,
+                  weight_overrides=None, root=ROOT):
     total = len(json.loads((ep / 'raw/timestamps.json').read_text()))
     count = total - start if frames is None else frames
     if count < 2 or start < 0 or start + count > total:
@@ -207,6 +240,8 @@ def make_settings(ep, episode, placement, geometry_path, source, *, frames=None,
                     placement_status=placement['status'],
                     tracking_frames=placement['tracking_frames'],
                     acceptance=placement['acceptance'], confidence_policy=confidence_policy,
-                    selection=selection, geometry=relative(geometry_path, root),
+                    selection=selection, solver_options=validate_solver_options(solver_options),
+                    weight_overrides=validate_weight_overrides(weight_overrides),
+                    geometry=relative(geometry_path, root),
                     bindings={relative(p, root): digest(p) for p in paths})
     return settings

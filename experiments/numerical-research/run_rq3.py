@@ -17,8 +17,8 @@ def groups(rows):
     result = {}
     for row in rows:
         method = 'sequential_pair' if row['method'] in ('B1', 'B2') else row['method']
-        key = (row['episode'], row['arm'], method, row.get('ablation', ''),
-               row.get('source', ''), row['variant'])
+        key = (row.get('combo_id', ''), row['episode'], row['arm'], method,
+               row.get('ablation', ''), row.get('source', ''), row['variant'])
         result.setdefault(key, []).append(row)
     return [sorted(g, key=lambda r: r['method']) for g in result.values()]
 
@@ -43,6 +43,16 @@ def run_group(rows, dataset, root=ROOT):
         output = local_path(row['output'], root)
         try:
             preflight(row, root)
+            manifest_path = output / 'manifest.json'
+            if manifest_path.is_file():
+                manifest = json.loads(manifest_path.read_text())
+                if manifest.get('status') == 'complete' and manifest.get('condition_status') == 'complete':
+                    record = dict(request_id=row['request_id'], key=row['key'], status='complete',
+                                  seconds=0.0, reason='reused')
+                    if row.get('combo_id'):
+                        record['combo_id'] = row['combo_id']
+                    records.append(record)
+                    continue
             log = output.parent / 'logs' / (row['request_id'] + '.log')
             log.parent.mkdir(parents=True, exist_ok=True)
             command = [sys.executable, str(root / 'experiments/numerical-research/RQ-3.py'),
@@ -54,8 +64,11 @@ def run_group(rows, dataset, root=ROOT):
             reason = '' if code == 0 else f'exit {code}; see {log}'
         except (ValueError, KeyError, OSError) as exc:
             status, reason = 'blocked', str(exc)
-        records.append(dict(request_id=row['request_id'], key=row['key'], status=status,
-                            seconds=time.monotonic() - started, reason=reason))
+        record = dict(request_id=row['request_id'], key=row['key'], status=status,
+                      seconds=time.monotonic() - started, reason=reason)
+        if row.get('combo_id'):
+            record['combo_id'] = row['combo_id']
+        records.append(record)
     return records
 
 

@@ -1,0 +1,15 @@
+{
+  "status": "diagnostic_only",
+  "thresholds": {
+    "position_mean_mm": 30.0,
+    "orientation_mean_deg": 20.0
+  },
+  "accepted": {
+    "vel0.002-acc2e-06-post0": 17,
+    "vel0.002-acc2e-05-post0": 17,
+    "vel0.002-acc2e-05-post0.0001": 16,
+    "vel0.0002-acc2e-06-post0": 13,
+    "vel0.002-acc0.0002-post0": 14
+  },
+  "note": "17/18 accepted for two candidates; one UR10 episode subject_1-20231025_170105 fails mean orientation 20.4>20.0"
+}

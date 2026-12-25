@@ -1,0 +1,146 @@
+[
+  {
+    "episode": "subject_1-20231025_165502",
+    "arm": "ur10",
+    "frame": 0,
+    "body": "wrist_3_link_0",
+    "minimum_z_mm": 20.55411953346417,
+    "target_wrist_z_mm": 25.92996694147587
+  },
+  {
+    "episode": "subject_1-20231025_165502",
+    "arm": "iiwa14",
+    "frame": 0,
+    "body": "iiwa_link_7_0",
+    "minimum_z_mm": 14.40717290106526,
+    "target_wrist_z_mm": 25.92996694147587
+  },
+  {
+    "episode": "subject_1-20231025_165807",
+    "arm": "ur10",
+    "frame": 160,
+    "body": "wrist_3_link_0",
+    "minimum_z_mm": 22.46228204322903,
+    "target_wrist_z_mm": 25.95190890133381
+  },
+  {
+    "episode": "subject_1-20231025_165807",
+    "arm": "iiwa14",
+    "frame": 144,
+    "body": "iiwa_link_7_0",
+    "minimum_z_mm": 21.20589674950238,
+    "target_wrist_z_mm": 26.282113045454025
+  },
+  {
+    "episode": "subject_2-20231022_201942",
+    "arm": "ur10",
+    "frame": 290,
+    "body": "wrist_3_link_0",
+    "minimum_z_mm": 29.674559904932536,
+    "target_wrist_z_mm": 68.29357892274857
+  },
+  {
+    "episode": "subject_2-20231022_201942",
+    "arm": "iiwa14",
+    "frame": 288,
+    "body": "iiwa_link_7_0",
+    "minimum_z_mm": 35.76126383405053,
+    "target_wrist_z_mm": 68.78294795751572
+  },
+  {
+    "episode": "subject_1-20231025_170105",
+    "arm": "ur10",
+    "frame": 830,
+    "body": "wrist_3_link_0",
+    "minimum_z_mm": 5.024388529917031,
+    "target_wrist_z_mm": 28.521548956632614
+  },
+  {
+    "episode": "subject_1-20231025_170105",
+    "arm": "iiwa14",
+    "frame": 830,
+    "body": "iiwa_link_7_0",
+    "minimum_z_mm": -9.215744767660288,
+    "target_wrist_z_mm": 28.521548956632614
+  },
+  {
+    "episode": "subject_1-20231025_170650",
+    "arm": "ur10",
+    "frame": 0,
+    "body": "wrist_3_link_0",
+    "minimum_z_mm": 14.474563066917828,
+    "target_wrist_z_mm": 24.959024041891098
+  },
+  {
+    "episode": "subject_1-20231025_170650",
+    "arm": "iiwa14",
+    "frame": 0,
+    "body": "iiwa_link_7_0",
+    "minimum_z_mm": -0.343880258628991,
+    "target_wrist_z_mm": 24.959024041891098
+  },
+  {
+    "episode": "subject_1-20231025_170959",
+    "arm": "ur10",
+    "frame": 0,
+    "body": "wrist_1_link_0",
+    "minimum_z_mm": -69.88018027469995,
+    "target_wrist_z_mm": 26.344560086727142
+  },
+  {
+    "episode": "subject_1-20231025_170959",
+    "arm": "iiwa14",
+    "frame": 597,
+    "body": "iiwa_link_7_0",
+    "minimum_z_mm": 4.834839896059852,
+    "target_wrist_z_mm": 26.567306369543076
+  },
+  {
+    "episode": "subject_2-20231022_201316",
+    "arm": "ur10",
+    "frame": 318,
+    "body": "wrist_3_link_0",
+    "minimum_z_mm": 7.989499867702143,
+    "target_wrist_z_mm": 44.119346886873245
+  },
+  {
+    "episode": "subject_2-20231022_201316",
+    "arm": "iiwa14",
+    "frame": 302,
+    "body": "iiwa_link_5_0",
+    "minimum_z_mm": -44.782754613643796,
+    "target_wrist_z_mm": 64.29950892925262
+  },
+  {
+    "episode": "subject_2-20231022_202617",
+    "arm": "ur10",
+    "frame": 890,
+    "body": "wrist_3_link_0",
+    "minimum_z_mm": 5.892166524930465,
+    "target_wrist_z_mm": 40.487512946128845
+  },
+  {
+    "episode": "subject_2-20231022_202617",
+    "arm": "iiwa14",
+    "frame": 879,
+    "body": "iiwa_link_5_0",
+    "minimum_z_mm": -32.81590296210782,
+    "target_wrist_z_mm": 43.26937347650528
+  },
+  {
+    "episode": "subject_2-20231023_163929",
+    "arm": "ur10",
+    "frame": 602,
+    "body": "wrist_1_link_0",
+    "minimum_z_mm": -123.72019487029013,
+    "target_wrist_z_mm": 37.441760301589966
+  },
+  {
+    "episode": "subject_2-20231023_163929",
+    "arm": "iiwa14",
+    "frame": 77,
+    "body": "iiwa_link_5_0",
+    "minimum_z_mm": -7.115065683862277,
+    "target_wrist_z_mm": 94.81754153966904
+  }
+]

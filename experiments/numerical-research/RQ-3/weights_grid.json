@@ -1,0 +1,14 @@
+{
+  "schema": "viki_rq3_weight_grid_v1",
+  "description": "RQ3.5 grid around ViKi BatchWeights defaults; position and orientation stay fixed, center point equals C0.",
+  "fixed": {
+    "position": 1.0,
+    "orientation": 0.01,
+    "huber_delta": 0.05
+  },
+  "grid": {
+    "velocity": [0.0002, 0.002, 0.02],
+    "acceleration": [2e-06, 2e-05, 0.0002],
+    "posture": [0.0, 0.0001, 0.001]
+  }
+}

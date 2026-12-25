@@ -53,6 +53,8 @@ def cached_solve(ep, data, settings, robot, method, ablation, *, root=ROOT):
                  'bases', 'tracking_frames', 'confidence_policy', 'geometry')}
     numerical.pop('geometry')
     numerical['solver_environment']=settings.get('solver_environment')
+    numerical['solver_options']=settings.get('solver_options')
+    numerical['weight_overrides']=settings.get('weight_overrides')
     numerical['array_sha256']={name: hashlib.sha256(
         canonical(dict(shape=np.shape(data[name]),dtype=str(np.asarray(data[name]).dtype))).encode()
         + np.ascontiguousarray(data[name]).tobytes()).hexdigest()
@@ -73,7 +75,9 @@ def cached_solve(ep, data, settings, robot, method, ablation, *, root=ROOT):
         if not reused:
             started = time.monotonic()
             arrays, info, _ = arm.run(ep, data['points'], data['times'], robot,
-                solve_method, ablation, base, confidence=data['confidence'], tracking_frame=frame)
+                solve_method, ablation, base, confidence=data['confidence'], tracking_frame=frame,
+                options=settings.get('solver_options'),
+                weight_overrides=settings.get('weight_overrides'))
             if solve_method == 'B1':
                 _, kin = arm.kinematics(robot, base, tracking_frame=frame)
                 arrays['q_sg'], arrays['q_filtered'] = filtered(arrays['q_raw'], kin)
@@ -91,7 +95,7 @@ def cached_solve(ep, data, settings, robot, method, ablation, *, root=ROOT):
     info.update(method=method, cache_key=key, cache_reused=reused,
                 q_raw_sha256=hashlib.sha256(arrays['q_raw'].tobytes()).hexdigest(),
                 sg_clip_max_rad=float(np.max(np.abs(arrays['q_sg'] - arrays['q_filtered']))) if method == 'B2' else 0.,
-                velocity_repair_pre_commands_available=info.get('velocity_repair_max_rad', 0.) == 0)
+                velocity_repair_pre_commands_available='q_pre_repair' in arrays)
     return arrays, info
 
 

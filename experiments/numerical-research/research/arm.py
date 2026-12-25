@@ -75,7 +75,19 @@ def asset_paths(arms):
     return sorted(paths)
 
 
-def settings(ablation, quick=False):
+SOLVER_OPTION_FIELDS=('qp_tolerance','velocity_repair_max_excess_rad_s')
+
+
+def solver_options(options=None):
+    """Validate the explicit numerical-solver options that enter RQ3 protocols."""
+    values=dict(options or {})
+    unknown=set(values)-set(SOLVER_OPTION_FIELDS)
+    if unknown:
+        raise ValueError(f'unknown solver options: {sorted(unknown)}')
+    return values
+
+
+def settings(ablation, quick=False, options=None, weight_overrides=None):
     weights=BatchWeights()
     changes={'C1':{'velocity':0.},'C2':{'acceleration':0.},
              'C3':{'posture':0.},'C6':{'orientation':0.},
@@ -83,10 +95,13 @@ def settings(ablation, quick=False):
     if ablation not in [f'C{i}' for i in range(8)]:
         raise ValueError('unknown ablation')
     weights=replace(weights,**changes.get(ablation,{}))
+    from .rq3_weights import validate_weights
+    weights=replace(weights,**validate_weights(weight_overrides))
     # Positive infinity is accepted by the existing options and is exactly the
     # quadratic branch for every finite residual. No monkeypatch or huge threshold.
     opts=BatchOptions(huber_delta=float('inf') if ablation=='C5' else .05,
-                      max_iterations=3 if quick else 40)
+                      max_iterations=3 if quick else 40,
+                      **solver_options(options))
     return weights,opts
 
 
@@ -119,7 +134,7 @@ def sequential(kin,p,r,confidence,dt,weights,options,diagnostics=None):
 
 
 def run(ep,points,times,arm,method,ablation,base,*,quick=False,confidence=None,
-        tracking_frame=None):
+        tracking_frame=None,options=None,weight_overrides=None):
     tracking_frame=tracking_frame or default_tracking_frame(arm)
     delta=np.diff(times).astype(float)/1e6
     if not len(delta) or np.any(delta<=0) or not np.allclose(delta,delta[0],atol=2e-6,rtol=0):
@@ -135,9 +150,10 @@ def run(ep,points,times,arm,method,ablation,base,*,quick=False,confidence=None,
     target_p,target_r=finite_targets(p,r,valid)
     omega=valid.astype(float) if confidence is None else np.where(valid,np.clip(confidence,0,1),0.)
     if ablation=='C4':omega=(omega>0).astype(float)
-    weights,opts=settings(ablation,quick)
+    weights,opts=settings(ablation,quick,options,weight_overrides)
     cfg,kin=kinematics(arm,base,constrained=method!='B3',tracking_frame=tracking_frame)
     diagnostics={}
+    q_pre_repair=None
     if method in ('B1','B2'):
         q_raw,converged=sequential(kin,target_p,target_r,omega,dt,weights,opts,diagnostics)
         q=q_raw.copy()
@@ -148,12 +164,22 @@ def run(ep,points,times,arm,method,ablation,base,*,quick=False,confidence=None,
         termination='framewise'
     elif method in ('B3','B4'):
         opts=replace(opts,collision_enabled=method=='B4')
+        checkpoints={}
+        def checkpoint(q, iteration, objective):
+            checkpoints['q']=q.copy(); checkpoints['iteration']=int(iteration)
         solved=solve_trajectory(kin,target_p,target_r,omega,dt,weights,
-                               opts)
+                               opts,checkpoint_callback=checkpoint)
         q=q_raw=solved.q
+        q_pre_repair=solved.q_pre_repair
         termination=solved.termination_reason
         converged=solved.converged
-        diagnostics.update(iterations=solved.iterations,velocity_repair_max_rad=solved.velocity_repair_max_rad)
+        diagnostics.update(iterations=solved.iterations,
+            velocity_repair_max_rad=solved.velocity_repair_max_rad,
+            velocity_repair_excess_before_rad_s=solved.velocity_repair_excess_before_rad_s,
+            velocity_repair_correction_rad=solved.velocity_repair_correction_rad,
+            velocity_repair_remaining_rad_s=solved.velocity_repair_remaining_rad_s,
+            checkpoint_present='q' in checkpoints,
+            checkpoint_iteration=checkpoints.get('iteration'))
     else:raise ValueError('unknown IK method')
     # All variants, including B3, are rechecked with the same full geometry.
     _,check=kinematics(arm,base,constrained=True,tracking_frame=tracking_frame)
@@ -174,6 +200,9 @@ def run(ep,points,times,arm,method,ablation,base,*,quick=False,confidence=None,
     info['weights']=asdict(weights)
     info['options']=asdict(opts)|{'huber_delta':'infinity' if np.isinf(opts.huber_delta) else opts.huber_delta}
     assets=[str(g.meshPath) for g in check.robot.collision_model.geometryObjects if g.meshPath]
-    return dict(q=q,q_raw=q_raw,confidence=omega,timestamps=times,achieved_position=ap,
+    arrays=dict(q=q,q_raw=q_raw,confidence=omega,timestamps=times,achieved_position=ap,
                 achieved_rotation=ar,target_position=p,target_rotation=r,valid=valid,
-                joint_names=np.asarray(cfg.joint_names)), info, assets
+                joint_names=np.asarray(cfg.joint_names))
+    if q_pre_repair is not None:
+        arrays['q_pre_repair']=q_pre_repair
+    return arrays, info, assets

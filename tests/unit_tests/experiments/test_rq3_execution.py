@@ -256,3 +256,66 @@ def test_changed_library_version_blocks_resume_before_any_solve(tmp_path):
     from research.storage import digest
     with pytest.raises(ValueError,match='environment differs'):
         runner.preflight(dict(protocol=str(path),protocol_sha256=digest(path)),tmp_path)
+
+
+def test_solver_options_are_validated_and_enter_the_solve_cache_key(tmp_path, monkeypatch):
+    from dataclasses import asdict
+    from research import arm
+    options = config.validate_solver_options({'qp_tolerance': 1e-7})
+    assert options == {'qp_tolerance': 1e-7, 'velocity_repair_max_excess_rad_s': 1e-3}
+    with pytest.raises(ValueError, match='unknown solver options'):
+        config.validate_solver_options({'nonsense': 1})
+    weights, batch = arm.settings('C7', options=options)
+    assert asdict(batch)['qp_tolerance'] == 1e-7
+    assert asdict(weights)['velocity'] == 0.0 and asdict(weights)['acceleration'] == 0.0
+    data = dict(points=np.zeros((8, 21, 3)), times=np.arange(8) * 100000, confidence=np.ones(8), source='P2')
+    settings = dict(episode='subject_1-20231025_165502', frames=8, start_frame=0, perception={},
+        bases={'ur10': {}}, tracking_frames={'ur10': 'tool0'}, confidence_policy='native',
+        geometry='geometry.json', bindings={}, solver_options=options)
+    raw = np.zeros((8, 1))
+    seen = []
+    def solve(*args, **kwargs):
+        seen.append(kwargs.get('options'))
+        return dict(q=raw, q_raw=raw), dict(solver_converged=True), []
+    monkeypatch.setattr(rq3.arm, 'run', solve)
+    monkeypatch.setattr(rq3.arm, 'kinematics', lambda *a, **k: (None, AnalyticArm()))
+    _, first = rq3.cached_solve(tmp_path, data, settings, 'ur10', 'B3', 'C7', root=tmp_path)
+    changed = settings | {'solver_options': config.validate_solver_options({'qp_tolerance': 1e-8})}
+    _, second = rq3.cached_solve(tmp_path, data, changed, 'ur10', 'B3', 'C7', root=tmp_path)
+    assert seen == [options, changed['solver_options']]
+    assert first['cache_key'] != second['cache_key']
+
+
+def test_weight_overrides_validate_enter_cache_and_expand_grid(tmp_path, monkeypatch):
+    from research.rq3_weights import grid_combinations, validate_weights
+    from research import arm
+    assert validate_weights({'velocity': 0.0}) == {'velocity': 0.0}
+    with pytest.raises(ValueError, match='unknown cost weights'):
+        validate_weights({'torque': 1.0})
+    with pytest.raises(ValueError, match='non-negative'):
+        validate_weights({'velocity': -1.0})
+    with pytest.raises(ValueError, match='cannot both be zero'):
+        validate_weights({'position': 0.0, 'orientation': 0.0})
+    spec = {'grid': {'velocity': [0.0, 1.0], 'acceleration': [2e-5], 'posture': [0.0, 1e-4]}}
+    combos = grid_combinations(spec)
+    assert len(combos) == 4 and len({c['combo_id'] for c in combos}) == 4
+    assert combos[0]['weight_overrides'] == {'velocity': 0.0, 'acceleration': 2e-5, 'posture': 0.0}
+    weights, _ = arm.settings('C0', weight_overrides={'velocity': 0.5, 'acceleration': 0.0})
+    assert weights.velocity == 0.5 and weights.acceleration == 0.0 and weights.position == 1.0
+    data = dict(points=np.zeros((8, 21, 3)), times=np.arange(8) * 100000, confidence=np.ones(8), source='P2')
+    settings = dict(episode='subject_1-20231025_165502', frames=8, start_frame=0, perception={},
+        bases={'ur10': {}}, tracking_frames={'ur10': 'tool0'}, confidence_policy='native',
+        geometry='geometry.json', bindings={}, solver_options=config.validate_solver_options({'qp_tolerance': 1e-7}),
+        weight_overrides={'velocity': 0.5})
+    raw = np.zeros((8, 1))
+    seen = []
+    def solve(*args, **kwargs):
+        seen.append(kwargs.get('weight_overrides'))
+        return dict(q=raw, q_raw=raw), dict(solver_converged=True), []
+    monkeypatch.setattr(rq3.arm, 'run', solve)
+    monkeypatch.setattr(rq3.arm, 'kinematics', lambda *a, **k: (None, AnalyticArm()))
+    _, first = rq3.cached_solve(tmp_path, data, settings, 'ur10', 'B3', 'C0', root=tmp_path)
+    changed = settings | {'weight_overrides': {'velocity': 0.05}}
+    _, second = rq3.cached_solve(tmp_path, data, changed, 'ur10', 'B3', 'C0', root=tmp_path)
+    assert seen == [{'velocity': 0.5}, {'velocity': 0.05}]
+    assert first['cache_key'] != second['cache_key']
