@@ -195,3 +195,32 @@ def test_one_condition_preserves_empty_source_frames(monkeypatch,tmp_path):
     with np.load(tmp_path/'work/hand.npz') as output:
         assert np.isnan(output['xyz'][1]).all()
         assert np.array_equal(output['timestamps'],[0,33333])
+
+
+def test_m2_table_plane_depth_background_and_fallback():
+    import cv2
+    from research import m2_prompts
+    K=np.array([[400.,0,320],[0,400.,240],[0,0,1]])
+    dist=np.zeros(5)
+    # Camera at z=1 looking down at the world table plane z=0.
+    T=np.eye(4);T[:3,:3]=np.diag([1.,-1.,-1.]);T[:3,3]=[0.,0.,1.]
+    depth=np.full((240,640),1000,np.uint16)
+    depth[80:140,250:350]=500  # object above the table
+    plane=m2_prompts.fit_table_plane(depth,K,dist,T,iterations=100,min_inliers=100)
+    assert plane['method']=='ransac'
+    assert abs(plane['normal'][2])>0.99 and abs(plane['z0'])<1e-3
+    background=m2_prompts.plane_depth_mm(depth.shape,K,dist,T,plane['normal'],plane['offset'])
+    assert np.allclose(background,1000,rtol=0,atol=1)
+    # No valid depth -> known table plane fallback, still usable for a depth plate.
+    empty=np.zeros((240,640),np.uint16)
+    fallback=m2_prompts.fit_table_plane(empty,K,dist,T)
+    assert fallback['method']=='fallback_known_table' and fallback['normal']==[0.,0.,1.]
+    plate=m2_prompts.plane_depth_mm(empty.shape,K,dist,T,fallback['normal'],fallback['offset'])
+    assert np.allclose(plate,1000,rtol=0,atol=1)
+
+
+def test_oracle_box_prompt_is_tight_and_validation_free():
+    from research import masks
+    label=np.zeros((10,12),bool);label[2:5,3:7]=True
+    assert masks.boxes_from_mask(label)==[3,2,7,5]
+    assert masks.boxes_from_mask(np.zeros((10,12),bool)) is None

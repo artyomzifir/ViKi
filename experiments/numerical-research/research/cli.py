@@ -98,6 +98,8 @@ def main(rq, argv=None):
                 verify_environment(settings)
                 inputs.extend(binding_paths(settings,ROOT))
             if settings.get('manual_prompts'):inputs.append(Path(settings['manual_prompts']).resolve())
+            if rq==2 and settings.get('m2_prompts'):
+                inputs.append(Path(settings['m2_prompts']).resolve())
             for path in settings.get('segmentation_runs',{}).values():
                 source=Path(path).resolve()
                 inputs.append(source/'meta.json')

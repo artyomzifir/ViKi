@@ -101,23 +101,39 @@ def run(condition,ep,settings,work,archives=None):
         if start:raise MissingInput('object/mask paths currently start at source frame 0')
         source=factors.get('masks','M0')
         if condition.series=='2.1':
-            from .masks import sam_manual,reference_masks,score
+            from .masks import reference_masks,score,sam_m2,sam_oracle
             camera=factors['camera']
-            if source=='M2':
-                raise MissingInput('M2 cannot use existing automatic prompts without an empty-scene preset')
-            prompts=settings.get('manual_prompts')
-            if prompts is None:raise MissingInput('manual_prompts with RGB-only first-frame boxes required')
-            ids,masks=sam_manual(archives/f'{condition.episode}.tar',camera,frames,Path(prompts),work)
-            reference=np.asarray(list(reference_masks(archives/f'{condition.episode}.tar',camera,frames)))
-            # IDs are assigned once for scoring only, after SAM has completed.
-            rows=[row for row in score(ids,masks,reference,automatic=True) if row['object_slot']==factors['object_slot']]
+            archive=archives/f'{condition.episode}.tar'
+            if source=='M1':
+                # Oracle-box control: boxes come from M0 at frame 0, never manual RGB.
+                ids,masks,_prompt_path,unavailable=sam_oracle(archive,camera,frames,work)
+                reference=np.asarray(list(reference_masks(archive,camera,frames)))
+                rows=[row for row in score(ids,masks,reference,automatic=False)
+                      if row['object_slot']==factors['object_slot']]
+                extra=dict(mask_source='M1_oracle_box',prompt_policy='oracle_m0_boxes',
+                           seed_frame=0,initialized_slots=sorted(ids),
+                           unavailable_slots=[u['object_slot'] for u in unavailable])
+            elif source=='M2':
+                ids,masks,_prompt_path,manifest=sam_m2(ep,archive,camera,frames,work)
+                reference=np.asarray(list(reference_masks(archive,camera,frames)))
+                rows=[row for row in score(ids,masks,reference,automatic=True)
+                      if row['object_slot']==factors['object_slot']]
+                annotation=manifest['auto_annotation']
+                extra=dict(mask_source='M2_table_plane',prompt_policy='auto_table_plane',
+                           seed_frame=annotation['seed_frame'],initialized_slots=sorted(ids),
+                           plane_fit=annotation['plane_fits'].get(camera),
+                           unavailable_slots=[u for u in annotation['unavailable_camera_objects']
+                                              if u['camera']==camera])
+            else:
+                raise MissingInput(f'unsupported 2.1 mask source {source}')
+            for row in rows:row.update(extra)
             return _finish(rows,started)
         if source=='M0':
             result=run_m0(ep,archives/f'{condition.episode}.tar',work,frames)
         else:
             # Reuse the production lift for an existing pinned M1/M2 cloud run.
             source_dir=settings.get('segmentation_runs',{}).get(source)
-            if source_dir is None:raise MissingInput(f'provide a pinned {source} segmentation run with semantic clouds')
+            if source_dir is None:raise MissingInput(f'provide a pinned {source} semantic-cloud run for 2.3')
             source_dir=Path(source_dir)
             result=run_lifted(ep,source_dir,work,frames,masks=source)
         meta=json.loads((ep/'intermediates/segmentation/hocap-oracle-v1/meta.json').read_text())

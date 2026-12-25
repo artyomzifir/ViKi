@@ -80,7 +80,8 @@ def run(rq,ep,episode,start,frames,out,archives=None):
         rows=run_m0(ep,archives/f'{episode}.tar',work,frames)
         failures=[row for row in rows if row['status']!='complete']
         notes=['O1–O5 computed on newly lifted M0 RGB-D clouds',
-               'M1 requires saved manual prompts; M2 empty-scene dependency remains unresolved']
+               'M1 is an oracle-box control derived from M0 frame 0; M2 uses table-plane depth prompts',
+               'M2 does not read reference HO-Cap masks or object poses']
     elif rq==3:
         from .arm import run as solve
         from .smoke import check_clock

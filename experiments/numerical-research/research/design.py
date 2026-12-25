@@ -19,7 +19,7 @@ CAMERAS = tuple(sorted((
 PENDING = {
     'hand': 'frozen camera sets and frame window required',
     'object': 'source archive or pinned semantic-cloud run required',
-    'masks': 'M1 manual RGB prompts required; M2 empty-scene dependency unresolved',
+    'masks': 'M2 table-plane prompts and M1 oracle-box control are automatic; SAM/pinned clouds required at execution',
     'ik': 'frozen bases and source window required; existing arm-only IK is reused',
     'selection': 'selection.json must be frozen on D9 before evaluation',
 }
