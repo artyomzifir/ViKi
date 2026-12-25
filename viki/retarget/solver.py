@@ -178,8 +178,12 @@ class BatchOptions:
     qp_tolerance: float | None = None
     collision_buffer_m: float = 0.
     floor_buffer_m: float = 0.
+    velocity_repair_max_excess_rad_s: float = 1e-3
 
     def validate(self) -> None:
+        if (not np.isfinite(self.velocity_repair_max_excess_rad_s)
+                or self.velocity_repair_max_excess_rad_s <= 0.0):
+            raise ValueError("velocity_repair_max_excess_rad_s must be positive")
         if self.qp_tolerance is not None and (not np.isfinite(self.qp_tolerance) or self.qp_tolerance<=0 or self.qp_solver!="osqp"):
             raise ValueError("qp_tolerance requires a positive finite OSQP tolerance")
         if not np.isfinite(self.collision_buffer_m) or self.collision_buffer_m<0:
@@ -214,6 +218,10 @@ class BatchResult:
     min_floor_margin: float
     velocity_repair_max_rad: float = 0.0
     termination_reason: str = ""
+    q_pre_repair: np.ndarray | None = None
+    velocity_repair_excess_before_rad_s: float = 0.0
+    velocity_repair_correction_rad: float = 0.0
+    velocity_repair_remaining_rad_s: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -601,16 +609,33 @@ def _repair_velocity_roundoff(
     q_max: np.ndarray,
     velocity_limit: np.ndarray,
     dt: float,
+    *,
+    excess_limit: float = 1e-3,
+    diagnostics: dict | None = None,
 ) -> tuple[np.ndarray, float]:
-    """Project a tiny QP velocity residual back into the convex hard limits."""
+    """Project a tiny QP velocity residual back into the convex hard limits.
+
+    ``excess_limit`` is the largest pre-projection excess that may be attributed
+    to solver roundoff. The hard post-conditions (correction <= 1e-3 rad and
+    remaining excess <= ``NUMERIC_TOLERANCE``) are independent of it.
+    """
     values = np.asarray(trajectory, dtype=np.float64)
     if len(values) < 2:
+        if diagnostics is not None:
+            diagnostics.update(pre_repair=values.copy(), excess_before=0.0,
+                               correction=0.0, remaining=0.0)
         return values, 0.0
     limit = np.asarray(velocity_limit, dtype=np.float64)
     excess = float(np.max(np.abs(np.diff(values, axis=0) / dt) - limit))
     if excess <= NUMERIC_TOLERANCE:
+        if diagnostics is not None:
+            diagnostics.update(pre_repair=values.copy(), excess_before=excess,
+                               correction=0.0, remaining=excess)
         return values, 0.0
-    if excess > 1e-3:
+    if excess > excess_limit:
+        if diagnostics is not None:
+            diagnostics.update(pre_repair=values.copy(), excess_before=excess,
+                               correction=0.0, remaining=excess)
         raise RuntimeError(
             f"retarget QP exceeds joint velocity limits by {excess:.12g} rad/s"
         )
@@ -634,11 +659,14 @@ def _repair_velocity_roundoff(
         )
     repaired = 0.5 * (forward + backward)
     correction = float(np.max(np.abs(repaired - values)))
+    remaining = float(np.max(np.abs(np.diff(repaired, axis=0) / dt) - limit))
+    if diagnostics is not None:
+        diagnostics.update(pre_repair=values.copy(), excess_before=excess,
+                           correction=correction, remaining=remaining)
     if correction > 1e-3:
         raise RuntimeError(
             f"retarget velocity projection would change a joint by {correction:.12g} rad"
         )
-    remaining = float(np.max(np.abs(np.diff(repaired, axis=0) / dt) - limit))
     if remaining > NUMERIC_TOLERANCE:
         raise RuntimeError(
             f"retarget velocity projection left {remaining:.12g} rad/s violation"
@@ -958,8 +986,12 @@ def solve_trajectory(
             termination_reason = "stalled"
             break
 
+    q_pre_repair = q.copy()
+    repair_diagnostics: dict = {}
     q, velocity_repair_max_rad = _repair_velocity_roundoff(
-        q, kinematics.q_min, kinematics.q_max, kinematics.velocity_limit, dt
+        q, kinematics.q_min, kinematics.q_max, kinematics.velocity_limit, dt,
+        excess_limit=options.velocity_repair_max_excess_rad_s,
+        diagnostics=repair_diagnostics,
     )
     if velocity_repair_max_rad:
         objective_terms = _objective_terms(
@@ -1007,6 +1039,13 @@ def solve_trajectory(
         min_floor_margin=min_floor,
         velocity_repair_max_rad=velocity_repair_max_rad,
         termination_reason=termination_reason,
+        q_pre_repair=q_pre_repair,
+        velocity_repair_excess_before_rad_s=float(
+            repair_diagnostics.get("excess_before", 0.0)),
+        velocity_repair_correction_rad=float(
+            repair_diagnostics.get("correction", velocity_repair_max_rad)),
+        velocity_repair_remaining_rad_s=float(
+            repair_diagnostics.get("remaining", 0.0)),
     )
 
 
